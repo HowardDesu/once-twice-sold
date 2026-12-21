@@ -1,0 +1,479 @@
+import React, { useEffect, useState } from 'react';
+import { ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
+import { PaintingCard } from './PaintingCard';
+
+interface AuctionArenaProps {
+  state: SanitizedGameState;
+  activePlayer: SanitizedPlayerState | undefined;
+  onAction: (action: GameAction) => void;
+}
+
+export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer, onAction }) => {
+  const [bidInput, setBidInput] = useState<string>('1');
+  const [fixedInput, setFixedInput] = useState<string>('10');
+  const [hiddenInput, setHiddenInput] = useState<string>('0');
+
+  const auction = state.auction;
+  const currentBid =
+    auction && (auction.kind === 'OPEN' || auction.kind === 'ONCE_AROUND') ? auction.currentBid : 0;
+
+  useEffect(() => {
+    setBidInput(String(currentBid + 1));
+  }, [currentBid, state.phase, activePlayer?.id]);
+
+  useEffect(() => {
+    if (auction?.kind === 'HIDDEN') {
+      setHiddenInput('0');
+    }
+    if (auction?.kind === 'FIXED_PRICE' && auction.substep === 'SET_PRICE') {
+      const cap = activePlayer?.cash ?? 0;
+      setFixedInput(String(Math.min(cap, Math.max(cap > 0 ? 1 : 0, 10))));
+    }
+  }, [auction?.kind, activePlayer?.id]);
+
+  const playerName = (id: string | null | undefined) =>
+    state.players.find((p) => p.id === id)?.name ?? '—';
+
+  const lastResult = state.lastAuctionResult;
+  const lastResultBanner = lastResult ? (
+    <div className="last-result-bar">
+      <span>
+        <strong>LAST:</strong> {playerName(lastResult.winnerId)} won{' '}
+        {lastResult.lotCards.length > 1 ? `${lastResult.lotCards.length}× ` : ''}
+        {ARTIST_MAP[lastResult.lotCards[0].artist].name} for <strong>${lastResult.price}</strong>{' '}
+        ({lastResult.paidToBank ? 'Bank' : `to ${playerName(lastResult.auctioneerId)}`})
+        {lastResult.note ? ` · ${lastResult.note}` : ''}
+      </span>
+      {lastResult.hiddenBidsRevealed && (
+        <span className="muted">
+          [{Object.entries(lastResult.hiddenBidsRevealed)
+            .map(([pid, amt]) => `${playerName(pid)}: $${amt}`)
+            .join(', ')}]
+        </span>
+      )}
+    </div>
+  ) : null;
+
+  if (state.phase === 'AWAITING_CARD_PLAY') {
+    const isMyTurn = activePlayer && state.currentTurnPlayerId === activePlayer.id;
+    return (
+      <section className="panel">
+        <div className="panel-header">
+          <span>Auction Floor</span>
+          <span className={`badge ${isMyTurn ? 'badge-ink' : ''}`}>
+            {isMyTurn ? 'YOUR TURN' : `WAITING: ${playerName(state.currentTurnPlayerId)}`}
+          </span>
+        </div>
+        {lastResultBanner}
+        <p style={{ margin: 0 }}>
+          {isMyTurn ? (
+            <>
+              Select a painting from your <strong>HAND</strong> below to open an auction.
+            </>
+          ) : (
+            <>
+              Waiting for <strong>{playerName(state.currentTurnPlayerId)}</strong> to play a painting.
+            </>
+          )}
+        </p>
+      </section>
+    );
+  }
+
+  if (!auction) return null;
+
+  if (auction.kind === 'DOUBLE_OFFER') {
+    const isMyTurn = activePlayer && auction.offerTurnPlayerId === activePlayer.id;
+    const artist = ARTIST_MAP[auction.firstCard.artist];
+    const hasMatch = activePlayer
+      ? activePlayer.hand.some(
+          (c) => c.artist === auction.firstCard.artist && c.auctionType !== 'DOUBLE'
+        )
+      : false;
+    return (
+      <section className="panel">
+        <div className="panel-header">
+          <span>Double Auction // Pairing Offer</span>
+          <span className={`badge ${isMyTurn ? 'badge-ink' : ''}`}>
+            {isMyTurn ? 'YOUR RESPONSE' : `ASKING: ${playerName(auction.offerTurnPlayerId)}`}
+          </span>
+        </div>
+        <div className="arena-grid">
+          <div className="easel-cards">
+            <PaintingCard card={auction.firstCard} size="large" badgeText="1st Card" />
+          </div>
+          <div className="bid-controls">
+            <p style={{ margin: 0 }}>
+              <strong>{playerName(auction.initiatorId)}</strong> played a Double Auction of{' '}
+              <strong>{artist.name}</strong>. Play a non-Double <strong>{artist.name}</strong> card
+              from your hand to take over as Auctioneer (keep all proceeds!), or pass.
+            </p>
+            <div className="status-pills">
+              <span className="badge">PASSED: {auction.askedPlayerIds.length}/{state.players.length}</span>
+              <span className="badge badge-alert">
+                {state.roundArtistCounts[artist.id]}/{state.config.fifthCardLimit} ON TABLE
+              </span>
+            </div>
+            {isMyTurn && (
+              <div className="flex-row">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() =>
+                    onAction({ type: 'DECLINE_DOUBLE_SECOND', playerId: activePlayer.id })
+                  }
+                >
+                  Pass / Decline Pairing
+                </button>
+                <span className="muted" style={{ fontSize: 11 }}>
+                  {hasMatch
+                    ? 'Highlighted cards in your hand can pair this lot.'
+                    : 'No eligible non-Double matching card in your hand.'}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const auctionType = auction.kind;
+  const info = AUCTION_LABELS[auctionType];
+  const myCash = activePlayer?.cash ?? 0;
+
+  return (
+    <section className="panel">
+      <div className="panel-header">
+        <span>
+          {info.symbol} {info.name} // Auctioneer: {playerName(auction.auctioneerId)}
+        </span>
+        <span className="badge badge-ink">
+          {auction.lotCards.length > 1 ? `DOUBLE LOT (${auction.lotCards.length})` : 'SINGLE LOT'}
+        </span>
+      </div>
+
+      <div className="arena-grid">
+        <div className="easel-cards">
+          {auction.lotCards.map((c, idx) => (
+            <PaintingCard
+              key={c.id}
+              card={c}
+              size={auction.lotCards.length > 1 ? 'normal' : 'large'}
+              badgeText={auction.lotCards.length > 1 ? `Lot #${idx + 1}` : undefined}
+            />
+          ))}
+        </div>
+
+        <div className="bid-controls">
+          <div className="muted" style={{ fontSize: 11 }}>
+            {info.hint}
+          </div>
+
+          {auction.kind === 'OPEN' && activePlayer && (
+            <>
+              <div className="status-pills">
+                <span className="badge badge-ink">HIGH BID: ${auction.currentBid}</span>
+                <span className="badge">
+                  LEADER: {auction.highestBidderId ? playerName(auction.highestBidderId) : 'NONE'}
+                </span>
+                <span className="badge">
+                  PASSED: {auction.passedPlayerIds.length}/
+                  {auction.highestBidderId ? state.players.length - 1 : state.players.length}
+                </span>
+              </div>
+
+              <div className="quick-bids">
+                {[1, 2, 5, 10, 20].map((inc) => {
+                  const next = auction.currentBid + inc;
+                  return (
+                    <button
+                      key={inc}
+                      type="button"
+                      className="btn-sm"
+                      disabled={next > myCash || auction.highestBidderId === activePlayer.id}
+                      onClick={() =>
+                        onAction({ type: 'OPEN_BID', playerId: activePlayer.id, amount: next })
+                      }
+                    >
+                      +${inc} (${next})
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="bid-row">
+                <input
+                  type="number"
+                  min={auction.currentBid + 1}
+                  max={myCash}
+                  value={bidInput}
+                  onChange={(e) => setBidInput(e.target.value)}
+                  disabled={auction.highestBidderId === activePlayer.id}
+                />
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={
+                    auction.highestBidderId === activePlayer.id ||
+                    Number(bidInput) <= auction.currentBid ||
+                    Number(bidInput) > myCash
+                  }
+                  onClick={() =>
+                    onAction({
+                      type: 'OPEN_BID',
+                      playerId: activePlayer.id,
+                      amount: Math.floor(Number(bidInput)),
+                    })
+                  }
+                >
+                  Bid
+                </button>
+                <button
+                  type="button"
+                  disabled={
+                    auction.highestBidderId === activePlayer.id ||
+                    auction.passedPlayerIds.includes(activePlayer.id)
+                  }
+                  onClick={() => onAction({ type: 'OPEN_PASS', playerId: activePlayer.id })}
+                >
+                  {auction.passedPlayerIds.includes(activePlayer.id) ? 'Passed' : 'Pass'}
+                </button>
+              </div>
+              {auction.passedPlayerIds.length > 0 && (
+                <div className="muted" style={{ fontSize: 11 }}>
+                  Passed: {auction.passedPlayerIds.map((pid) => playerName(pid)).join(', ')}
+                </div>
+              )}
+            </>
+          )}
+
+          {auction.kind === 'ONCE_AROUND' && activePlayer && (
+            <>
+              <div className="status-pills">
+                <span className="badge badge-ink">HIGH BID: ${auction.currentBid}</span>
+                <span className="badge">
+                  LEADER: {auction.highestBidderId ? playerName(auction.highestBidderId) : 'NONE'}
+                </span>
+                <span className="badge badge-accent">
+                  TURN: {playerName(auction.turnQueue[auction.queueIndex])}
+                </span>
+              </div>
+              <div className="status-pills">
+                {auction.turnQueue.map((pid, idx) => {
+                  const act = auction.actions[pid];
+                  const isCurr = idx === auction.queueIndex;
+                  return (
+                    <span key={pid} className={`badge ${isCurr ? 'badge-ink' : ''}`}>
+                      {idx + 1}. {playerName(pid)}
+                      {act ? (act.type === 'BID' ? ` ($${act.amount})` : ' (PASS)') : ''}
+                    </span>
+                  );
+                })}
+              </div>
+              {auction.turnQueue[auction.queueIndex] === activePlayer.id ? (
+                <>
+                  <div className="quick-bids">
+                    {[1, 5, 10].map((inc) => {
+                      const next = auction.currentBid + inc;
+                      return (
+                        <button
+                          key={inc}
+                          type="button"
+                          className="btn-sm"
+                          disabled={next > myCash}
+                          onClick={() =>
+                            onAction({ type: 'ONCE_BID', playerId: activePlayer.id, amount: next })
+                          }
+                        >
+                          Bid ${next}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="bid-row">
+                    <input
+                      type="number"
+                      min={auction.currentBid + 1}
+                      max={myCash}
+                      value={bidInput}
+                      onChange={(e) => setBidInput(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      disabled={Number(bidInput) <= auction.currentBid || Number(bidInput) > myCash}
+                      onClick={() =>
+                        onAction({
+                          type: 'ONCE_BID',
+                          playerId: activePlayer.id,
+                          amount: Math.floor(Number(bidInput)),
+                        })
+                      }
+                    >
+                      Bid
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onAction({ type: 'ONCE_PASS', playerId: activePlayer.id })}
+                    >
+                      Pass
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <p className="muted" style={{ margin: 0, fontSize: 11 }}>
+                  Waiting for <strong>{playerName(auction.turnQueue[auction.queueIndex])}</strong>.
+                </p>
+              )}
+            </>
+          )}
+
+          {auction.kind === 'HIDDEN' && activePlayer && (
+            <>
+              <div className="status-pills">
+                {state.players.map((p) => {
+                  const locked = auction.submittedPlayerIds.includes(p.id);
+                  return (
+                    <span key={p.id} className={`badge ${locked ? 'badge-ink' : ''}`}>
+                      {p.name}: {locked ? 'LOCKED' : '...'}
+                    </span>
+                  );
+                })}
+              </div>
+              {auction.submittedPlayerIds.includes(activePlayer.id) ? (
+                <p style={{ margin: 0 }}>
+                  Your secret bid is locked
+                  {auction.mySubmittedBid !== null ? (
+                    <>
+                      {' '}
+                      at <strong>${auction.mySubmittedBid}</strong>
+                    </>
+                  ) : null}
+                  . Waiting for remaining collectors.
+                </p>
+              ) : (
+                <div className="bid-row">
+                  <input
+                    type="number"
+                    min={0}
+                    max={myCash}
+                    value={hiddenInput}
+                    onChange={(e) => setHiddenInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={Number(hiddenInput) < 0 || Number(hiddenInput) > myCash}
+                    onClick={() =>
+                      onAction({
+                        type: 'HIDDEN_SUBMIT_BID',
+                        playerId: activePlayer.id,
+                        amount: Math.floor(Number(hiddenInput)),
+                      })
+                    }
+                  >
+                    Lock Secret Bid
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {auction.kind === 'FIXED_PRICE' && activePlayer && (
+            <>
+              {auction.substep === 'SET_PRICE' ? (
+                auction.auctioneerId === activePlayer.id ? (
+                  <>
+                    <div className="muted" style={{ fontSize: 11 }}>
+                      Set a Fixed Price between ${myCash > 0 ? 1 : 0} and ${myCash}. If all pass,
+                      you must buy from the Bank.
+                    </div>
+                    <div className="bid-row">
+                      <input
+                        type="number"
+                        min={myCash > 0 ? 1 : 0}
+                        max={myCash}
+                        value={fixedInput}
+                        onChange={(e) => setFixedInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={
+                          Number(fixedInput) < (myCash > 0 ? 1 : 0) || Number(fixedInput) > myCash
+                        }
+                        onClick={() =>
+                          onAction({
+                            type: 'FIXED_SET_PRICE',
+                            playerId: activePlayer.id,
+                            price: Math.floor(Number(fixedInput)),
+                          })
+                        }
+                      >
+                        Set Price
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p style={{ margin: 0 }}>
+                    Waiting for Auctioneer <strong>{playerName(auction.auctioneerId)}</strong> to
+                    set the price.
+                  </p>
+                )
+              ) : (
+                <>
+                  <div className="status-pills">
+                    <span className="badge badge-ink">FIXED PRICE: ${auction.price}</span>
+                    <span className="badge badge-accent">
+                      OFFERED TO: {playerName(auction.turnQueue[auction.queueIndex])}
+                    </span>
+                  </div>
+                  <div className="status-pills">
+                    {auction.turnQueue.map((pid, idx) => (
+                      <span
+                        key={pid}
+                        className={`badge ${idx === auction.queueIndex ? 'badge-ink' : ''}`}
+                      >
+                        {playerName(pid)}
+                        {auction.passedPlayerIds.includes(pid) ? ' (PASS)' : ''}
+                      </span>
+                    ))}
+                  </div>
+                  {auction.turnQueue[auction.queueIndex] === activePlayer.id ? (
+                    <div className="flex-row">
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={auction.price === null || myCash < auction.price}
+                        onClick={() =>
+                          onAction({ type: 'FIXED_BUY', playerId: activePlayer.id })
+                        }
+                      >
+                        Buy for ${auction.price}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onAction({ type: 'FIXED_PASS', playerId: activePlayer.id })
+                        }
+                      >
+                        Pass
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="muted" style={{ margin: 0, fontSize: 11 }}>
+                      Waiting for{' '}
+                      <strong>{playerName(auction.turnQueue[auction.queueIndex])}</strong>.
+                    </p>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};

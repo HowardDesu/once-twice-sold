@@ -1,0 +1,955 @@
+import {
+  ARTIST_IDS,
+  ARTIST_MAP,
+  ARTISTS,
+  AUCTION_LABELS,
+  DEAL_SCHEDULE,
+  DEFAULT_CONFIG_FOR_MODE,
+  PLACE_VALUES,
+  createEmptyMarketValues,
+  createZeroArtistCounts,
+  getPlayerBounds,
+} from './constants';
+import { generateDeck } from './deck';
+import {
+  ArtistId,
+  AuctionResult,
+  AuctionType,
+  Card,
+  CustomArtItem,
+  GameAction,
+  GameConfig,
+  GameState,
+  LogEntry,
+  PlayerRoundPayout,
+  PlayerState,
+  RoundSummary,
+  SanitizedAuctionState,
+  SanitizedGameState,
+  SanitizedPlayerState,
+} from './types';
+
+export interface EngineResult {
+  ok: true;
+  state: GameState;
+}
+
+export interface EngineError {
+  ok: false;
+  error: string;
+}
+
+export type TransitionResult = EngineResult | EngineError;
+
+function cloneState(state: GameState): GameState {
+  return structuredClone(state);
+}
+
+function appendLog(
+  state: GameState,
+  text: string,
+  kind: LogEntry['kind'] = 'INFO'
+): void {
+  state.log.push({
+    id: `log-${state.nextLogSeq}`,
+    timestamp: Date.now(),
+    round: state.round,
+    text,
+    kind,
+  });
+  state.nextLogSeq += 1;
+}
+
+function getPlayer(state: GameState, playerId: string): PlayerState | undefined {
+  return state.players.find((p) => p.id === playerId);
+}
+
+function getPlayerIndex(state: GameState, playerId: string): number {
+  return state.players.findIndex((p) => p.id === playerId);
+}
+
+function getClockwisePlayerIdsFrom(state: GameState, startPlayerId: string, includeStart: boolean): string[] {
+  const n = state.players.length;
+  const startIdx = getPlayerIndex(state, startPlayerId);
+  if (startIdx < 0 || n === 0) return [];
+  const result: string[] = [];
+  if (includeStart) {
+    for (let offset = 0; offset < n; offset++) {
+      result.push(state.players[(startIdx + offset) % n].id);
+    }
+  } else {
+    for (let offset = 1; offset < n; offset++) {
+      result.push(state.players[(startIdx + offset) % n].id);
+    }
+  }
+  return result;
+}
+
+function findNextPlayerWithCards(state: GameState, afterPlayerId: string): string | null {
+  const order = getClockwisePlayerIdsFrom(state, afterPlayerId, false);
+  order.push(afterPlayerId);
+  for (const pid of order) {
+    const p = getPlayer(state, pid);
+    if (p && p.hand.length > 0) return p.id;
+  }
+  return null;
+}
+
+function allHandsEmpty(state: GameState): boolean {
+  return state.players.every((p) => p.hand.length === 0);
+}
+
+export function getDealCountForRound(playerCount: number, round: number, deckMultiplier: number): number {
+  const schedule = DEAL_SCHEDULE[playerCount];
+  if (schedule) {
+    return schedule[round - 1] ?? 0;
+  }
+  // Safe fallback for unusual player counts
+  if (round === 4) return 0;
+  const approx = Math.floor((70 * deckMultiplier) / Math.max(1, playerCount) / 3);
+  return Math.max(1, approx);
+}
+
+export function createLobbyState(config?: Partial<GameConfig>): GameState {
+  const mode = config?.mode ?? 'STANDARD';
+  const base = DEFAULT_CONFIG_FOR_MODE[mode];
+  return {
+    config: {
+      ...base,
+      ...config,
+      mode,
+    },
+    phase: 'LOBBY',
+    round: 1,
+    players: [],
+    deck: [],
+    currentTurnPlayerId: null,
+    lastRoundEndedByPlayerId: null,
+    roundArtistCounts: createZeroArtistCounts(),
+    unauctionedRoundEndCards: [],
+    marketValues: createEmptyMarketValues(),
+    auction: null,
+    lastAuctionResult: null,
+    roundSummaries: [],
+    log: [],
+    nextLogSeq: 1,
+  };
+}
+
+export interface StartGameOptions {
+  players: Array<{ id: string; name: string; isTestPlayer?: boolean; connected?: boolean }>;
+  config: GameConfig;
+  customArt?: CustomArtItem[];
+  rng?: () => number;
+  deckOverride?: Card[]; // useful for deterministic tests
+}
+
+export function startNewGame(options: StartGameOptions): TransitionResult {
+  const { minPlayers, maxPlayers } = getPlayerBounds(options.config.mode);
+  if (options.players.length < minPlayers || options.players.length > maxPlayers) {
+    return {
+      ok: false,
+      error: `${options.config.mode} mode requires ${minPlayers}–${maxPlayers} players (got ${options.players.length}).`,
+    };
+  }
+
+  const deck = options.deckOverride
+    ? [...options.deckOverride]
+    : generateDeck({
+        deckMultiplier: options.config.deckMultiplier,
+        customArt: options.customArt,
+        rng: options.rng,
+      });
+
+  const players: PlayerState[] = options.players.map((p, idx) => ({
+    id: p.id,
+    name: p.name.trim() || `Player ${idx + 1}`,
+    seatIndex: idx,
+    cash: Math.max(0, Math.floor(options.config.startingCash)),
+    hand: [],
+    roundPaintings: [],
+    totalPaintingsSold: 0,
+    isTestPlayer: Boolean(p.isTestPlayer),
+    connected: p.connected !== false,
+  }));
+
+  const state: GameState = {
+    config: { ...options.config },
+    phase: 'AWAITING_CARD_PLAY',
+    round: 1,
+    players,
+    deck,
+    currentTurnPlayerId: players[0].id,
+    lastRoundEndedByPlayerId: null,
+    roundArtistCounts: createZeroArtistCounts(),
+    unauctionedRoundEndCards: [],
+    marketValues: createEmptyMarketValues(),
+    auction: null,
+    lastAuctionResult: null,
+    roundSummaries: [],
+    log: [],
+    nextLogSeq: 1,
+  };
+
+  dealRoundCards(state, 1);
+  appendLog(
+    state,
+    `Auction opened (${state.config.mode}, ${players.length} collectors, $${state.config.startingCash} start, limit ${state.config.fifthCardLimit} cards).`,
+    'ROUND'
+  );
+  appendLog(state, `Round 1 begins. ${players[0].name} plays first.`, 'INFO');
+  return { ok: true, state };
+}
+
+function dealRoundCards(state: GameState, round: number): number {
+  const target = getDealCountForRound(state.players.length, round, state.config.deckMultiplier);
+  if (target <= 0 || state.deck.length === 0) return 0;
+
+  let dealtEach = 0;
+  for (let i = 0; i < target; i++) {
+    if (state.deck.length < state.players.length) break;
+    for (const player of state.players) {
+      const card = state.deck.shift();
+      if (card) {
+        player.hand.push(card);
+      }
+    }
+    dealtEach += 1;
+  }
+  return dealtEach;
+}
+
+export function getCumulativeArtistValue(
+  marketValues: Record<ArtistId, [number, number, number, number]>,
+  artistId: ArtistId,
+  throughRound: number // 1..4
+): number {
+  let sum = 0;
+  for (let r = 0; r < throughRound; r++) {
+    sum += marketValues[artistId][r] ?? 0;
+  }
+  return sum;
+}
+
+export function getCurrentArtistPayout(
+  marketValues: Record<ArtistId, [number, number, number, number]>,
+  artistId: ArtistId,
+  round: number // 1..4
+): number {
+  const rIdx = round - 1;
+  if ((marketValues[artistId][rIdx] ?? 0) === 0) return 0;
+  return getCumulativeArtistValue(marketValues, artistId, round);
+}
+
+function resolveEndOfRound(
+  state: GameState,
+  endedByPlayerId: string | null,
+  endedReason: RoundSummary['endedReason']
+): void {
+  const rIdx = state.round - 1;
+  state.auction = null;
+  state.currentTurnPlayerId = null;
+  state.lastRoundEndedByPlayerId = endedByPlayerId;
+
+  // Only artists with at least 1 painting played this round may rank.
+  const rankedArtists = ARTISTS.filter((a) => state.roundArtistCounts[a.id] > 0)
+    .sort((a, b) => {
+      const countDiff = state.roundArtistCounts[b.id] - state.roundArtistCounts[a.id];
+      if (countDiff !== 0) return countDiff;
+      return a.boardOrder - b.boardOrder;
+    })
+    .slice(0, 3)
+    .map((a) => a.id);
+
+  const roundTileValues = createZeroArtistCounts();
+  rankedArtists.forEach((artistId, idx) => {
+    const val = PLACE_VALUES[idx];
+    roundTileValues[artistId] = val;
+    state.marketValues[artistId][rIdx] = val;
+  });
+
+  const payoutPerCard = createZeroArtistCounts();
+  for (const artistId of ARTIST_IDS) {
+    if (roundTileValues[artistId] > 0) {
+      payoutPerCard[artistId] = getCumulativeArtistValue(state.marketValues, artistId, state.round);
+    } else {
+      payoutPerCard[artistId] = 0;
+    }
+  }
+
+  const playerPayouts: PlayerRoundPayout[] = state.players.map((player) => {
+    const paintingsByArtist = createZeroArtistCounts();
+    let earned = 0;
+    for (const card of player.roundPaintings) {
+      paintingsByArtist[card.artist] += 1;
+      earned += payoutPerCard[card.artist];
+    }
+    player.cash += earned;
+    player.totalPaintingsSold += player.roundPaintings.length;
+    player.roundPaintings = [];
+
+    return {
+      playerId: player.id,
+      playerName: player.name,
+      paintingsByArtist,
+      earned,
+      endingCash: player.cash,
+    };
+  });
+
+  const summary: RoundSummary = {
+    round: state.round,
+    endedByPlayerId,
+    endedReason,
+    artistCounts: { ...state.roundArtistCounts },
+    rankings: rankedArtists,
+    roundTileValues,
+    payoutPerCard,
+    playerPayouts,
+  };
+
+  state.roundSummaries.push(summary);
+  state.phase = 'ROUND_SUMMARY';
+
+  const rankingText =
+    rankedArtists.length > 0
+      ? rankedArtists
+          .map((id, i) => `${i + 1}. ${ARTIST_MAP[id].name} (+$${roundTileValues[id]} -> $${payoutPerCard[id]}/card)`)
+          .join(' | ')
+      : 'No paintings sold.';
+  appendLog(state, `Round ${state.round} ended! ${rankingText}`, 'ROUND');
+}
+
+function startAuctionForType(
+  state: GameState,
+  auctionType: Exclude<AuctionType, 'DOUBLE'>,
+  lotCards: Card[],
+  auctioneerId: string
+): void {
+  const auctioneer = getPlayer(state, auctioneerId)!;
+  const lotLabel = lotCards.length === 2
+    ? `DOUBLE ${ARTIST_MAP[lotCards[0].artist].name}`
+    : ARTIST_MAP[lotCards[0].artist].name;
+
+  if (auctionType === 'OPEN') {
+    state.phase = 'AUCTION_OPEN';
+    state.auction = {
+      kind: 'OPEN',
+      auctioneerId,
+      lotCards,
+      currentBid: 0,
+      highestBidderId: null,
+      passedPlayerIds: [],
+    };
+    appendLog(state, `Open Auction opened by ${auctioneer.name}: ${lotLabel}.`, 'PLAY');
+  } else if (auctionType === 'ONCE_AROUND') {
+    const queue = getClockwisePlayerIdsFrom(state, auctioneerId, false);
+    queue.push(auctioneerId);
+    state.phase = 'AUCTION_ONCE_AROUND';
+    state.auction = {
+      kind: 'ONCE_AROUND',
+      auctioneerId,
+      lotCards,
+      turnQueue: queue,
+      queueIndex: 0,
+      currentBid: 0,
+      highestBidderId: null,
+      actions: {},
+    };
+    appendLog(state, `Once Around opened by ${auctioneer.name}: ${lotLabel}.`, 'PLAY');
+  } else if (auctionType === 'HIDDEN') {
+    state.phase = 'AUCTION_HIDDEN';
+    state.auction = {
+      kind: 'HIDDEN',
+      auctioneerId,
+      lotCards,
+      submittedBids: {},
+    };
+    appendLog(state, `Sealed Bid opened by ${auctioneer.name}: ${lotLabel}. Submit secret bids.`, 'PLAY');
+  } else if (auctionType === 'FIXED_PRICE') {
+    const queue = getClockwisePlayerIdsFrom(state, auctioneerId, false);
+    state.phase = 'AUCTION_FIXED_PRICE';
+    state.auction = {
+      kind: 'FIXED_PRICE',
+      auctioneerId,
+      lotCards,
+      substep: 'SET_PRICE',
+      price: null,
+      turnQueue: queue,
+      queueIndex: 0,
+      passedPlayerIds: [],
+    };
+    appendLog(state, `Fixed Price opened by ${auctioneer.name}: ${lotLabel}. Waiting for price.`, 'PLAY');
+  }
+}
+
+function settleAuction(
+  state: GameState,
+  winnerId: string,
+  price: number,
+  auctioneerId: string,
+  lotCards: Card[],
+  auctionType: AuctionType,
+  hiddenBidsRevealed?: Record<string, number>,
+  note?: string
+): void {
+  const winner = getPlayer(state, winnerId)!;
+  const auctioneer = getPlayer(state, auctioneerId)!;
+  const paidToBank = winnerId === auctioneerId;
+
+  winner.roundPaintings.push(...lotCards);
+  if (price > 0) {
+    winner.cash -= price;
+    if (!paidToBank) {
+      auctioneer.cash += price;
+    }
+  }
+
+  const result: AuctionResult = {
+    round: state.round,
+    auctionType,
+    auctioneerId,
+    winnerId,
+    price,
+    paidToBank,
+    lotCards,
+    hiddenBidsRevealed,
+    note,
+  };
+  state.lastAuctionResult = result;
+  state.auction = null;
+
+  const artistName = ARTIST_MAP[lotCards[0].artist].name;
+  const lotDesc = lotCards.length > 1 ? `${lotCards.length}× ${artistName}` : artistName;
+  if (price === 0) {
+    appendLog(state, `${winner.name} takes ${lotDesc} for free ($0).${note ? ` (${note})` : ''}`, 'WIN');
+  } else if (paidToBank) {
+    appendLog(state, `${winner.name} buys own ${lotDesc} for $${price} (paid to Bank).${note ? ` (${note})` : ''}`, 'WIN');
+  } else {
+    appendLog(state, `${winner.name} wins ${lotDesc} for $${price} (paid to ${auctioneer.name}).${note ? ` (${note})` : ''}`, 'WIN');
+  }
+
+  if (allHandsEmpty(state)) {
+    resolveEndOfRound(state, auctioneerId, 'ALL_HANDS_EMPTY');
+    return;
+  }
+
+  const nextPlayerId = findNextPlayerWithCards(state, auctioneerId);
+  if (!nextPlayerId) {
+    resolveEndOfRound(state, auctioneerId, 'ALL_HANDS_EMPTY');
+    return;
+  }
+
+  state.phase = 'AWAITING_CARD_PLAY';
+  state.currentTurnPlayerId = nextPlayerId;
+}
+
+function advanceDoubleOffer(state: GameState): void {
+  const auction = state.auction;
+  if (!auction || auction.kind !== 'DOUBLE_OFFER') return;
+
+  const clockwise = getClockwisePlayerIdsFrom(state, auction.initiatorId, true);
+  const nextId = clockwise.find((pid) => {
+    if (auction.askedPlayerIds.includes(pid)) return false;
+    const p = getPlayer(state, pid);
+    return Boolean(p && p.hand.length > 0);
+  });
+
+  if (!nextId) {
+    // Nobody offered a second card: initiator wins C1 for free ($0)
+    const initiator = getPlayer(state, auction.initiatorId)!;
+    settleAuction(
+      state,
+      initiator.id,
+      0,
+      initiator.id,
+      [auction.firstCard],
+      'DOUBLE',
+      undefined,
+      'Unpaired Double Auction'
+    );
+    return;
+  }
+
+  auction.offerTurnPlayerId = nextId;
+}
+
+function validateWholeDollar(amount: number, maxCash: number, minAmount: number): string | null {
+  if (!Number.isInteger(amount) || Number.isNaN(amount)) {
+    return 'Bid must be a whole number.';
+  }
+  if (amount < minAmount) {
+    return `Amount must be at least $${minAmount}.`;
+  }
+  if (amount > maxCash) {
+    return `Insufficient cash (max $${maxCash}).`;
+  }
+  return null;
+}
+
+export function applyGameAction(current: GameState, action: GameAction): TransitionResult {
+  const state = cloneState(current);
+  const player = getPlayer(state, action.playerId);
+  if (!player) {
+    return { ok: false, error: 'Unknown player.' };
+  }
+
+  switch (action.type) {
+    case 'PLAY_CARD': {
+      if (state.phase !== 'AWAITING_CARD_PLAY') {
+        return { ok: false, error: 'Not waiting for a card play right now.' };
+      }
+      if (state.currentTurnPlayerId !== player.id) {
+        return { ok: false, error: 'It is not your turn to play a card.' };
+      }
+      const cardIdx = player.hand.findIndex((c) => c.id === action.cardId);
+      if (cardIdx < 0) {
+        return { ok: false, error: 'Card not found in your hand.' };
+      }
+
+      const [card] = player.hand.splice(cardIdx, 1);
+      state.roundArtistCounts[card.artist] += 1;
+      const artist = ARTIST_MAP[card.artist];
+      appendLog(
+        state,
+        `${player.name} plays ${artist.name} [${AUCTION_LABELS[card.auctionType].short}] (${state.roundArtistCounts[card.artist]}/${state.config.fifthCardLimit}).`,
+        'PLAY'
+      );
+
+      if (state.roundArtistCounts[card.artist] >= state.config.fifthCardLimit) {
+        state.unauctionedRoundEndCards.push(card);
+        appendLog(
+          state,
+          `${artist.name} reached ${state.config.fifthCardLimit} cards! Final card is not auctioned.`,
+          'ROUND'
+        );
+        resolveEndOfRound(state, player.id, 'LIMIT_REACHED');
+        return { ok: true, state };
+      }
+
+      if (card.auctionType === 'DOUBLE') {
+        state.phase = 'AUCTION_DOUBLE_OFFER';
+        state.auction = {
+          kind: 'DOUBLE_OFFER',
+          initiatorId: player.id,
+          offerTurnPlayerId: player.id,
+          firstCard: card,
+          askedPlayerIds: [],
+        };
+        if (player.hand.length === 0) {
+          state.auction.askedPlayerIds.push(player.id);
+          advanceDoubleOffer(state);
+        }
+        return { ok: true, state };
+      }
+
+      startAuctionForType(state, card.auctionType, [card], player.id);
+      return { ok: true, state };
+    }
+
+    case 'OFFER_DOUBLE_SECOND': {
+      if (state.phase !== 'AUCTION_DOUBLE_OFFER' || state.auction?.kind !== 'DOUBLE_OFFER') {
+        return { ok: false, error: 'No Double Auction offer in progress.' };
+      }
+      if (state.auction.offerTurnPlayerId !== player.id) {
+        return { ok: false, error: 'Not your turn to pair the Double Auction.' };
+      }
+      const cardIdx = player.hand.findIndex((c) => c.id === action.cardId);
+      if (cardIdx < 0) {
+        return { ok: false, error: 'Card not found in your hand.' };
+      }
+      const secondCard = player.hand[cardIdx];
+      if (secondCard.artist !== state.auction.firstCard.artist) {
+        return { ok: false, error: `Second card must be ${ARTIST_MAP[state.auction.firstCard.artist].name}.` };
+      }
+      if (secondCard.auctionType === 'DOUBLE') {
+        return { ok: false, error: 'Cannot pair a Double card with another Double card.' };
+      }
+
+      player.hand.splice(cardIdx, 1);
+      const firstCard = state.auction.firstCard;
+      state.roundArtistCounts[secondCard.artist] += 1;
+
+      const artist = ARTIST_MAP[secondCard.artist];
+      appendLog(
+        state,
+        `${player.name} pairs a 2nd ${artist.name} [${AUCTION_LABELS[secondCard.auctionType].short}] (${state.roundArtistCounts[secondCard.artist]}/${state.config.fifthCardLimit}) and takes over as Auctioneer!`,
+        'PLAY'
+      );
+
+      if (state.roundArtistCounts[secondCard.artist] >= state.config.fifthCardLimit) {
+        state.unauctionedRoundEndCards.push(firstCard, secondCard);
+        appendLog(
+          state,
+          `${artist.name} reached ${state.config.fifthCardLimit} cards! Neither Double Auction card is sold.`,
+          'ROUND'
+        );
+        resolveEndOfRound(state, player.id, 'LIMIT_REACHED');
+        return { ok: true, state };
+      }
+
+      startAuctionForType(state, secondCard.auctionType, [firstCard, secondCard], player.id);
+      return { ok: true, state };
+    }
+
+    case 'DECLINE_DOUBLE_SECOND': {
+      if (state.phase !== 'AUCTION_DOUBLE_OFFER' || state.auction?.kind !== 'DOUBLE_OFFER') {
+        return { ok: false, error: 'No Double Auction offer in progress.' };
+      }
+      if (state.auction.offerTurnPlayerId !== player.id) {
+        return { ok: false, error: 'Not your turn to respond to Double Auction.' };
+      }
+      if (!state.auction.askedPlayerIds.includes(player.id)) {
+        state.auction.askedPlayerIds.push(player.id);
+      }
+      appendLog(state, `${player.name} passes on pairing the Double Auction.`, 'INFO');
+      advanceDoubleOffer(state);
+      return { ok: true, state };
+    }
+
+    case 'OPEN_BID': {
+      if (state.phase !== 'AUCTION_OPEN' || state.auction?.kind !== 'OPEN') {
+        return { ok: false, error: 'No Open Auction active.' };
+      }
+      const err = validateWholeDollar(action.amount, player.cash, state.auction.currentBid + 1);
+      if (err) return { ok: false, error: err };
+
+      state.auction.currentBid = action.amount;
+      state.auction.highestBidderId = player.id;
+      state.auction.passedPlayerIds = [];
+      appendLog(state, `${player.name} bids $${action.amount}.`, 'BID');
+      return { ok: true, state };
+    }
+
+    case 'OPEN_PASS': {
+      if (state.phase !== 'AUCTION_OPEN' || state.auction?.kind !== 'OPEN') {
+        return { ok: false, error: 'No Open Auction active.' };
+      }
+      if (state.auction.highestBidderId === player.id) {
+        return { ok: false, error: 'You hold the highest bid and cannot pass.' };
+      }
+      if (!state.auction.passedPlayerIds.includes(player.id)) {
+        state.auction.passedPlayerIds.push(player.id);
+        appendLog(state, `${player.name} passes.`, 'INFO');
+      }
+
+      const n = state.players.length;
+      if (state.auction.highestBidderId === null && state.auction.passedPlayerIds.length >= n) {
+        settleAuction(
+          state,
+          state.auction.auctioneerId,
+          0,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'OPEN',
+          undefined,
+          'All passed'
+        );
+      } else if (state.auction.highestBidderId !== null && state.auction.passedPlayerIds.length >= n - 1) {
+        settleAuction(
+          state,
+          state.auction.highestBidderId,
+          state.auction.currentBid,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'OPEN'
+        );
+      }
+      return { ok: true, state };
+    }
+
+    case 'ONCE_BID': {
+      if (state.phase !== 'AUCTION_ONCE_AROUND' || state.auction?.kind !== 'ONCE_AROUND') {
+        return { ok: false, error: 'No Once Around auction active.' };
+      }
+      const turnPid = state.auction.turnQueue[state.auction.queueIndex];
+      if (turnPid !== player.id) {
+        return { ok: false, error: 'Not your turn to bid.' };
+      }
+      const err = validateWholeDollar(action.amount, player.cash, state.auction.currentBid + 1);
+      if (err) return { ok: false, error: err };
+
+      state.auction.currentBid = action.amount;
+      state.auction.highestBidderId = player.id;
+      state.auction.actions[player.id] = { type: 'BID', amount: action.amount };
+      state.auction.queueIndex += 1;
+      appendLog(state, `${player.name} bids $${action.amount}.`, 'BID');
+
+      if (state.auction.queueIndex >= state.auction.turnQueue.length) {
+        settleAuction(
+          state,
+          state.auction.highestBidderId,
+          state.auction.currentBid,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'ONCE_AROUND'
+        );
+      }
+      return { ok: true, state };
+    }
+
+    case 'ONCE_PASS': {
+      if (state.phase !== 'AUCTION_ONCE_AROUND' || state.auction?.kind !== 'ONCE_AROUND') {
+        return { ok: false, error: 'No Once Around auction active.' };
+      }
+      const turnPid = state.auction.turnQueue[state.auction.queueIndex];
+      if (turnPid !== player.id) {
+        return { ok: false, error: 'Not your turn to pass.' };
+      }
+      state.auction.actions[player.id] = { type: 'PASS' };
+      state.auction.queueIndex += 1;
+      appendLog(state, `${player.name} passes.`, 'INFO');
+
+      if (state.auction.queueIndex >= state.auction.turnQueue.length) {
+        const winnerId = state.auction.highestBidderId ?? state.auction.auctioneerId;
+        const price = state.auction.highestBidderId ? state.auction.currentBid : 0;
+        settleAuction(
+          state,
+          winnerId,
+          price,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'ONCE_AROUND',
+          undefined,
+          state.auction.highestBidderId ? undefined : 'All passed'
+        );
+      }
+      return { ok: true, state };
+    }
+
+    case 'HIDDEN_SUBMIT_BID': {
+      if (state.phase !== 'AUCTION_HIDDEN' || state.auction?.kind !== 'HIDDEN') {
+        return { ok: false, error: 'No Sealed Bid auction active.' };
+      }
+      if (player.id in state.auction.submittedBids) {
+        return { ok: false, error: 'You already locked in your secret bid.' };
+      }
+      const err = validateWholeDollar(action.amount, player.cash, 0);
+      if (err) return { ok: false, error: err };
+
+      state.auction.submittedBids[player.id] = action.amount;
+      appendLog(state, `${player.name} locked a secret bid.`, 'BID');
+
+      if (Object.keys(state.auction.submittedBids).length === state.players.length) {
+        const bids = state.auction.submittedBids;
+        const maxBid = Math.max(...Object.values(bids));
+        const tiedIds = Object.keys(bids).filter((pid) => bids[pid] === maxBid);
+
+        let winnerId = state.auction.auctioneerId;
+        let tieNote: string | undefined;
+        if (tiedIds.includes(state.auction.auctioneerId)) {
+          winnerId = state.auction.auctioneerId;
+          if (tiedIds.length > 1) tieNote = 'Tiebreaker: Auctioneer';
+        } else {
+          const clockwise = getClockwisePlayerIdsFrom(state, state.auction.auctioneerId, false);
+          winnerId = clockwise.find((pid) => tiedIds.includes(pid)) ?? tiedIds[0];
+          if (tiedIds.length > 1) tieNote = 'Tiebreaker: closest clockwise';
+        }
+
+        const revealSummary = state.players
+          .map((p) => `${p.name}: $${bids[p.id]}`)
+          .join(', ');
+        appendLog(state, `Sealed bids revealed — ${revealSummary}.`, 'INFO');
+
+        settleAuction(
+          state,
+          winnerId,
+          maxBid,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'HIDDEN',
+          { ...bids },
+          tieNote
+        );
+      }
+      return { ok: true, state };
+    }
+
+    case 'FIXED_SET_PRICE': {
+      if (state.phase !== 'AUCTION_FIXED_PRICE' || state.auction?.kind !== 'FIXED_PRICE') {
+        return { ok: false, error: 'No Fixed Price auction active.' };
+      }
+      if (state.auction.substep !== 'SET_PRICE') {
+        return { ok: false, error: 'Price is already set.' };
+      }
+      if (state.auction.auctioneerId !== player.id) {
+        return { ok: false, error: 'Only the auctioneer can set the fixed price.' };
+      }
+      const minPrice = player.cash > 0 ? 1 : 0;
+      const err = validateWholeDollar(action.price, player.cash, minPrice);
+      if (err) return { ok: false, error: err };
+
+      state.auction.price = action.price;
+      state.auction.substep = 'OFFER_AROUND';
+      appendLog(state, `${player.name} sets Fixed Price at $${action.price}.`, 'BID');
+      return { ok: true, state };
+    }
+
+    case 'FIXED_BUY': {
+      if (state.phase !== 'AUCTION_FIXED_PRICE' || state.auction?.kind !== 'FIXED_PRICE') {
+        return { ok: false, error: 'No Fixed Price auction active.' };
+      }
+      if (state.auction.substep !== 'OFFER_AROUND' || state.auction.price === null) {
+        return { ok: false, error: 'Waiting for auctioneer to set price.' };
+      }
+      const turnPid = state.auction.turnQueue[state.auction.queueIndex];
+      if (turnPid !== player.id) {
+        return { ok: false, error: 'Not your turn to buy at fixed price.' };
+      }
+      if (player.cash < state.auction.price) {
+        return { ok: false, error: `Insufficient cash to buy at $${state.auction.price}.` };
+      }
+      settleAuction(
+        state,
+        player.id,
+        state.auction.price,
+        state.auction.auctioneerId,
+        state.auction.lotCards,
+        'FIXED_PRICE'
+      );
+      return { ok: true, state };
+    }
+
+    case 'FIXED_PASS': {
+      if (state.phase !== 'AUCTION_FIXED_PRICE' || state.auction?.kind !== 'FIXED_PRICE') {
+        return { ok: false, error: 'No Fixed Price auction active.' };
+      }
+      if (state.auction.substep !== 'OFFER_AROUND' || state.auction.price === null) {
+        return { ok: false, error: 'Waiting for auctioneer to set price.' };
+      }
+      const turnPid = state.auction.turnQueue[state.auction.queueIndex];
+      if (turnPid !== player.id) {
+        return { ok: false, error: 'Not your turn to pass.' };
+      }
+      state.auction.passedPlayerIds.push(player.id);
+      state.auction.queueIndex += 1;
+      appendLog(state, `${player.name} passes on $${state.auction.price}.`, 'INFO');
+
+      if (state.auction.queueIndex >= state.auction.turnQueue.length) {
+        settleAuction(
+          state,
+          state.auction.auctioneerId,
+          state.auction.price,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'FIXED_PRICE',
+          undefined,
+          'All passed — Auctioneer must buy'
+        );
+      }
+      return { ok: true, state };
+    }
+
+    case 'ADVANCE_ROUND': {
+      if (state.phase !== 'ROUND_SUMMARY') {
+        return { ok: false, error: 'Round summary is not active.' };
+      }
+      if (state.round >= 4) {
+        state.phase = 'GAME_OVER';
+        const sorted = [...state.players].sort((a, b) => b.cash - a.cash);
+        const topCash = sorted[0]?.cash ?? 0;
+        const winners = sorted.filter((p) => p.cash === topCash).map((p) => p.name);
+        appendLog(state, `Game Over! Winner: ${winners.join(' & ')} ($${topCash}).`, 'ROUND');
+        return { ok: true, state };
+      }
+
+      state.round += 1;
+      state.roundArtistCounts = createZeroArtistCounts();
+      state.unauctionedRoundEndCards = [];
+      state.lastAuctionResult = null;
+      const dealt = dealRoundCards(state, state.round);
+
+      if (allHandsEmpty(state)) {
+        appendLog(state, `Round ${state.round} begins with no cards left in hands — scoring immediately.`, 'ROUND');
+        resolveEndOfRound(state, state.lastRoundEndedByPlayerId, 'ALL_HANDS_EMPTY');
+        return { ok: true, state };
+      }
+
+      const startAnchor = state.lastRoundEndedByPlayerId ?? state.players[state.players.length - 1].id;
+      const nextStarter = findNextPlayerWithCards(state, startAnchor);
+      if (!nextStarter) {
+        resolveEndOfRound(state, state.lastRoundEndedByPlayerId, 'ALL_HANDS_EMPTY');
+        return { ok: true, state };
+      }
+
+      state.phase = 'AWAITING_CARD_PLAY';
+      state.currentTurnPlayerId = nextStarter;
+      const starter = getPlayer(state, nextStarter)!;
+      appendLog(
+        state,
+        `Round ${state.round} begins (${dealt > 0 ? `+${dealt} cards dealt each` : 'no new cards dealt'}). ${starter.name} plays first.`,
+        'ROUND'
+      );
+      return { ok: true, state };
+    }
+  }
+}
+
+export interface SanitizeOptions {
+  revealAllForHotSeat?: boolean;
+}
+
+export function sanitizeStateForViewer(
+  state: GameState,
+  viewerPlayerId: string | null,
+  options: SanitizeOptions = {}
+): SanitizedGameState {
+  const revealAll = Boolean(options.revealAllForHotSeat);
+  const showAllCash = state.config.publicCash || state.phase === 'GAME_OVER' || revealAll;
+
+  const players: SanitizedPlayerState[] = state.players.map((p) => {
+    const isSelf = viewerPlayerId !== null && p.id === viewerPlayerId;
+    const showHand = isSelf || revealAll || state.phase === 'GAME_OVER';
+    const showCash = isSelf || showAllCash;
+    return {
+      id: p.id,
+      name: p.name,
+      seatIndex: p.seatIndex,
+      cash: showCash ? p.cash : null,
+      hand: showHand ? p.hand : [],
+      handCount: p.hand.length,
+      roundPaintings: p.roundPaintings,
+      totalPaintingsSold: p.totalPaintingsSold,
+      isTestPlayer: p.isTestPlayer,
+      connected: p.connected,
+    };
+  });
+
+  let auction: SanitizedAuctionState | null = null;
+  if (state.auction) {
+    if (state.auction.kind === 'HIDDEN') {
+      const submittedIds = Object.keys(state.auction.submittedBids);
+      const myBid =
+        viewerPlayerId && viewerPlayerId in state.auction.submittedBids
+          ? state.auction.submittedBids[viewerPlayerId]
+          : null;
+      auction = {
+        kind: 'HIDDEN',
+        auctioneerId: state.auction.auctioneerId,
+        lotCards: state.auction.lotCards,
+        submittedPlayerIds: submittedIds,
+        mySubmittedBid: myBid,
+        ...(revealAll ? { revealedBids: { ...state.auction.submittedBids } } : {}),
+      };
+    } else {
+      auction = state.auction;
+    }
+  }
+
+  return {
+    config: state.config,
+    phase: state.phase,
+    round: state.round,
+    players,
+    deckCount: state.deck.length,
+    currentTurnPlayerId: state.currentTurnPlayerId,
+    lastRoundEndedByPlayerId: state.lastRoundEndedByPlayerId,
+    roundArtistCounts: state.roundArtistCounts,
+    unauctionedRoundEndCards: state.unauctionedRoundEndCards,
+    marketValues: state.marketValues,
+    auction,
+    lastAuctionResult: state.lastAuctionResult,
+    roundSummaries: state.roundSummaries,
+    log: state.log.slice(-120),
+  };
+}

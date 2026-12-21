@@ -1,0 +1,401 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { DEFAULT_CONFIG_FOR_MODE, getPlayerBounds } from '../shared/constants';
+import {
+  applyGameAction,
+  createLobbyState,
+  sanitizeStateForViewer,
+  startNewGame,
+} from '../shared/engine';
+import {
+  ArtistId,
+  ClientMessage,
+  CustomArtItem,
+  GameAction,
+  GameConfig,
+  GameState,
+  RoomMeta,
+  SanitizedGameState,
+  ServerMessage,
+} from '../shared/types';
+
+export type TransportMode = 'ONLINE' | 'OFFLINE';
+
+const SESSION_KEY = 'modern-art-session-token';
+
+interface OfflineState {
+  game: GameState;
+  lobbyPlayers: Array<{ id: string; name: string; isTestPlayer: boolean }>;
+  customArt: CustomArtItem[];
+  hotSeatEnabled: boolean;
+  isHost: boolean;
+  myPlayerId: string | null;
+  testSeq: number;
+  error: string | null;
+  info: string | null;
+}
+
+type OfflineAction =
+  | { type: 'JOIN'; name: string }
+  | { type: 'CLAIM_HOST' }
+  | { type: 'UPDATE_CONFIG'; patch?: Partial<GameConfig>; hotSeatEnabled?: boolean }
+  | { type: 'ADD_TEST_PLAYER'; name?: string }
+  | { type: 'REMOVE_PLAYER'; playerId: string }
+  | { type: 'UPLOAD_ART'; artistId?: ArtistId; images: Array<{ id: string; title: string; dataUrl: string }> }
+  | { type: 'CLEAR_ART' }
+  | { type: 'START_GAME' }
+  | { type: 'RESET_LOBBY' }
+  | { type: 'GAME_ACTION'; action: GameAction }
+  | { type: 'CLEAR_NOTICE' };
+
+function createInitialOfflineState(): OfflineState {
+  return {
+    game: createLobbyState(),
+    lobbyPlayers: [
+      { id: 'local_p1', name: 'Host', isTestPlayer: false },
+      { id: 'local_p2', name: 'Bot 1', isTestPlayer: true },
+      { id: 'local_p3', name: 'Bot 2', isTestPlayer: true },
+    ],
+    customArt: [],
+    hotSeatEnabled: true,
+    isHost: true,
+    myPlayerId: 'local_p1',
+    testSeq: 3,
+    error: null,
+    info: 'Offline sandbox ready (3-seat hot-seat).',
+  };
+}
+
+function offlineReducer(state: OfflineState, action: OfflineAction): OfflineState {
+  switch (action.type) {
+    case 'CLEAR_NOTICE':
+      return { ...state, error: null, info: null };
+    case 'JOIN': {
+      const clean = action.name.trim().slice(0, 20);
+      if (!clean) return { ...state, error: 'Enter a name.' };
+      const existing = state.lobbyPlayers.find((p) => p.id === state.myPlayerId);
+      if (existing) {
+        return {
+          ...state,
+          lobbyPlayers: state.lobbyPlayers.map((p) => (p.id === existing.id ? { ...p, name: clean } : p)),
+          error: null,
+        };
+      }
+      return state;
+    }
+    case 'CLAIM_HOST':
+      return { ...state, isHost: true, info: 'Offline host unlocked.', error: null };
+    case 'UPDATE_CONFIG': {
+      const nextConfig = action.patch
+        ? action.patch.mode && action.patch.mode !== state.game.config.mode
+          ? { ...DEFAULT_CONFIG_FOR_MODE[action.patch.mode], publicCash: state.game.config.publicCash, ...action.patch }
+          : { ...state.game.config, ...action.patch }
+        : state.game.config;
+      return {
+        ...state,
+        hotSeatEnabled: action.hotSeatEnabled ?? state.hotSeatEnabled,
+        game: { ...state.game, config: nextConfig },
+        error: null,
+      };
+    }
+    case 'ADD_TEST_PLAYER': {
+      const { maxPlayers } = getPlayerBounds(state.game.config.mode);
+      if (state.lobbyPlayers.length >= maxPlayers) {
+        return { ...state, error: `Max ${maxPlayers} players in ${state.game.config.mode} mode.` };
+      }
+      const name = action.name?.trim() || `Bot ${state.testSeq}`;
+      return {
+        ...state,
+        testSeq: state.testSeq + 1,
+        lobbyPlayers: [
+          ...state.lobbyPlayers,
+          { id: `local_bot_${state.testSeq}`, name, isTestPlayer: true },
+        ],
+        error: null,
+      };
+    }
+    case 'REMOVE_PLAYER': {
+      if (action.playerId === state.myPlayerId) return state;
+      return {
+        ...state,
+        lobbyPlayers: state.lobbyPlayers.filter((p) => p.id !== action.playerId),
+      };
+    }
+    case 'UPLOAD_ART': {
+      const additions: CustomArtItem[] = action.images.map((img) => ({
+        ...img,
+        artistId: action.artistId,
+      }));
+      return {
+        ...state,
+        customArt: [...state.customArt, ...additions].slice(0, 70),
+        info: `Added ${additions.length} artwork${additions.length === 1 ? '' : 's'}.`,
+        error: null,
+      };
+    }
+    case 'CLEAR_ART':
+      return { ...state, customArt: [], info: 'Cleared custom artwork.', error: null };
+    case 'START_GAME': {
+      const res = startNewGame({
+        players: state.lobbyPlayers.map((p) => ({ ...p, connected: true })),
+        config: state.game.config,
+        customArt: state.customArt,
+      });
+      if (!res.ok) return { ...state, error: res.error };
+      return { ...state, game: res.state, error: null, info: null };
+    }
+    case 'RESET_LOBBY':
+      return { ...state, game: createLobbyState(state.game.config), error: null };
+    case 'GAME_ACTION': {
+      const res = applyGameAction(state.game, action.action);
+      if (!res.ok) return { ...state, error: res.error };
+      return { ...state, game: res.state, error: null };
+    }
+  }
+}
+
+export interface UseGameRoomResult {
+  transport: TransportMode;
+  setTransport: (mode: TransportMode) => void;
+  connected: boolean;
+  playerId: string | null;
+  activeSeatId: string | null;
+  setActiveSeatId: (id: string | null) => void;
+  isHost: boolean;
+  room: RoomMeta;
+  state: SanitizedGameState;
+  error: string | null;
+  info: string | null;
+  clearNotice: () => void;
+  joinRoom: (name: string) => void;
+  claimHost: (pin: string) => void;
+  updateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => void;
+  addTestPlayer: (name?: string) => void;
+  removePlayer: (playerId: string) => void;
+  uploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
+  clearArt: () => void;
+  startGame: () => void;
+  resetToLobby: () => void;
+  sendGameAction: (action: GameAction, actAsPlayerId?: string) => void;
+}
+
+const EMPTY_ROOM: RoomMeta = {
+  roomName: 'PRIVATE GALLERY',
+  hostClaimed: false,
+  hostPlayerId: null,
+  hotSeatEnabled: true,
+  config: DEFAULT_CONFIG_FOR_MODE.STANDARD,
+  players: [],
+  customArt: [],
+  customArtCount: 0,
+  minPlayers: 3,
+  maxPlayers: 5,
+};
+
+const EMPTY_GAME_STATE: SanitizedGameState = sanitizeStateForViewer(createLobbyState(), null);
+
+export function useGameRoom(): UseGameRoomResult {
+  const [transport, setTransport] = useState<TransportMode>('ONLINE');
+  const [connected, setConnected] = useState(false);
+  const [wsPlayerId, setWsPlayerId] = useState<string | null>(null);
+  const [wsIsHost, setWsIsHost] = useState(false);
+  const [wsRoom, setWsRoom] = useState<RoomMeta>(EMPTY_ROOM);
+  const [wsState, setWsState] = useState<SanitizedGameState>(EMPTY_GAME_STATE);
+  const [wsError, setWsError] = useState<string | null>(null);
+  const [wsInfo, setWsInfo] = useState<string | null>(null);
+  const [activeSeatId, setActiveSeatId] = useState<string | null>(null);
+
+  const [offline, dispatchOffline] = useReducer(offlineReducer, undefined, createInitialOfflineState);
+  const wsRef = useRef<WebSocket | null>(null);
+
+  // Connect WebSocket when in ONLINE mode
+  useEffect(() => {
+    if (transport !== 'ONLINE') {
+      wsRef.current?.close();
+      wsRef.current = null;
+      setConnected(false);
+      return;
+    }
+
+    let cancelled = false;
+    let reconnectTimer: number | null = null;
+
+    const connect = () => {
+      if (cancelled) return;
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const wsUrl = `${protocol}//${window.location.host}/ws`;
+      const socket = new WebSocket(wsUrl);
+      wsRef.current = socket;
+
+      socket.onopen = () => {
+        if (cancelled) return;
+        setConnected(true);
+        setWsError(null);
+        const savedToken = localStorage.getItem(SESSION_KEY) || undefined;
+        const hello: ClientMessage = { type: 'HELLO', sessionToken: savedToken };
+        socket.send(JSON.stringify(hello));
+      };
+
+      socket.onmessage = (event) => {
+        if (cancelled) return;
+        try {
+          const msg = JSON.parse(String(event.data)) as ServerMessage;
+          if (msg.type === 'WELCOME') {
+            localStorage.setItem(SESSION_KEY, msg.sessionToken);
+            setWsPlayerId(msg.playerId);
+            setWsIsHost(msg.isHost);
+            setWsRoom(msg.room);
+            setWsState(msg.state);
+          } else if (msg.type === 'ROOM_UPDATE') {
+            setWsPlayerId(msg.playerId);
+            setWsIsHost(msg.isHost);
+            setWsRoom(msg.room);
+            setWsState(msg.state);
+          } else if (msg.type === 'ERROR') {
+            setWsError(msg.message);
+          } else if (msg.type === 'INFO') {
+            setWsInfo(msg.message);
+          }
+        } catch {
+          // ignore malformed payload
+        }
+      };
+
+      socket.onclose = () => {
+        if (cancelled) return;
+        setConnected(false);
+        reconnectTimer = window.setTimeout(connect, 1800);
+      };
+
+      socket.onerror = () => {
+        socket.close();
+      };
+    };
+
+    connect();
+
+    return () => {
+      cancelled = true;
+      if (reconnectTimer !== null) clearTimeout(reconnectTimer);
+      wsRef.current?.close();
+      wsRef.current = null;
+    };
+  }, [transport]);
+
+  const sendWs = useCallback((msg: ClientMessage) => {
+    const socket = wsRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      setWsError('Not connected to room server.');
+      return;
+    }
+    socket.send(JSON.stringify(msg));
+  }, []);
+
+  // Build effective room/state depending on transport mode
+  const isOffline = transport === 'OFFLINE';
+  const effectivePlayerId = isOffline ? offline.myPlayerId : wsPlayerId;
+  const effectiveIsHost = isOffline ? offline.isHost : wsIsHost;
+  const effectiveRoom: RoomMeta = isOffline
+    ? {
+        roomName: 'OFFLINE SANDBOX',
+        hostClaimed: true,
+        hostPlayerId: offline.myPlayerId,
+        hotSeatEnabled: offline.hotSeatEnabled,
+        config: offline.game.config,
+        players: offline.lobbyPlayers.map((p, idx) => ({
+          id: p.id,
+          name: p.name,
+          seatIndex: idx,
+          connected: true,
+          isHost: p.id === offline.myPlayerId,
+          isTestPlayer: p.isTestPlayer,
+        })),
+        customArt: offline.customArt,
+        customArtCount: offline.customArt.length,
+        minPlayers: getPlayerBounds(offline.game.config.mode).minPlayers,
+        maxPlayers: getPlayerBounds(offline.game.config.mode).maxPlayers,
+      }
+    : wsRoom;
+
+  const effectiveState: SanitizedGameState = isOffline
+    ? sanitizeStateForViewer(offline.game, activeSeatId ?? offline.myPlayerId, {
+        revealAllForHotSeat: offline.hotSeatEnabled,
+      })
+    : wsState;
+
+  // Keep activeSeatId valid
+  useEffect(() => {
+    if (effectiveState.players.length === 0) {
+      setActiveSeatId(null);
+      return;
+    }
+    if (activeSeatId && effectiveState.players.some((p) => p.id === activeSeatId)) {
+      return;
+    }
+    setActiveSeatId(effectivePlayerId ?? effectiveState.players[0].id);
+  }, [effectiveState.players, effectivePlayerId, activeSeatId]);
+
+  return {
+    transport,
+    setTransport,
+    connected: isOffline ? true : connected,
+    playerId: effectivePlayerId,
+    activeSeatId: effectiveIsHost && effectiveRoom.hotSeatEnabled ? activeSeatId ?? effectivePlayerId : effectivePlayerId,
+    setActiveSeatId,
+    isHost: effectiveIsHost,
+    room: effectiveRoom,
+    state: effectiveState,
+    error: isOffline ? offline.error : wsError,
+    info: isOffline ? offline.info : wsInfo,
+    clearNotice: () => {
+      if (isOffline) dispatchOffline({ type: 'CLEAR_NOTICE' });
+      else {
+        setWsError(null);
+        setWsInfo(null);
+      }
+    },
+    joinRoom: (name: string) => {
+      if (isOffline) dispatchOffline({ type: 'JOIN', name });
+      else sendWs({ type: 'JOIN_ROOM', name });
+    },
+    claimHost: (pin: string) => {
+      if (isOffline) dispatchOffline({ type: 'CLAIM_HOST' });
+      else sendWs({ type: 'CLAIM_HOST', pin });
+    },
+    updateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => {
+      if (isOffline) dispatchOffline({ type: 'UPDATE_CONFIG', patch, hotSeatEnabled });
+      else sendWs({ type: 'HOST_UPDATE_CONFIG', configPatch: patch, hotSeatEnabled });
+    },
+    addTestPlayer: (name?: string) => {
+      if (isOffline) dispatchOffline({ type: 'ADD_TEST_PLAYER', name });
+      else sendWs({ type: 'HOST_ADD_TEST_PLAYER', name });
+    },
+    removePlayer: (pid: string) => {
+      if (isOffline) dispatchOffline({ type: 'REMOVE_PLAYER', playerId: pid });
+      else sendWs({ type: 'HOST_REMOVE_PLAYER', playerId: pid });
+    },
+    uploadArt: (artistId, images) => {
+      if (isOffline) dispatchOffline({ type: 'UPLOAD_ART', artistId, images });
+      else sendWs({ type: 'HOST_UPLOAD_ART', artistId, images });
+    },
+    clearArt: () => {
+      if (isOffline) dispatchOffline({ type: 'CLEAR_ART' });
+      else sendWs({ type: 'HOST_CLEAR_ART' });
+    },
+    startGame: () => {
+      if (isOffline) dispatchOffline({ type: 'START_GAME' });
+      else sendWs({ type: 'HOST_START_GAME' });
+    },
+    resetToLobby: () => {
+      if (isOffline) dispatchOffline({ type: 'RESET_LOBBY' });
+      else sendWs({ type: 'HOST_RESET_TO_LOBBY' });
+    },
+    sendGameAction: (action: GameAction, actAsPlayerId?: string) => {
+      const targetId = actAsPlayerId ?? action.playerId;
+      if (isOffline) {
+        dispatchOffline({ type: 'GAME_ACTION', action: { ...action, playerId: targetId } });
+      } else {
+        sendWs({ type: 'GAME_ACTION', action: { ...action, playerId: targetId }, actAsPlayerId: targetId });
+      }
+    },
+  };
+}

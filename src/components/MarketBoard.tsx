@@ -1,0 +1,86 @@
+import React from 'react';
+import { ARTISTS } from '../shared/constants';
+import { getCumulativeArtistValue } from '../shared/engine';
+import { SanitizedGameState } from '../shared/types';
+
+interface MarketBoardProps {
+  state: SanitizedGameState;
+}
+
+export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
+  const limit = state.config.fifthCardLimit;
+
+  return (
+    <section className="panel" aria-label="Market valuation board">
+      <div className="panel-header">
+        <span>Market Board // Ties Break Left → Right</span>
+        <span className="badge">DECK: {state.deckCount}</span>
+      </div>
+      <div className="market-scroll">
+        <table className="market-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              {ARTISTS.map((a) => (
+                <th key={a.id}>
+                  <div className="market-artist-cell">
+                    <span className="color-pip" style={{ background: a.accentColor }} />
+                    <span>{a.shortName}</span>
+                  </div>
+                  <div className="muted" style={{ fontSize: 9, fontWeight: 400 }}>
+                    #{a.boardOrder + 1} · {a.baseCount * state.config.deckMultiplier}
+                  </div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th style={{ textAlign: 'left' }}>R{state.round} COUNT</th>
+              {ARTISTS.map((a) => {
+                const count = state.roundArtistCounts[a.id];
+                const isHot = count >= limit - 1;
+                return (
+                  <td key={a.id} className={isHot ? 'market-count-hot' : ''}>
+                    <strong>
+                      {count}/{limit}
+                    </strong>
+                  </td>
+                );
+              })}
+            </tr>
+            {[0, 1, 2, 3].map((rIdx) => (
+              <tr key={rIdx}>
+                <th style={{ textAlign: 'left' }}>R{rIdx + 1}</th>
+                {ARTISTS.map((a) => {
+                  const val = state.marketValues[a.id][rIdx];
+                  const isCurrentRound = rIdx === state.round - 1;
+                  return (
+                    <td
+                      key={a.id}
+                      className={val > 0 ? 'market-val-active' : ''}
+                      style={isCurrentRound && val === 0 ? { background: '#faf9f5' } : undefined}
+                    >
+                      {val > 0 ? `$${val}` : '—'}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+            <tr>
+              <th style={{ textAlign: 'left' }}>SUM</th>
+              {ARTISTS.map((a) => {
+                const total = getCumulativeArtistValue(state.marketValues, a.id, state.round);
+                return (
+                  <td key={a.id} style={{ fontWeight: 800, background: 'var(--surface-alt)' }}>
+                    ${total}
+                  </td>
+                );
+              })}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+};

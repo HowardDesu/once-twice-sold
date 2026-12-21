@@ -1,0 +1,357 @@
+import React, { useState } from 'react';
+import { ARTISTS, ARTIST_MAP } from '../shared/constants';
+import { ArtistId, GameConfig, RoomMeta } from '../shared/types';
+import { resizeImageToDataUrl } from '../hooks/imageResize';
+import { TransportMode } from '../hooks/useGameRoom';
+
+interface LobbyViewProps {
+  transport: TransportMode;
+  onChangeTransport: (m: TransportMode) => void;
+  connected: boolean;
+  playerId: string | null;
+  isHost: boolean;
+  room: RoomMeta;
+  onJoin: (name: string) => void;
+  onClaimHost: (pin: string) => void;
+  onUpdateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => void;
+  onAddTestPlayer: (name?: string) => void;
+  onRemovePlayer: (playerId: string) => void;
+  onUploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
+  onClearArt: () => void;
+  onStartGame: () => void;
+}
+
+export const LobbyView: React.FC<LobbyViewProps> = ({
+  transport,
+  onChangeTransport,
+  connected,
+  playerId,
+  isHost,
+  room,
+  onJoin,
+  onClaimHost,
+  onUpdateConfig,
+  onAddTestPlayer,
+  onRemovePlayer,
+  onUploadArt,
+  onClearArt,
+  onStartGame,
+}) => {
+  const [nameInput, setNameInput] = useState('');
+  const [pinOpen, setPinOpen] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [artArtist, setArtArtist] = useState<string>('ALL');
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const joined = playerId !== null;
+  const canStart =
+    room.players.length >= room.minPlayers && room.players.length <= room.maxPlayers;
+
+  const handleJoinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nameInput.trim()) return;
+    onJoin(nameInput.trim());
+  };
+
+  const handlePinSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onClaimHost(pinInput);
+    setPinInput('');
+    setPinOpen(false);
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    setUploading(true);
+    setUploadError(null);
+    try {
+      const processed: Array<{ id: string; title: string; dataUrl: string }> = [];
+      for (const file of files.slice(0, 30)) {
+        processed.push(await resizeImageToDataUrl(file));
+      }
+      const targetArtist = artArtist === 'ALL' ? undefined : (artArtist as ArtistId);
+      onUploadArt(targetArtist, processed);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to process images.');
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  return (
+    <div className="lobby-page">
+      <div className="lobby-card">
+        <div className="flex-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <div>
+            <h1 className="lobby-title">MODERN ART</h1>
+            <p className="lobby-subtitle">
+              {room.roomName} // AUCTION COMPANION
+            </p>
+          </div>
+          <span className={`badge ${connected ? 'badge-ink' : 'badge-alert'}`}>
+            {transport === 'OFFLINE' ? 'OFFLINE LOCAL' : connected ? 'LIVE ROOM' : 'CONNECTING...'}
+          </span>
+        </div>
+
+        <div className="lobby-strip" aria-hidden="true">
+          {ARTISTS.map((a) => (
+            <div key={a.id} className="lobby-strip-swatch" style={{ background: a.accentColor }} title={a.name} />
+          ))}
+        </div>
+
+        {/* Kahoot-style name entry */}
+        {!joined ? (
+          <form onSubmit={handleJoinSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div>
+              <label className="field-label" htmlFor="player-name">
+                Collector Name
+              </label>
+              <input
+                id="player-name"
+                type="text"
+                maxLength={20}
+                placeholder="e.g. ALEX"
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                autoFocus
+              />
+            </div>
+            <button type="submit" className="btn-primary" disabled={!nameInput.trim() || !connected}>
+              Enter Gallery
+            </button>
+          </form>
+        ) : (
+          <div>
+            <div className="panel-header">
+              <span>Waiting for Host to Open Auction</span>
+              <span className="badge">
+                {room.players.length}/{room.maxPlayers} SEATS
+              </span>
+            </div>
+            <p className="muted" style={{ margin: '0 0 10px', fontSize: 11 }}>
+              MODE: <strong>{room.config.mode}</strong> ({room.minPlayers}–{room.maxPlayers}P) · START CASH: $
+              {room.config.startingCash} · LIMIT: {room.config.fifthCardLimit} CARDS · ART:{' '}
+              {room.customArtCount > 0 ? `${room.customArtCount} CUSTOM` : 'GEOMETRIC PLACEHOLDERS'}
+            </p>
+          </div>
+        )}
+
+        {/* Roster */}
+        <div className="roster-list">
+          {room.players.length === 0 ? (
+            <div className="roster-item muted" style={{ justifyContent: 'center' }}>
+              No collectors seated yet.
+            </div>
+          ) : (
+            room.players.map((p, idx) => (
+              <div key={p.id} className="roster-item">
+                <div className="flex-row" style={{ gap: 6 }}>
+                  <span className="badge">#{idx + 1}</span>
+                  <strong>{p.name}</strong>
+                  {p.id === playerId && <span className="badge badge-ink">YOU</span>}
+                  {p.isHost && <span className="badge badge-accent">HOST</span>}
+                  {p.isTestPlayer && <span className="badge">BOT</span>}
+                  {!p.connected && <span className="badge badge-alert">OFFLINE</span>}
+                </div>
+                {isHost && (
+                  <button
+                    type="button"
+                    className="btn-sm btn-danger"
+                    onClick={() => onRemovePlayer(p.id)}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Mode & Host PIN triggers */}
+        <div className="flex-row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
+          <button
+            type="button"
+            className="btn-sm btn-ghost"
+            onClick={() => onChangeTransport(transport === 'ONLINE' ? 'OFFLINE' : 'ONLINE')}
+          >
+            {transport === 'ONLINE' ? 'Switch to Offline Sandbox' : 'Switch to Live WebSocket Room'}
+          </button>
+
+          {!isHost && transport === 'ONLINE' && (
+            <button type="button" className="btn-sm" onClick={() => setPinOpen((v) => !v)}>
+              Host PIN
+            </button>
+          )}
+        </div>
+
+        {pinOpen && !isHost && (
+          <form onSubmit={handlePinSubmit} className="bid-row" style={{ marginTop: 10 }}>
+            <input
+              type="password"
+              placeholder="Enter Host PIN (default 1234)"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+            />
+            <button type="submit" className="btn-primary">
+              Unlock
+            </button>
+          </form>
+        )}
+
+        {/* Host Control Studio */}
+        {isHost && (
+          <div className="host-section">
+            <div className="panel-header">
+              <span>Host Console</span>
+              <span className="badge badge-accent">UNLOCKED</span>
+            </div>
+
+            <div className="flex-row" style={{ marginBottom: 10 }}>
+              <button
+                type="button"
+                className={`btn-sm ${room.config.mode === 'STANDARD' ? 'btn-primary' : ''}`}
+                onClick={() => onUpdateConfig({ mode: 'STANDARD' })}
+              >
+                Standard (3–5P)
+              </button>
+              <button
+                type="button"
+                className={`btn-sm ${room.config.mode === 'EXPANSION' ? 'btn-primary' : ''}`}
+                onClick={() => onUpdateConfig({ mode: 'EXPANSION' })}
+              >
+                Expansion (3–10P Exp.)
+              </button>
+            </div>
+
+            <div className="config-grid">
+              <div>
+                <label className="field-label">Starting Cash ($)</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={10000}
+                  value={room.config.startingCash}
+                  onChange={(e) => onUpdateConfig({ startingCash: Number(e.target.value) || 0 })}
+                />
+              </div>
+              <div>
+                <label className="field-label">Round-End Limit</label>
+                <input
+                  type="number"
+                  min={3}
+                  max={12}
+                  value={room.config.fifthCardLimit}
+                  onChange={(e) => onUpdateConfig({ fifthCardLimit: Number(e.target.value) || 5 })}
+                />
+              </div>
+              <div>
+                <label className="field-label">Deck Copies</label>
+                <select
+                  value={room.config.deckMultiplier}
+                  onChange={(e) => onUpdateConfig({ deckMultiplier: Number(e.target.value) })}
+                >
+                  <option value={1}>1× (70 cards)</option>
+                  <option value={2}>2× (140 cards)</option>
+                  <option value={3}>3× (210 cards)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex-row" style={{ margin: '10px 0' }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={room.hotSeatEnabled}
+                  onChange={(e) => onUpdateConfig(undefined, e.target.checked)}
+                />
+                Hot-Seat Test Bar (control seats)
+              </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={room.config.publicCash}
+                  onChange={(e) => onUpdateConfig({ publicCash: e.target.checked })}
+                />
+                Public Cash (house rule)
+              </label>
+            </div>
+
+            <div className="flex-row" style={{ marginBottom: 12 }}>
+              <button
+                type="button"
+                className="btn-sm"
+                disabled={room.players.length >= room.maxPlayers}
+                onClick={() => onAddTestPlayer()}
+              >
+                + Add Test Player
+              </button>
+              <span className="muted" style={{ fontSize: 11 }}>
+                Need {room.minPlayers}–{room.maxPlayers} players to start
+              </span>
+            </div>
+
+            {/* Pre-game Custom Art Uploader */}
+            <div style={{ border: '1px solid #111', padding: 10, background: 'var(--bg)', marginBottom: 12 }}>
+              <div className="panel-header">
+                <span>Pre-Game Custom Art ({room.customArtCount}/70)</span>
+                {room.customArtCount > 0 && (
+                  <button type="button" className="btn-sm btn-danger" onClick={onClearArt}>
+                    Clear Art
+                  </button>
+                )}
+              </div>
+              <div className="config-grid">
+                <div>
+                  <label className="field-label">Assign Uploads To</label>
+                  <select value={artArtist} onChange={(e) => setArtArtist(e.target.value)}>
+                    <option value="ALL">All Artists (Auto-distribute)</option>
+                    {ARTISTS.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({a.baseCount} cards)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="field-label">Upload Images (auto-resized)</label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploading}
+                    onChange={handleFileChange}
+                    style={{ fontSize: 11 }}
+                  />
+                </div>
+              </div>
+              {uploading && <p className="muted" style={{ fontSize: 11, margin: '4px 0 0' }}>Compressing images...</p>}
+              {uploadError && <p style={{ fontSize: 11, color: '#991b1b', margin: '4px 0 0' }}>{uploadError}</p>}
+              {room.customArt.length > 0 && (
+                <div className="art-thumb-strip">
+                  {room.customArt.map((img) => (
+                    <div key={img.id} title={`${img.title}${img.artistId ? ` (${ARTIST_MAP[img.artistId].name})` : ''}`}>
+                      <img src={img.dataUrl} alt={img.title} className="art-thumb" />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="btn-primary"
+              style={{ width: '100%' }}
+              disabled={!canStart}
+              onClick={onStartGame}
+            >
+              Start Auction Game ({room.players.length}P)
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

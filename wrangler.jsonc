@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "modern-art-private-room",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2024-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "MODERN_ART_ROOM",
+        "class_name": "ModernArtRoom"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_classes": ["ModernArtRoom"]
+    }
+  ],
+  "vars": {
+    "HOST_PIN": "1234"
+  }
+}

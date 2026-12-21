@@ -1,0 +1,66 @@
+import React from 'react';
+import { ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { Card } from '../shared/types';
+import { ArtworkCanvas } from './ArtworkCanvas';
+
+interface PaintingCardProps {
+  card: Card;
+  size?: 'compact' | 'normal' | 'large';
+  onClick?: () => void;
+  disabled?: boolean;
+  dimmed?: boolean;
+  highlighted?: boolean;
+  badgeText?: string;
+}
+
+export const PaintingCard: React.FC<PaintingCardProps> = ({
+  card,
+  size = 'normal',
+  onClick,
+  disabled,
+  dimmed,
+  highlighted,
+  badgeText,
+}) => {
+  const artist = ARTIST_MAP[card.artist];
+  const auction = AUCTION_LABELS[card.auctionType];
+  const classes = [
+    'painting-card',
+    size === 'large' ? 'large' : size === 'compact' ? 'compact' : '',
+    onClick ? 'interactive' : '',
+    dimmed ? 'dimmed' : '',
+    highlighted ? 'highlighted' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  const content = (
+    <>
+      <div className="card-meta-top">
+        <span className="card-auction-tag">
+          {auction.symbol} {auction.short}
+        </span>
+        <span className="muted">#{artist.boardOrder + 1}</span>
+      </div>
+      <ArtworkCanvas card={card} />
+      <div className="card-artist-row">
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <span className="color-pip" style={{ background: artist.accentColor }} />
+          {size === 'compact' ? artist.shortName : artist.name}
+        </span>
+        <span className="muted">{artist.baseCount}</span>
+      </div>
+      {size !== 'compact' && <div className="card-title">{badgeText || card.title}</div>}
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button type="button" className={classes} onClick={onClick} disabled={disabled}>
+        {content}
+      </button>
+    );
+  }
+
+  return <div className={classes}>{content}</div>;
+};
