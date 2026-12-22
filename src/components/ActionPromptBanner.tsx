@@ -47,7 +47,7 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
       </div>
 
       <div className="prompt-headline">{prompt.headline}</div>
-      <div className="prompt-detail">{prompt.detail}</div>
+      {prompt.detail && <div className="prompt-detail">{prompt.detail}</div>}
 
       {(prompt.pendingActors.length > 0 || prompt.hostOnly) && (
         <div className="pending-strip">

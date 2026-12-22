@@ -114,9 +114,9 @@ export function deriveActionPrompt(
     return {
       stage: 'ANNOUNCING',
       season: state.round,
-      kicker: ann.kicker,
+      kicker: `SEASON ${state.round}`,
       headline: ann.title,
-      detail: ann.subtitle,
+      detail: ann.kind === 'PLAYER_SEQUENCE' ? ann.subtitle : '',
       actorPlayerIds: [],
       actorNames: [],
       pendingActors: [],
@@ -124,7 +124,7 @@ export function deriveActionPrompt(
       hostOnly: false,
       canViewerAct: false,
       viewerBadge: isHost ? 'HOST ACTION' : 'WAITING',
-      lockReason: 'Hold tight — waiting for announcement timer to finish.',
+      lockReason: null,
       loudStyleLabel: ann.kind === 'AUCTION_STYLE' ? ann.title.replace(/!$/, '') : null,
       accentColor: ann.accentColor,
     };

@@ -1,15 +1,15 @@
 import { AnnouncementKind, GameConfig, TimerKind, TimerSpeed } from './types';
 
 export const BASE_BEAT_DURATIONS_MS: Record<AnnouncementKind, number> = {
-  SEASON_START: 3000,
-  PLAYER_SEQUENCE: 3500,
-  CURRENT_PLAYER: 2500,
-  AUCTION_STYLE: 2500,
-  BID_WINNER: 3500,
-  NEXT_PLAYER: 2500,
-  SEASON_END_TRIGGER: 3500,
-  SEASON_END: 4000,
-  GAME_OVER: 5000,
+  SEASON_START: 1800,
+  PLAYER_SEQUENCE: 2500,
+  CURRENT_PLAYER: 1200,
+  AUCTION_STYLE: 1500,
+  BID_WINNER: 2200,
+  NEXT_PLAYER: 1000,
+  SEASON_END_TRIGGER: 2000,
+  SEASON_END: 2600,
+  GAME_OVER: 3200,
 };
 
 export const BASE_PHASE_DURATIONS_MS: Record<Exclude<TimerKind, 'BEAT'>, number> = {
@@ -29,7 +29,7 @@ export function getSpeedMultiplier(speed: TimerSpeed): number {
 
 export function getBeatDurationMs(kind: AnnouncementKind, config: GameConfig): number {
   const base = BASE_BEAT_DURATIONS_MS[kind];
-  return Math.max(800, Math.round(base * getSpeedMultiplier(config.timerSpeed)));
+  return Math.max(500, Math.round(base * getSpeedMultiplier(config.timerSpeed)));
 }
 
 export function getPhaseDurationMs(

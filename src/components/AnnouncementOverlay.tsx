@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { playAnnouncementChime } from '../hooks/useChime';
 import { useCountdown } from '../hooks/useCountdown';
+import { BASE_BEAT_DURATIONS_MS } from '../shared/timers';
 import { ActiveTimer, GameAnnouncement } from '../shared/types';
 
 interface AnnouncementOverlayProps {
@@ -15,7 +16,7 @@ interface AnnouncementOverlayProps {
 export const AnnouncementOverlay: React.FC<AnnouncementOverlayProps> = ({
   announcement,
   activeTimer,
-  beatQueueLength,
+  beatQueueLength: _beatQueueLength,
   isHost,
   sfxEnabled,
   onSkip,
@@ -43,11 +44,10 @@ export const AnnouncementOverlay: React.FC<AnnouncementOverlayProps> = ({
     setVisible(true);
     playAnnouncementChime(announcement.kind, sfxEnabledRef.current);
 
-    // When driven by an authoritative BEAT timer, visibility stays synced to activeTimer.
+    // Authoritative BEAT timers handle dismissal automatically when they end.
     if (isTimedBeat) return;
 
-    const duration =
-      announcement.kind === 'SEASON_END' || announcement.kind === 'GAME_OVER' ? 3400 : 2600;
+    const duration = announcement.durationMs ?? BASE_BEAT_DURATIONS_MS[announcement.kind] ?? 1600;
     const timer = window.setTimeout(() => {
       setVisible(false);
     }, duration);
@@ -60,37 +60,27 @@ export const AnnouncementOverlay: React.FC<AnnouncementOverlayProps> = ({
     return null;
   }
 
+  // Only show the extra line when it carries essential turn-order info.
+  const showEssentialLine = announcement.kind === 'PLAYER_SEQUENCE';
+
   return (
-    <div
-      className={`announcement-overlay ${isTimedBeat ? 'is-timed-beat' : ''}`}
-      role="status"
-      aria-live="assertive"
-    >
-      <div
-        className="announcement-card"
-        onClick={() => {
-          if (isTimedBeat) {
-            if (isHost) onSkip();
-          } else {
-            setVisible(false);
-          }
-        }}
-        style={{ cursor: isTimedBeat && !isHost ? 'default' : 'pointer' }}
-      >
+    <div className="announcement-overlay" role="status" aria-live="assertive">
+      <div className="announcement-card">
         <div
           className="announcement-accent-bar"
           style={{ background: announcement.accentColor ?? '#111111' }}
         />
         <div className="announcement-kicker">
-          {announcement.kicker}
-          {isTimedBeat && beatQueueLength > 0 ? ` · +${beatQueueLength} NEXT` : ''}
+          SEASON {announcement.season}
         </div>
         <div className="announcement-title">{announcement.title}</div>
-        <div className="announcement-subtitle">{announcement.subtitle}</div>
+        {showEssentialLine && (
+          <div className="announcement-subtitle">{announcement.subtitle}</div>
+        )}
 
-        {isTimedBeat && countdown ? (
+        {isTimedBeat && countdown && (
           <div className="announcement-timer-block">
-            <div className="timer-bar-track">
+            <div className="timer-bar-track timer-bar-thin">
               <div
                 className="timer-bar-fill"
                 style={{ width: `${Math.max(0, Math.min(100, countdown.progress * 100))}%` }}
@@ -98,24 +88,17 @@ export const AnnouncementOverlay: React.FC<AnnouncementOverlayProps> = ({
             </div>
             <div className="announcement-timer-meta">
               <span>{countdown.formatted}</span>
-              {isHost ? (
+              {isHost && (
                 <button
                   type="button"
                   className="btn-sm timer-skip-btn"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSkip();
-                  }}
+                  onClick={onSkip}
                 >
                   Skip →
                 </button>
-              ) : (
-                <span>WAIT FOR TIMER</span>
               )}
             </div>
           </div>
-        ) : (
-          <div className="announcement-dismiss">TAP TO DISMISS</div>
         )}
       </div>
     </div>
