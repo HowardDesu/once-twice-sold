@@ -123,7 +123,7 @@ export const App: React.FC = () => {
       ) : (
         <>
           <header className="top-bar">
-            <div className="top-bar-group">
+            <div className="top-bar-group top-bar-brand">
               <strong>
                 <span aria-hidden="true">{uiTheme.themeMeta.icon} </span>MODERN ART
               </strong>
@@ -131,8 +131,10 @@ export const App: React.FC = () => {
               <span className="badge">{room.state.config.mode}</span>
               {!room.connected && <span className="badge badge-alert">RECONNECTING</span>}
             </div>
-            <div className="top-bar-group">
+            <div className="top-bar-theme">
               <ThemePicker theme={uiTheme.theme} onSelectTheme={uiTheme.setTheme} />
+            </div>
+            <div className="top-bar-group top-bar-controls">
               <button
                 type="button"
                 className="btn-sm"

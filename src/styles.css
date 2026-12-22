@@ -1597,6 +1597,35 @@ select:focus {
   flex-wrap: wrap;
 }
 
+.top-bar-brand {
+  order: 1;
+  min-width: 0;
+}
+
+.top-bar-theme {
+  order: 2;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.top-bar-controls {
+  order: 3;
+  width: 100%;
+}
+
+@media (min-width: 960px) {
+  .top-bar-controls {
+    order: 2;
+    width: auto;
+    margin-left: auto;
+  }
+
+  .top-bar-theme {
+    order: 3;
+    margin-left: 0;
+  }
+}
+
 .top-bar strong {
   font-family: var(--font-display);
   font-size: 17px;
@@ -2689,7 +2718,8 @@ select:focus {
 .theme-popover {
   position: fixed;
   top: 64px;
-  left: 12px;
+  right: 12px;
+  left: auto;
   z-index: 200;
   width: min(272px, calc(100vw - 24px));
   max-height: min(72vh, 480px);

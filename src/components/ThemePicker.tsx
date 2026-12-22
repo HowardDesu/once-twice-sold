@@ -9,7 +9,7 @@ interface ThemePickerProps {
 
 interface PopoverPos {
   top: number;
-  left: number;
+  right: number;
   maxHeight: number;
 }
 
@@ -30,23 +30,14 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ theme, onSelectTheme }
     const rect = trigger.getBoundingClientRect();
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const maxW = Math.min(theme === 'pixel' ? 320 : 272, vw - VIEWPORT_PAD * 2);
-    const popWidth = Math.min(popoverRef.current?.offsetWidth || maxW, maxW);
 
-    // Prefer right-aligning with trigger, then clamp strictly inside viewport
-    let left = rect.right - popWidth;
-    if (left + popWidth > vw - VIEWPORT_PAD) {
-      left = vw - VIEWPORT_PAD - popWidth;
-    }
-    if (left < VIEWPORT_PAD) {
-      left = VIEWPORT_PAD;
-    }
-
+    // Anchor right edge flush with trigger button (top-right corner), clamped inside viewport
+    const right = Math.max(VIEWPORT_PAD, vw - rect.right);
     const top = Math.min(rect.bottom + 8, Math.max(VIEWPORT_PAD, vh - 160));
     const maxHeight = Math.max(160, vh - top - VIEWPORT_PAD);
 
-    setPos({ top, left, maxHeight });
-  }, [theme]);
+    setPos({ top, right, maxHeight });
+  }, []);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -117,15 +108,15 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ theme, onSelectTheme }
                 ? {
                     position: 'fixed',
                     top: pos.top,
-                    left: pos.left,
-                    right: 'auto',
+                    right: pos.right,
+                    left: 'auto',
                     maxHeight: pos.maxHeight,
                   }
                 : {
                     position: 'fixed',
                     top: 64,
-                    left: VIEWPORT_PAD,
-                    right: 'auto',
+                    right: VIEWPORT_PAD,
+                    left: 'auto',
                     visibility: 'hidden',
                   }
             }
