@@ -1719,6 +1719,12 @@ select:focus {
   border-left-color: var(--divider-strong);
 }
 
+.prompt-banner.action-beat {
+  background: var(--season-hero-bg);
+  border-left-color: var(--accent);
+  box-shadow: 0 5px 0 var(--ink);
+}
+
 .prompt-top-min {
   display: flex;
   align-items: center;

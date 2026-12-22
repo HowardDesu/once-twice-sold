@@ -1,10 +1,11 @@
 import React from 'react';
 import { ActionPrompt, formatPlayerTag } from '../shared/prompts';
-import { ActiveTimer } from '../shared/types';
+import { ActiveTimer, GameAnnouncement } from '../shared/types';
 import { TimerBar } from './TimerBar';
 
 interface ActionPromptBannerProps {
   prompt: ActionPrompt;
+  announcement?: GameAnnouncement | null;
   activeTimer?: ActiveTimer | null;
   canSkipTimer?: boolean;
   onSkipTimer?: () => void;
@@ -12,26 +13,32 @@ interface ActionPromptBannerProps {
 
 export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
   prompt,
+  announcement,
   activeTimer,
   canSkipTimer,
   onSkipTimer,
 }) => {
-  const stateClass =
-    prompt.viewerBadge === 'YOUR ACTION'
+  const isBeat = Boolean(activeTimer?.kind === 'BEAT' && announcement);
+
+  const stateClass = isBeat
+    ? 'action-beat'
+    : prompt.viewerBadge === 'YOUR ACTION'
       ? 'action-yours'
       : prompt.viewerBadge === 'HOST ACTION'
         ? 'action-host'
         : 'action-locked';
 
-  const badgeClass =
-    prompt.viewerBadge === 'YOUR ACTION'
+  const badgeClass = isBeat
+    ? 'prompt-status-badge badge badge-accent'
+    : prompt.viewerBadge === 'YOUR ACTION'
       ? 'prompt-status-badge badge badge-ink'
       : prompt.viewerBadge === 'HOST ACTION'
         ? 'prompt-status-badge badge badge-accent'
         : 'prompt-status-badge badge';
 
-  const statusLabel =
-    prompt.viewerBadge === 'YOUR ACTION'
+  const statusLabel = isBeat && announcement
+    ? `SEASON ${announcement.season}`
+    : prompt.viewerBadge === 'YOUR ACTION'
       ? 'YOUR ACTION'
       : prompt.viewerBadge === 'HOST ACTION'
         ? 'HOST ACTION'
@@ -39,20 +46,32 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
           ? `PENDING ${formatPlayerTag(prompt.pendingActors[0])}`
           : 'WAITING';
 
+  const headline = isBeat && announcement ? announcement.title : prompt.headline;
+  const accentColor = isBeat && announcement?.accentColor ? announcement.accentColor : prompt.accentColor;
+  const showBeatSubtitle = Boolean(
+    isBeat && announcement?.kind === 'PLAYER_SEQUENCE' && announcement.subtitle
+  );
+  const showTimer = Boolean(activeTimer && activeTimer.kind !== 'SEASON_SUMMARY');
+
   return (
     <section
       className={`prompt-banner ${stateClass}`}
-      style={prompt.accentColor ? { borderLeftColor: prompt.accentColor } : undefined}
-      aria-live="polite"
+      style={accentColor ? { borderLeftColor: accentColor } : undefined}
+      aria-live={isBeat ? 'assertive' : 'polite'}
     >
       <div className="prompt-top-min">
-        <div className="prompt-headline">{prompt.headline}</div>
+        <div className="prompt-headline">{headline}</div>
         <span className={badgeClass}>{statusLabel}</span>
       </div>
 
-      {activeTimer && activeTimer.kind !== 'BEAT' && activeTimer.kind !== 'SEASON_SUMMARY' && (
+      {showBeatSubtitle && announcement?.subtitle && (
+        <div className="prompt-detail">{announcement.subtitle}</div>
+      )}
+
+      {showTimer && activeTimer && (
         <TimerBar
           timer={activeTimer}
+          labelOverride={isBeat ? 'NEXT' : undefined}
           canSkip={canSkipTimer}
           onSkip={onSkipTimer}
         />

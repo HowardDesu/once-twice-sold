@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { ActionPromptBanner } from './components/ActionPromptBanner';
-import { AnnouncementOverlay } from './components/AnnouncementOverlay';
 import { AuctionArena } from './components/AuctionArena';
 import { HandPanel } from './components/HandPanel';
 import { HistoryLogPanel } from './components/HistoryLogPanel';
@@ -195,6 +194,7 @@ export const App: React.FC = () => {
           <main className="game-main">
             <ActionPromptBanner
               prompt={prompt}
+              announcement={room.state.announcement}
               activeTimer={room.state.activeTimer}
               canSkipTimer={room.isHost && Boolean(room.state.activeTimer)}
               onSkipTimer={room.skipTimer}
@@ -278,14 +278,6 @@ export const App: React.FC = () => {
           />
         </>
       )}
-
-      <AnnouncementOverlay
-        announcement={room.state.announcement}
-        activeTimer={room.state.activeTimer}
-        beatQueueLength={room.state.beatQueueLength}
-        isHost={room.isHost}
-        onSkip={room.skipTimer}
-      />
 
       {(room.error || room.info) && (
         <div className={`toast-bar ${room.error ? 'error' : ''}`} role="status">
