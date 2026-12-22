@@ -9,9 +9,11 @@ import { LobbyView } from './components/LobbyView';
 import { MarketBoard } from './components/MarketBoard';
 import { PlayerStatusPanel } from './components/PlayerStatusPanel';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
+import { ThemePicker } from './components/ThemePicker';
 import { playModeConfirmPing, unlockAudio } from './hooks/useChime';
 import { useGameAudio } from './hooks/useGameAudio';
 import { useGameRoom } from './hooks/useGameRoom';
+import { useUiTheme } from './hooks/useUiTheme';
 import { deriveActionPrompt } from './shared/prompts';
 import {
   cycleSfxMode,
@@ -40,6 +42,7 @@ function readStoredSfxMode(): SfxMode | null {
 
 export const App: React.FC = () => {
   const room = useGameRoom();
+  const uiTheme = useUiTheme();
   const [cashHidden, setCashHidden] = useState(false);
   const [userSfxMode, setUserSfxMode] = useState<SfxMode | null>(() => readStoredSfxMode());
   const [mobileTab, setMobileTab] = useState<MobileTab>('HAND');
@@ -106,6 +109,8 @@ export const App: React.FC = () => {
           room={room.room}
           sfxMode={sfxMode}
           onCycleSfxMode={handleCycleSfxMode}
+          theme={uiTheme.theme}
+          onSelectTheme={uiTheme.setTheme}
           onJoin={room.joinRoom}
           onClaimHost={room.claimHost}
           onUpdateConfig={room.updateConfig}
@@ -120,13 +125,14 @@ export const App: React.FC = () => {
           <header className="top-bar">
             <div className="top-bar-group">
               <strong>
-                <span aria-hidden="true">🎨 </span>MODERN ART
+                <span aria-hidden="true">{uiTheme.themeMeta.icon} </span>MODERN ART
               </strong>
               <span className="badge badge-ink">S{room.state.round}/4</span>
               <span className="badge">{room.state.config.mode}</span>
               {!room.connected && <span className="badge badge-alert">RECONNECTING</span>}
             </div>
             <div className="top-bar-group">
+              <ThemePicker theme={uiTheme.theme} onSelectTheme={uiTheme.setTheme} />
               <button
                 type="button"
                 className="btn-sm"

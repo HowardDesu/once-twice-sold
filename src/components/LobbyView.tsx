@@ -5,10 +5,12 @@ import { resizeImageToDataUrl } from '../hooks/imageResize';
 import { unlockAudio } from '../hooks/useChime';
 import { TransportMode } from '../hooks/useGameRoom';
 import { useStoredName } from '../hooks/useStoredName';
+import { getUiThemeMeta, UiThemeId } from '../hooks/useUiTheme';
 import { ActionPrompt } from '../shared/prompts';
 import { formatSfxModeLabel, getSfxModeTitle, SfxMode } from '../shared/sfxCues';
 import { ActionPromptBanner } from './ActionPromptBanner';
 import { LobbyQrCard } from './LobbyQrCard';
+import { ThemePicker } from './ThemePicker';
 
 interface LobbyViewProps {
   prompt: ActionPrompt;
@@ -20,6 +22,8 @@ interface LobbyViewProps {
   room: RoomMeta;
   sfxMode: SfxMode;
   onCycleSfxMode: () => void;
+  theme: UiThemeId;
+  onSelectTheme: (theme: UiThemeId) => void;
   onJoin: (name: string) => void;
   onClaimHost: (pin: string) => void;
   onUpdateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => void;
@@ -40,6 +44,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   room,
   sfxMode,
   onCycleSfxMode,
+  theme,
+  onSelectTheme,
   onJoin,
   onClaimHost,
   onUpdateConfig,
@@ -49,6 +55,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onClearArt,
   onStartGame,
 }) => {
+  const themeMeta = getUiThemeMeta(theme);
   const { name: nameInput, setName: setNameInput, saveName } = useStoredName();
   const [pinOpen, setPinOpen] = useState(false);
   const [pinInput, setPinInput] = useState('');
@@ -128,13 +135,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         <div className="flex-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
             <h1 className="lobby-title">
-              <span aria-hidden="true">🎨 </span>MODERN ART
+              <span aria-hidden="true">{themeMeta.icon} </span>MODERN ART
             </h1>
             <p className="lobby-subtitle">
-              {room.roomName} · Cozy Gallery
+              {room.roomName} · {themeMeta.label}
             </p>
           </div>
           <div className="flex-row" style={{ gap: 6 }}>
+            <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
             <button
               type="button"
               className="btn-sm"
@@ -239,7 +247,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         {/* Mode & Host PIN triggers */}
         {transport === 'ONLINE' && joinUrl && (
           <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
-            <LobbyQrCard joinUrl={joinUrl} compact />
+            <LobbyQrCard
+              joinUrl={joinUrl}
+              compact
+              darkColor={themeMeta.qrDark}
+              lightColor={themeMeta.qrLight}
+            />
           </div>
         )}
 

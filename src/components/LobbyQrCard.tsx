@@ -4,9 +4,16 @@ import QRCode from 'qrcode';
 export interface LobbyQrCardProps {
   joinUrl: string;
   compact?: boolean;
+  darkColor?: string;
+  lightColor?: string;
 }
 
-export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({ joinUrl, compact = false }) => {
+export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({
+  joinUrl,
+  compact = false,
+  darkColor = '#3d2b1f',
+  lightColor = '#fffdf7',
+}) => {
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [qrError, setQrError] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -26,7 +33,7 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({ joinUrl, compact = fal
     QRCode.toDataURL(joinUrl, {
       width: 180,
       margin: 1,
-      color: { dark: '#3d2b1f', light: '#fffdf7' },
+      color: { dark: darkColor, light: lightColor },
     })
       .then((url) => {
         if (!cancelled) {
@@ -42,7 +49,7 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({ joinUrl, compact = fal
     return () => {
       cancelled = true;
     };
-  }, [joinUrl]);
+  }, [joinUrl, darkColor, lightColor]);
 
   useEffect(() => {
     return () => {
