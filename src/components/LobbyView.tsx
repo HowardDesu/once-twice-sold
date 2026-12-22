@@ -335,8 +335,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       onUpdateConfig({ timerSpeed: e.target.value as GameConfig['timerSpeed'] })
                     }
                   >
-                    <option value="NORMAL">Normal (30s pick / 15–25s bid)</option>
-                    <option value="FAST">Fast Test (12s pick / 6–10s bid)</option>
+                    <option value="NORMAL">Normal (30s pick / 10–25s bid / 14s summary)</option>
+                    <option value="FAST">Fast Test (15s pick / 5–12.5s bid / 7s summary)</option>
                   </select>
                 </div>
               </div>

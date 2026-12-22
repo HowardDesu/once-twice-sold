@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG_FOR_MODE } from '../constants';
 import { advanceTimer, applyGameAction, sanitizeStateForViewer, startNewGame } from '../engine';
 import { deriveActionPrompt } from '../prompts';
+import { getBeatDurationMs, getPhaseDurationMs } from '../timers';
 import { ArtistId, AuctionType, Card, GameState, RoomMeta } from '../types';
 
 function makeCard(id: string, artist: ArtistId, auctionType: AuctionType): Card {
@@ -119,7 +120,7 @@ describe('Timed Pacing & Waiting Sequence', () => {
     expect(s.activeTimer?.durationMs).toBe(25_000);
   });
 
-  it('resets 15s OPEN_BID clock on bid, settles on timeout, then announces winner and next player', () => {
+  it('resets 10s OPEN_BID clock on bid, settles on timeout, then announces winner and next player', () => {
     let s = startTimedGame({
       p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
       p2: [makeCard('c2', 'yoko', 'OPEN')],
@@ -134,29 +135,29 @@ describe('Timed Pacing & Waiting Sequence', () => {
     if (!play.ok) return;
     s = tick(play.state, 8000); // finish AUCTION_STYLE beat
     expect(s.activeTimer?.kind).toBe('OPEN_BID');
-    expect(s.activeTimer?.durationMs).toBe(15_000);
+    expect(s.activeTimer?.durationMs).toBe(10_000);
     const firstTimerId = s.activeTimer!.id;
 
-    // Bob bids -> resets 15s rolling clock with a new timer id
+    // Bob bids -> resets 10s rolling clock with a new timer id
     const bid = applyGameAction(s, { type: 'OPEN_BID', playerId: 'p2', amount: 18 }, { now: 14_000 });
     expect(bid.ok).toBe(true);
     if (!bid.ok) return;
     s = bid.state;
     expect(s.activeTimer?.id).not.toBe(firstTimerId);
-    expect(s.activeTimer?.endsAt).toBe(29_000);
+    expect(s.activeTimer?.endsAt).toBe(24_000);
 
     // Clock expires -> Alex wins at $18 -> BID_WINNER beat -> NEXT_PLAYER beat -> 30s CARD_SELECT
-    s = tick(s, 29_000);
+    s = tick(s, 24_000);
     expect(s.lastAuctionResult?.winnerId).toBe('p2');
     expect(s.lastAuctionResult?.price).toBe(18);
     expect(s.announcement?.kind).toBe('BID_WINNER');
     expect(s.announcement?.title).toBe('SOLD! [2] ALEX — $18');
 
-    s = tick(s, 33_000);
+    s = tick(s, 26_000);
     expect(s.announcement?.kind).toBe('NEXT_PLAYER');
     expect(s.announcement?.title).toBe('NEXT: [2] ALEX');
 
-    s = tick(s, 36_000);
+    s = tick(s, 27_500);
     expect(s.phase).toBe('AWAITING_CARD_PLAY');
     expect(s.activeTimer?.kind).toBe('CARD_SELECT');
     expect(s.activeTimer?.durationMs).toBe(30_000);
@@ -187,7 +188,7 @@ describe('Timed Pacing & Waiting Sequence', () => {
     expect(s.announcement?.kind).toBe('BID_WINNER');
   });
 
-  it('announces season-end trigger, END OF SEASON, auto-advances after 8s, and announces GAME_OVER after Season 4', () => {
+  it('announces season-end trigger, END OF SEASON, auto-advances after 14s, and announces GAME_OVER after Season 4', () => {
     let s = startTimedGame({
       p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
       p2: [makeCard('x2', 'yoko', 'OPEN')],
@@ -210,18 +211,18 @@ describe('Timed Pacing & Waiting Sequence', () => {
     expect(s.announcement?.kind).toBe('SEASON_END');
     expect(s.announcement?.title).toBe('END OF SEASON 1!');
 
-    // Finish SEASON_END beat -> 8s SEASON_SUMMARY timer
+    // Finish SEASON_END beat -> 14s SEASON_SUMMARY timer
     s = tick(s, 13_000);
     expect(s.activeTimer?.kind).toBe('SEASON_SUMMARY');
-    expect(s.activeTimer?.durationMs).toBe(8_000);
+    expect(s.activeTimer?.durationMs).toBe(14_000);
 
     // Timeout auto-advances to Season 2 + announces Season 2 + first player
-    s = tick(s, 21_000);
+    s = tick(s, 27_000);
     expect(s.round).toBe(2);
     expect(s.announcement?.kind).toBe('SEASON_START');
     expect(s.announcement?.title).toBe('SEASON 2 BEGINS!');
 
-    s = tick(s, 24_000);
+    s = tick(s, 30_000);
     expect(s.announcement?.kind).toBe('CURRENT_PLAYER');
 
     // Fast-forward Season 4 end -> GAME_OVER announcement
@@ -229,10 +230,23 @@ describe('Timed Pacing & Waiting Sequence', () => {
     s.phase = 'ROUND_SUMMARY';
     s.beatQueue = [];
     s.activeTimer = null;
-    const go = applyGameAction(s, { type: 'ADVANCE_ROUND', playerId: 'p1' }, { now: 30_000 });
+    const go = applyGameAction(s, { type: 'ADVANCE_ROUND', playerId: 'p1' }, { now: 35_000 });
     if (!go.ok) throw new Error(go.error);
     expect(go.state.phase).toBe('GAME_OVER');
     expect(go.state.announcement?.kind).toBe('GAME_OVER');
     expect(go.state.activeTimer?.kind).toBe('BEAT');
+  });
+
+  it('enforces readable floors in FAST mode (0.5x multiplier)', () => {
+    const fast = { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: true, timerSpeed: 'FAST' as const };
+    expect(getBeatDurationMs('PLAYER_SEQUENCE', fast)).toBeGreaterThanOrEqual(1200);
+    expect(getBeatDurationMs('SEASON_END', fast)).toBeGreaterThanOrEqual(1400);
+    expect(getBeatDurationMs('GAME_OVER', fast)).toBeGreaterThanOrEqual(1800);
+    expect(getBeatDurationMs('NEXT_PLAYER', fast)).toBeGreaterThanOrEqual(500);
+    expect(getPhaseDurationMs('OPEN_BID', fast)).toBeGreaterThanOrEqual(5000);
+    expect(getPhaseDurationMs('DOUBLE_OFFER', fast)).toBeGreaterThanOrEqual(5000);
+    expect(getPhaseDurationMs('FIXED_OFFER', fast)).toBeGreaterThanOrEqual(5000);
+    expect(getPhaseDurationMs('CARD_SELECT', fast)).toBe(15_000);
+    expect(getPhaseDurationMs('SEASON_SUMMARY', fast)).toBe(7_000);
   });
 });

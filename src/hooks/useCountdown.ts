@@ -28,6 +28,6 @@ export function useCountdown(timer: ActiveTimer | null): CountdownState | null {
     remainingMs,
     progress,
     formatted: formatSeconds(remainingMs),
-    urgent: timer.kind !== 'BEAT' && remainingMs <= 5000,
+    urgent: timer.kind !== 'BEAT' && remainingMs <= 3000,
   };
 }
