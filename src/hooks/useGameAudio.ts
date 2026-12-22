@@ -13,6 +13,7 @@ import {
   playUrgentTick,
   unlockAudio,
 } from './useChime';
+import { triggerHaptic } from './useHaptics';
 
 interface AuctionSnapshot {
   kind: string;
@@ -255,6 +256,7 @@ export function useGameAudio({
         playSfxCue('NO_SALE', mode);
       } else if (viewerPlayerId && state.lastAuctionResult.winnerId === viewerPlayerId) {
         playSfxCue('YOU_WON', mode, { isPersonal: true });
+        triggerHaptic('YOU_WON', mode !== 'OFF');
       } else {
         playSfxCue('OTHER_WON', mode);
       }
@@ -289,6 +291,7 @@ export function useGameAudio({
         ) {
           outbidFired = true;
           playSfxCue('OUTBID', mode, { isPersonal: true });
+          triggerHaptic('OUTBID', mode !== 'OFF');
         } else if (nextAuction.currentBid > prevAuction.currentBid) {
           const isMine = Boolean(viewerPlayerId && nextAuction.highestBidderId === viewerPlayerId);
           playSfxCue('BID_PLACED', mode, { isPersonal: isMine });
@@ -353,6 +356,7 @@ export function useGameAudio({
     // 8. Unmistakable personal "YOUR TURN" cue (suppress when OUTBID just fired for same flip)
     if (!prevCanAct && nextCanAct && !outbidFired && !resultFiredThisCycle) {
       playSfxCue('YOUR_TURN', mode, { isPersonal: true });
+      triggerHaptic('YOUR_TURN', mode !== 'OFF');
     }
 
     prevPhaseRef.current = state.phase;
