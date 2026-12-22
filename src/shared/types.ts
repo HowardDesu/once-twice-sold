@@ -62,6 +62,7 @@ export interface GameConfig {
   publicCash: boolean;
   timersEnabled: boolean;
   timerSpeed: TimerSpeed;
+  botAutoPlay?: boolean;
 }
 
 export interface PlayerState {

@@ -1,3 +1,4 @@
+import { chooseBotAction, getPendingBotPlayerId } from '../src/shared/botAI';
 import { DEFAULT_CONFIG_FOR_MODE, getPlayerBounds } from '../src/shared/constants';
 import {
   SanitizeOptions,
@@ -607,8 +608,9 @@ export class RoomManager {
       this.autoActHandle = null;
     }
     if (this.state.activeTimer?.paused || this.state.activeTimer?.kind === 'BEAT') return;
+
+    // 1. Disconnected humans placed in safe auto-pilot mode by Host
     const autoIds = this.state.players.filter((p) => p.autoPilot).map((p) => p.id);
-    if (autoIds.length === 0) return;
     for (const id of autoIds) {
       const action = this.getSafeAutoPilotAction(id);
       if (action) {
@@ -625,6 +627,28 @@ export class RoomManager {
         return;
       }
     }
+
+    // 2. Optional smart Bot Auto-Play for test bots
+    if (!this.state.config.botAutoPlay) return;
+    const botIds = new Set(this.state.players.filter((p) => p.isTestPlayer).map((p) => p.id));
+    if (botIds.size === 0) return;
+    const pendingBotId = getPendingBotPlayerId(this.state, botIds);
+    if (!pendingBotId) return;
+    const botAction = chooseBotAction(this.state, pendingBotId);
+    if (!botAction) return;
+
+    this.autoActHandle = setTimeout(() => {
+      this.autoActHandle = null;
+      if (this.state.activeTimer?.paused || this.state.activeTimer?.kind === 'BEAT') return;
+      const fresh = chooseBotAction(this.state, pendingBotId);
+      if (!fresh) return;
+      const res = applyGameAction(this.state, fresh);
+      if (res.ok) {
+        this.state = res.state;
+        this.scheduleActiveTimer();
+        this.broadcast();
+      }
+    }, 950);
   }
 
   private scheduleActiveTimer(): void {

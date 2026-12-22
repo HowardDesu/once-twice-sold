@@ -160,6 +160,7 @@ export const DEFAULT_CONFIG_FOR_MODE: Record<GameMode, GameConfig> = {
     publicCash: false,
     timersEnabled: true,
     timerSpeed: 'NORMAL',
+    botAutoPlay: false,
   },
   EXPANSION: {
     mode: 'EXPANSION',
@@ -169,6 +170,7 @@ export const DEFAULT_CONFIG_FOR_MODE: Record<GameMode, GameConfig> = {
     publicCash: false,
     timersEnabled: true,
     timerSpeed: 'NORMAL',
+    botAutoPlay: false,
   },
 };
 

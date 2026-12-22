@@ -358,6 +358,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 />
                 Step Timers & Announcements
               </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(room.config.botAutoPlay)}
+                  onChange={(e) => onUpdateConfig({ botAutoPlay: e.target.checked })}
+                />
+                Bot Auto-Play
+              </label>
             </div>
 
             {room.config.timersEnabled && (

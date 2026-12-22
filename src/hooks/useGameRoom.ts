@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { chooseBotAction, getPendingBotPlayerId } from '../shared/botAI';
 import { DEFAULT_CONFIG_FOR_MODE, getPlayerBounds } from '../shared/constants';
 import {
   advanceTimer,
@@ -363,6 +364,23 @@ export function useGameRoom(): UseGameRoomResult {
     }, delay);
     return () => window.clearTimeout(id);
   }, [isOffline, offline.game.activeTimer?.id, offline.game.activeTimer?.paused, offline.game.config.timersEnabled]);
+
+  // Drive optional Bot Auto-Play in OFFLINE sandbox mode
+  useEffect(() => {
+    if (!isOffline) return;
+    if (!offline.game.config.botAutoPlay) return;
+    if (offline.game.activeTimer?.paused || offline.game.activeTimer?.kind === 'BEAT') return;
+    const botIds = new Set(offline.game.players.filter((p) => p.isTestPlayer).map((p) => p.id));
+    if (botIds.size === 0) return;
+    const pendingBotId = getPendingBotPlayerId(offline.game, botIds);
+    if (!pendingBotId) return;
+    const action = chooseBotAction(offline.game, pendingBotId);
+    if (!action) return;
+    const id = window.setTimeout(() => {
+      dispatchOffline({ type: 'GAME_ACTION', action });
+    }, 950);
+    return () => window.clearTimeout(id);
+  }, [isOffline, offline.game]);
 
   // Keep activeSeatId valid
   useEffect(() => {
