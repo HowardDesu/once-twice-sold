@@ -1,0 +1,238 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG_FOR_MODE } from '../constants';
+import { advanceTimer, applyGameAction, sanitizeStateForViewer, startNewGame } from '../engine';
+import { deriveActionPrompt } from '../prompts';
+import { ArtistId, AuctionType, Card, GameState, RoomMeta } from '../types';
+
+function makeCard(id: string, artist: ArtistId, auctionType: AuctionType): Card {
+  return { id, artist, auctionType, title: `${artist}-${id}`, artSeed: 1 };
+}
+
+function makeRoom(config = DEFAULT_CONFIG_FOR_MODE.STANDARD): RoomMeta {
+  return {
+    roomName: 'PRIVATE GALLERY',
+    hostClaimed: true,
+    hostPlayerId: 'p1',
+    hotSeatEnabled: false,
+    config,
+    players: [
+      { id: 'p1', name: 'Howard', joinOrder: 1, seatIndex: 0, connected: true, isHost: true, isTestPlayer: false },
+      { id: 'p2', name: 'Alex', joinOrder: 2, seatIndex: 1, connected: true, isHost: false, isTestPlayer: false },
+      { id: 'p3', name: 'James', joinOrder: 3, seatIndex: 2, connected: true, isHost: false, isTestPlayer: false },
+    ],
+    customArt: [],
+    customArtCount: 0,
+    minPlayers: 3,
+    maxPlayers: 5,
+  };
+}
+
+function startTimedGame(hands?: Record<string, Card[]>, now = 1000): GameState {
+  const res = startNewGame({
+    players: [
+      { id: 'p1', name: 'Howard', joinOrder: 1 },
+      { id: 'p2', name: 'Alex', joinOrder: 2 },
+      { id: 'p3', name: 'James', joinOrder: 3 },
+    ],
+    config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: true, timerSpeed: 'NORMAL' },
+    now,
+  });
+  if (!res.ok) throw new Error(res.error);
+  const state = res.state;
+  if (hands) {
+    for (const p of state.players) {
+      p.hand = [...(hands[p.id] ?? [])];
+    }
+  }
+  return state;
+}
+
+function tick(state: GameState, now: number, rng: () => number = () => 0): GameState {
+  const res = advanceTimer(state, now, rng);
+  if (!res.ok) throw new Error(res.error);
+  return res.state;
+}
+
+describe('Timed Pacing & Waiting Sequence', () => {
+  it('runs Season 1 intro sequence: SEASON_START -> PLAYER_SEQUENCE -> CURRENT_PLAYER -> 30s CARD_SELECT', () => {
+    let s = startTimedGame(undefined, 10_000);
+    const room = makeRoom();
+
+    // Beat 1: Season Start
+    expect(s.announcement?.kind).toBe('SEASON_START');
+    expect(s.announcement?.title).toBe('SEASON 1 BEGINS!');
+    expect(s.activeTimer?.kind).toBe('BEAT');
+    expect(s.beatQueue.length).toBe(2);
+
+    // Actions blocked during announcement beat
+    const blocked = applyGameAction(s, {
+      type: 'PLAY_CARD',
+      playerId: 'p1',
+      cardId: s.players[0].hand[0].id,
+    });
+    expect(blocked.ok).toBe(false);
+
+    // Prompt reports ANNOUNCING stage & locks controls
+    const beatPrompt = deriveActionPrompt(sanitizeStateForViewer(s, 'p1'), room, 'p1', false);
+    expect(beatPrompt.stage).toBe('ANNOUNCING');
+    expect(beatPrompt.canViewerAct).toBe(false);
+
+    // Beat 2: Player Sequence
+    s = tick(s, 13_000);
+    expect(s.announcement?.kind).toBe('PLAYER_SEQUENCE');
+    expect(s.announcement?.subtitle).toBe('[1] Howard → [2] Alex → [3] James');
+
+    // Beat 3: Current Player
+    s = tick(s, 16_500);
+    expect(s.announcement?.kind).toBe('CURRENT_PLAYER');
+    expect(s.announcement?.title).toBe("[1] HOWARD'S TURN");
+
+    // Now 30s Card Select timer begins!
+    s = tick(s, 19_000);
+    expect(s.activeTimer?.kind).toBe('CARD_SELECT');
+    expect(s.activeTimer?.durationMs).toBe(30_000);
+    expect(s.activeTimer?.endsAt).toBe(49_000);
+  });
+
+  it('auto-picks a random card when 30s CARD_SELECT timer expires', () => {
+    let s = startTimedGame({
+      p1: [makeCard('c1', 'yoko', 'OPEN'), makeCard('c2', 'krypto', 'HIDDEN')],
+      p2: [makeCard('c3', 'lite_metal', 'OPEN')],
+      p3: [makeCard('c4', 'karl_gitter', 'OPEN')],
+    });
+    // Flush intro beats
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+    expect(s.activeTimer?.kind).toBe('CARD_SELECT');
+
+    // rng returns 0.9 -> picks index 1 (krypto / HIDDEN)
+    s = tick(s, 34_000, () => 0.9);
+    expect(s.phase).toBe('AUCTION_HIDDEN');
+    expect(s.announcement?.kind).toBe('AUCTION_STYLE');
+    expect(s.announcement?.title).toBe('BLIND BID!');
+    expect(s.activeTimer?.kind).toBe('BEAT');
+
+    // After AUCTION_STYLE beat -> 25s Blind Bid timer
+    s = tick(s, 37_000);
+    expect(s.activeTimer?.kind).toBe('BLIND_BID');
+    expect(s.activeTimer?.durationMs).toBe(25_000);
+  });
+
+  it('resets 15s OPEN_BID clock on bid, settles on timeout, then announces winner and next player', () => {
+    let s = startTimedGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+
+    const play = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' }, { now: 5000 });
+    expect(play.ok).toBe(true);
+    if (!play.ok) return;
+    s = tick(play.state, 8000); // finish AUCTION_STYLE beat
+    expect(s.activeTimer?.kind).toBe('OPEN_BID');
+    expect(s.activeTimer?.durationMs).toBe(15_000);
+    const firstTimerId = s.activeTimer!.id;
+
+    // Bob bids -> resets 15s rolling clock with a new timer id
+    const bid = applyGameAction(s, { type: 'OPEN_BID', playerId: 'p2', amount: 18 }, { now: 14_000 });
+    expect(bid.ok).toBe(true);
+    if (!bid.ok) return;
+    s = bid.state;
+    expect(s.activeTimer?.id).not.toBe(firstTimerId);
+    expect(s.activeTimer?.endsAt).toBe(29_000);
+
+    // Clock expires -> Alex wins at $18 -> BID_WINNER beat -> NEXT_PLAYER beat -> 30s CARD_SELECT
+    s = tick(s, 29_000);
+    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.price).toBe(18);
+    expect(s.announcement?.kind).toBe('BID_WINNER');
+    expect(s.announcement?.title).toBe('SOLD! [2] ALEX — $18');
+
+    s = tick(s, 33_000);
+    expect(s.announcement?.kind).toBe('NEXT_PLAYER');
+    expect(s.announcement?.title).toBe('NEXT: [2] ALEX');
+
+    s = tick(s, 36_000);
+    expect(s.phase).toBe('AWAITING_CARD_PLAY');
+    expect(s.activeTimer?.kind).toBe('CARD_SELECT');
+    expect(s.activeTimer?.durationMs).toBe(30_000);
+  });
+
+  it('auto-submits $0 on BLIND_BID timeout and resolves winner', () => {
+    let s = startTimedGame({
+      p1: [makeCard('h1', 'christin_p', 'HIDDEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('h2', 'yoko', 'OPEN')],
+      p3: [makeCard('h3', 'krypto', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+    const play = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'h1' });
+    if (!play.ok) throw new Error(play.error);
+    s = tick(play.state, 6000);
+
+    const b2 = applyGameAction(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 14 });
+    if (!b2.ok) throw new Error(b2.error);
+    s = b2.state;
+
+    // p1 & p3 never submitted -> time expires -> both auto-$0, p2 wins for $14!
+    s = tick(s, 32_000);
+    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.price).toBe(14);
+    expect(s.lastAuctionResult?.hiddenBidsRevealed).toEqual({ p1: 0, p2: 14, p3: 0 });
+    expect(s.announcement?.kind).toBe('BID_WINNER');
+  });
+
+  it('announces season-end trigger, END OF SEASON, auto-advances after 8s, and announces GAME_OVER after Season 4', () => {
+    let s = startTimedGame({
+      p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('x2', 'yoko', 'OPEN')],
+      p3: [makeCard('x3', 'krypto', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+    s.roundArtistCounts.lite_metal = 4;
+
+    const endPlay = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'end1' }, { now: 5000 });
+    if (!endPlay.ok) throw new Error(endPlay.error);
+    s = endPlay.state;
+
+    expect(s.phase).toBe('ROUND_SUMMARY');
+    expect(s.announcement?.kind).toBe('SEASON_END_TRIGGER');
+    expect(s.announcement?.title).toBe('END OF SEASON 1 TRIGGERED!');
+
+    s = tick(s, 8500);
+    expect(s.announcement?.kind).toBe('SEASON_END');
+    expect(s.announcement?.title).toBe('END OF SEASON 1!');
+
+    // Finish SEASON_END beat -> 8s SEASON_SUMMARY timer
+    s = tick(s, 13_000);
+    expect(s.activeTimer?.kind).toBe('SEASON_SUMMARY');
+    expect(s.activeTimer?.durationMs).toBe(8_000);
+
+    // Timeout auto-advances to Season 2 + announces Season 2 + first player
+    s = tick(s, 21_000);
+    expect(s.round).toBe(2);
+    expect(s.announcement?.kind).toBe('SEASON_START');
+    expect(s.announcement?.title).toBe('SEASON 2 BEGINS!');
+
+    s = tick(s, 24_000);
+    expect(s.announcement?.kind).toBe('CURRENT_PLAYER');
+
+    // Fast-forward Season 4 end -> GAME_OVER announcement
+    s.round = 4;
+    s.phase = 'ROUND_SUMMARY';
+    s.beatQueue = [];
+    s.activeTimer = null;
+    const go = applyGameAction(s, { type: 'ADVANCE_ROUND', playerId: 'p1' }, { now: 30_000 });
+    if (!go.ok) throw new Error(go.error);
+    expect(go.state.phase).toBe('GAME_OVER');
+    expect(go.state.announcement?.kind).toBe('GAME_OVER');
+    expect(go.state.activeTimer?.kind).toBe('BEAT');
+  });
+});

@@ -53,7 +53,7 @@ function buildControlledGame(
   }));
   const res = startNewGame({
     players,
-    config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, fifthCardLimit },
+    config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, fifthCardLimit, timersEnabled: false },
     deckOverride: [...extraDeck],
   });
   if (!res.ok) throw new Error(res.error);

@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG_FOR_MODE, getPlayerBounds } from '../src/shared/constants';
 import {
+  advanceTimer,
   applyGameAction,
   createLobbyState,
   sanitizeStateForViewer,
@@ -60,6 +61,7 @@ export class RoomManager {
   private socketToToken = new Map<SocketLike, string>();
   private testPlayerSeq = 1;
   private nextJoinOrder = 1;
+  private timerHandle: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: { hostPin?: string; roomName?: string } = {}) {
     this.hostPin = options.hostPin?.trim() || '1234';
@@ -261,13 +263,27 @@ export class RoomManager {
           return;
         }
         this.state = result.state;
+        this.scheduleActiveTimer();
         this.broadcast();
         return;
       }
       case 'HOST_RESET_TO_LOBBY': {
         if (!this.requireHost(session, socket)) return;
+        this.clearActiveTimer();
         this.state = createLobbyState(this.state.config);
         this.broadcast();
+        return;
+      }
+      case 'HOST_SKIP_TIMER': {
+        if (!this.requireHost(session, socket)) return;
+        if (!this.state.activeTimer) return;
+        this.clearActiveTimer();
+        const result = advanceTimer(this.state, Date.now());
+        if (result.ok) {
+          this.state = result.state;
+          this.scheduleActiveTimer();
+          this.broadcast();
+        }
         return;
       }
       case 'GAME_ACTION': {
@@ -290,6 +306,7 @@ export class RoomManager {
             return;
           }
           this.state = result.state;
+          this.scheduleActiveTimer();
           this.broadcast();
           return;
         }
@@ -314,6 +331,7 @@ export class RoomManager {
           return;
         }
         this.state = result.state;
+        this.scheduleActiveTimer();
         this.broadcast();
         return;
       }
@@ -459,6 +477,35 @@ export class RoomManager {
       };
       this.send(session.socket, payload);
     }
+  }
+
+  private clearActiveTimer(): void {
+    if (this.timerHandle !== null) {
+      clearTimeout(this.timerHandle);
+      this.timerHandle = null;
+    }
+  }
+
+  private scheduleActiveTimer(): void {
+    this.clearActiveTimer();
+    const timer = this.state.activeTimer;
+    if (!timer || !this.state.config.timersEnabled) return;
+    const expectedId = timer.id;
+    const delay = Math.max(20, timer.endsAt - Date.now());
+    this.timerHandle = setTimeout(() => {
+      this.timerHandle = null;
+      if (this.state.activeTimer?.id !== expectedId) return;
+      const result = advanceTimer(this.state, Date.now());
+      if (result.ok) {
+        this.state = result.state;
+        this.scheduleActiveTimer();
+        this.broadcast();
+      }
+    }, delay);
+  }
+
+  public dispose(): void {
+    this.clearActiveTimer();
   }
 
   private send(socket: SocketLike, msg: ServerMessage): void {

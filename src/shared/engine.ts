@@ -11,6 +11,7 @@ import {
   getPlayerBounds,
 } from './constants';
 import { generateDeck } from './deck';
+import { getBeatDurationMs, getPhaseDurationMs, getTimerLabel } from './timers';
 import {
   ArtistId,
   AuctionResult,
@@ -28,6 +29,7 @@ import {
   SanitizedAuctionState,
   SanitizedGameState,
   SanitizedPlayerState,
+  TimerKind,
 } from './types';
 
 export interface EngineResult {
@@ -69,6 +71,138 @@ function setAnnouncement(state: GameState, payload: Omit<GameAnnouncement, 'seq'
     ...payload,
   };
   state.nextAnnouncementSeq += 1;
+}
+
+function clearTimer(state: GameState): void {
+  state.activeTimer = null;
+}
+
+function startTimer(
+  state: GameState,
+  kind: Exclude<TimerKind, 'BEAT'>,
+  now: number,
+  labelOverride?: string
+): void {
+  if (!state.config.timersEnabled) {
+    state.activeTimer = null;
+    return;
+  }
+  const durationMs = getPhaseDurationMs(kind, state.config);
+  state.activeTimer = {
+    id: state.nextTimerId,
+    kind,
+    label: labelOverride ?? getTimerLabel(kind),
+    durationMs,
+    startedAt: now,
+    endsAt: now + durationMs,
+  };
+  state.nextTimerId += 1;
+}
+
+function startPhaseTimerForCurrentState(state: GameState, now: number): void {
+  if (!state.config.timersEnabled) {
+    state.activeTimer = null;
+    return;
+  }
+  switch (state.phase) {
+    case 'AWAITING_CARD_PLAY':
+      startTimer(state, 'CARD_SELECT', now);
+      return;
+    case 'AUCTION_DOUBLE_OFFER':
+      startTimer(state, 'DOUBLE_OFFER', now);
+      return;
+    case 'AUCTION_OPEN':
+      startTimer(state, 'OPEN_BID', now);
+      return;
+    case 'AUCTION_ONCE_AROUND':
+      startTimer(state, 'ONCE_AROUND', now);
+      return;
+    case 'AUCTION_HIDDEN':
+      startTimer(state, 'BLIND_BID', now);
+      return;
+    case 'AUCTION_FIXED_PRICE':
+      if (state.auction?.kind === 'FIXED_PRICE' && state.auction.substep === 'OFFER_AROUND') {
+        startTimer(state, 'FIXED_OFFER', now);
+      } else {
+        startTimer(state, 'FIXED_SET_PRICE', now);
+      }
+      return;
+    case 'ROUND_SUMMARY':
+      startTimer(state, 'SEASON_SUMMARY', now);
+      return;
+    case 'LOBBY':
+    case 'GAME_OVER':
+      clearTimer(state);
+      return;
+  }
+}
+
+function activateNextBeat(state: GameState, now: number): void {
+  if (!state.config.timersEnabled) {
+    state.beatQueue = [];
+    clearTimer(state);
+    return;
+  }
+  const next = state.beatQueue.shift();
+  if (!next) {
+    startPhaseTimerForCurrentState(state, now);
+    return;
+  }
+  const durationMs = next.durationMs ?? getBeatDurationMs(next.kind, state.config);
+  state.announcement = { ...next, durationMs };
+  state.activeTimer = {
+    id: state.nextTimerId,
+    kind: 'BEAT',
+    label: next.title,
+    durationMs,
+    startedAt: now,
+    endsAt: now + durationMs,
+  };
+  state.nextTimerId += 1;
+}
+
+function enqueueBeats(
+  state: GameState,
+  beats: Array<Omit<GameAnnouncement, 'seq'>>,
+  now: number,
+  options?: { legacyBeatIndex?: number; interruptCurrentBeat?: boolean }
+): void {
+  if (beats.length === 0) return;
+
+  if (!state.config.timersEnabled) {
+    const idx = options?.legacyBeatIndex ?? beats.length - 1;
+    const chosen = beats[Math.max(0, Math.min(beats.length - 1, idx))];
+    setAnnouncement(state, chosen);
+    state.beatQueue = [];
+    clearTimer(state);
+    return;
+  }
+
+  const stamped: GameAnnouncement[] = beats.map((b) => {
+    const durationMs = b.durationMs ?? getBeatDurationMs(b.kind, state.config);
+    const beat: GameAnnouncement = {
+      seq: state.nextAnnouncementSeq,
+      ...b,
+      durationMs,
+    };
+    state.nextAnnouncementSeq += 1;
+    return beat;
+  });
+
+  if (options?.interruptCurrentBeat) {
+    state.beatQueue = [...stamped];
+    state.activeTimer = null;
+  } else {
+    state.beatQueue.push(...stamped);
+  }
+
+  if (state.activeTimer?.kind !== 'BEAT') {
+    activateNextBeat(state, now);
+  }
+}
+
+export interface ActionOptions {
+  now?: number;
 }
 
 function getPlayer(state: GameState, playerId: string): PlayerState | undefined {
@@ -143,7 +277,10 @@ export function createLobbyState(config?: Partial<GameConfig>): GameState {
     lastAuctionResult: null,
     roundSummaries: [],
     announcement: null,
+    beatQueue: [],
     nextAnnouncementSeq: 1,
+    activeTimer: null,
+    nextTimerId: 1,
     log: [],
     nextLogSeq: 1,
   };
@@ -155,6 +292,7 @@ export interface StartGameOptions {
   customArt?: CustomArtItem[];
   rng?: () => number;
   deckOverride?: Card[]; // useful for deterministic tests
+  now?: number;
 }
 
 export function startNewGame(options: StartGameOptions): TransitionResult {
@@ -202,11 +340,15 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
     lastAuctionResult: null,
     roundSummaries: [],
     announcement: null,
+    beatQueue: [],
     nextAnnouncementSeq: 1,
+    activeTimer: null,
+    nextTimerId: 1,
     log: [],
     nextLogSeq: 1,
   };
 
+  const now = options.now ?? Date.now();
   dealRoundCards(state, 1);
   appendLog(
     state,
@@ -214,13 +356,37 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
     'ROUND'
   );
   appendLog(state, `Season 1 begins. ${tag(players[0])} plays first.`, 'INFO');
-  setAnnouncement(state, {
-    kind: 'SEASON_START',
-    season: 1,
-    kicker: 'AUCTION OPENED',
-    title: 'SEASON 1 BEGINS!',
-    subtitle: `${tag(players[0])} chooses the first painting.`,
-  });
+  const seqText = players.map((p) => tag(p)).join(' → ');
+  enqueueBeats(
+    state,
+    [
+      {
+        kind: 'SEASON_START',
+        season: 1,
+        kicker: 'GAME START // AUCTION OPENED',
+        title: 'SEASON 1 BEGINS!',
+        subtitle: state.config.timersEnabled
+          ? `${state.config.mode} · $${state.config.startingCash} start · Limit ${state.config.fifthCardLimit} cards`
+          : `${tag(players[0])} chooses the first painting.`,
+      },
+      {
+        kind: 'PLAYER_SEQUENCE',
+        season: 1,
+        kicker: 'SEASON 1 // TURN ORDER',
+        title: 'PLAYER SEQUENCE',
+        subtitle: seqText,
+      },
+      {
+        kind: 'CURRENT_PLAYER',
+        season: 1,
+        kicker: 'SEASON 1 // FIRST PICK',
+        title: `${tag(players[0]).toUpperCase()}'S TURN`,
+        subtitle: 'Choosing the first painting to auction (30s)...',
+      },
+    ],
+    now,
+    { legacyBeatIndex: 0 }
+  );
   return { ok: true, state };
 }
 
@@ -267,7 +433,13 @@ export function getCurrentArtistPayout(
 function resolveEndOfRound(
   state: GameState,
   endedByPlayerId: string | null,
-  endedReason: RoundSummary['endedReason']
+  endedReason: RoundSummary['endedReason'],
+  now: number,
+  options?: {
+    triggerSubtitle?: string;
+    triggerAccentColor?: string;
+    leadingBeats?: Array<Omit<GameAnnouncement, 'seq'>>;
+  }
 ): void {
   const rIdx = state.round - 1;
   state.auction = null;
@@ -341,7 +513,29 @@ function resolveEndOfRound(
           .join(' | ')
       : 'No paintings sold.';
   appendLog(state, `Season ${state.round} ended! ${rankingText}`, 'ROUND');
-  setAnnouncement(state, {
+
+  const beats: Array<Omit<GameAnnouncement, 'seq'>> = [...(options?.leadingBeats ?? [])];
+  if (state.config.timersEnabled) {
+    beats.push({
+      kind: 'SEASON_END_TRIGGER',
+      season: state.round,
+      kicker:
+        endedReason === 'LIMIT_REACHED'
+          ? `${state.config.fifthCardLimit}TH CARD HIT`
+          : 'NO CARDS REMAIN',
+      title:
+        endedReason === 'LIMIT_REACHED'
+          ? `END OF SEASON ${state.round} TRIGGERED!`
+          : 'ALL HANDS EMPTY!',
+      subtitle:
+        options?.triggerSubtitle ??
+        (endedReason === 'LIMIT_REACHED'
+          ? 'The final painting is not auctioned.'
+          : 'Tallying season payouts...'),
+      accentColor: options?.triggerAccentColor,
+    });
+  }
+  beats.push({
     kind: 'SEASON_END',
     season: state.round,
     kicker:
@@ -351,13 +545,19 @@ function resolveEndOfRound(
     title: `END OF SEASON ${state.round}!`,
     subtitle: rankingText,
   });
+
+  enqueueBeats(state, beats, now, {
+    legacyBeatIndex: beats.length - 1,
+    interruptCurrentBeat: true,
+  });
 }
 
 function startAuctionForType(
   state: GameState,
   auctionType: Exclude<AuctionType, 'DOUBLE'>,
   lotCards: Card[],
-  auctioneerId: string
+  auctioneerId: string,
+  now: number
 ): void {
   const auctioneer = getPlayer(state, auctioneerId)!;
   const artist = ARTIST_MAP[lotCards[0].artist];
@@ -365,19 +565,26 @@ function startAuctionForType(
     ? `DOUBLE ${artist.name}`
     : artist.name;
 
-  setAnnouncement(state, {
-    kind: 'AUCTION_STYLE',
-    season: state.round,
-    kicker: `SEASON ${state.round} // ${tag(auctioneer)} · ${artist.name}`,
-    title:
-      lotCards.length > 1
-        ? `DOUBLE · ${AUCTION_LABELS[auctionType].loudTitle}!`
-        : `${AUCTION_LABELS[auctionType].loudTitle}!`,
-    subtitle: AUCTION_LABELS[auctionType].hint,
-    auctionType,
-    artistId: lotCards[0].artist,
-    accentColor: artist.accentColor,
-  });
+  enqueueBeats(
+    state,
+    [
+      {
+        kind: 'AUCTION_STYLE',
+        season: state.round,
+        kicker: `SEASON ${state.round} // ${tag(auctioneer)} · ${artist.name}`,
+        title:
+          lotCards.length > 1
+            ? `DOUBLE · ${AUCTION_LABELS[auctionType].loudTitle}!`
+            : `${AUCTION_LABELS[auctionType].loudTitle}!`,
+        subtitle: AUCTION_LABELS[auctionType].hint,
+        auctionType,
+        artistId: lotCards[0].artist,
+        accentColor: artist.accentColor,
+      },
+    ],
+    now,
+    { interruptCurrentBeat: true }
+  );
 
   if (auctionType === 'OPEN') {
     state.phase = 'AUCTION_OPEN';
@@ -438,12 +645,14 @@ function settleAuction(
   auctioneerId: string,
   lotCards: Card[],
   auctionType: AuctionType,
+  now: number,
   hiddenBidsRevealed?: Record<string, number>,
   note?: string
 ): void {
   const winner = getPlayer(state, winnerId)!;
   const auctioneer = getPlayer(state, auctioneerId)!;
   const paidToBank = winnerId === auctioneerId;
+  const artist = ARTIST_MAP[lotCards[0].artist];
 
   winner.roundPaintings.push(...lotCards);
   if (price > 0) {
@@ -467,7 +676,7 @@ function settleAuction(
   state.lastAuctionResult = result;
   state.auction = null;
 
-  const artistName = ARTIST_MAP[lotCards[0].artist].name;
+  const artistName = artist.name;
   const lotDesc = lotCards.length > 1 ? `${lotCards.length}× ${artistName}` : artistName;
   if (price === 0) {
     appendLog(state, `${tag(winner)} takes ${lotDesc} for free ($0).${note ? ` (${note})` : ''}`, 'WIN');
@@ -477,22 +686,66 @@ function settleAuction(
     appendLog(state, `${tag(winner)} wins ${lotDesc} for $${price} (paid to ${tag(auctioneer)}).${note ? ` (${note})` : ''}`, 'WIN');
   }
 
+  const bidsSuffix = hiddenBidsRevealed
+    ? ` [${state.players.map((p) => `${tag(p)}: $${hiddenBidsRevealed[p.id]}`).join(', ')}]`
+    : '';
+  const winnerBeat: Omit<GameAnnouncement, 'seq'> = {
+    kind: 'BID_WINNER',
+    season: state.round,
+    kicker: `SEASON ${state.round} // ${AUCTION_LABELS[auctionType].loudTitle} RESULT`,
+    title:
+      price === 0
+        ? `NO SALE — ${tag(winner).toUpperCase()} ($0)`
+        : `SOLD! ${tag(winner).toUpperCase()} — $${price}`,
+    subtitle:
+      price === 0
+        ? `${tag(winner)} takes ${lotDesc} for free${note ? ` · ${note}` : ''}`
+        : paidToBank
+          ? `${tag(winner)} buys own ${lotDesc} (paid to Bank)${bidsSuffix}`
+          : `${tag(winner)} wins ${lotDesc} (paid to ${tag(auctioneer)})${bidsSuffix}`,
+    artistId: lotCards[0].artist,
+    accentColor: artist.accentColor,
+  };
+
   if (allHandsEmpty(state)) {
-    resolveEndOfRound(state, auctioneerId, 'ALL_HANDS_EMPTY');
+    resolveEndOfRound(state, auctioneerId, 'ALL_HANDS_EMPTY', now, {
+      leadingBeats: state.config.timersEnabled ? [winnerBeat] : [],
+    });
     return;
   }
 
   const nextPlayerId = findNextPlayerWithCards(state, auctioneerId);
   if (!nextPlayerId) {
-    resolveEndOfRound(state, auctioneerId, 'ALL_HANDS_EMPTY');
+    resolveEndOfRound(state, auctioneerId, 'ALL_HANDS_EMPTY', now, {
+      leadingBeats: state.config.timersEnabled ? [winnerBeat] : [],
+    });
     return;
   }
 
   state.phase = 'AWAITING_CARD_PLAY';
   state.currentTurnPlayerId = nextPlayerId;
+  const nextPlayer = getPlayer(state, nextPlayerId)!;
+
+  if (state.config.timersEnabled) {
+    enqueueBeats(
+      state,
+      [
+        winnerBeat,
+        {
+          kind: 'NEXT_PLAYER',
+          season: state.round,
+          kicker: `SEASON ${state.round} // NEXT UP`,
+          title: `NEXT: ${tag(nextPlayer).toUpperCase()}`,
+          subtitle: `${tag(nextPlayer)} chooses the next painting to auction.`,
+        },
+      ],
+      now,
+      { interruptCurrentBeat: true }
+    );
+  }
 }
 
-function advanceDoubleOffer(state: GameState): void {
+function advanceDoubleOffer(state: GameState, now: number): void {
   const auction = state.auction;
   if (!auction || auction.kind !== 'DOUBLE_OFFER') return;
 
@@ -513,6 +766,7 @@ function advanceDoubleOffer(state: GameState): void {
       initiator.id,
       [auction.firstCard],
       'DOUBLE',
+      now,
       undefined,
       'Unpaired Double Auction'
     );
@@ -520,6 +774,7 @@ function advanceDoubleOffer(state: GameState): void {
   }
 
   auction.offerTurnPlayerId = nextId;
+  startTimer(state, 'DOUBLE_OFFER', now);
 }
 
 function validateWholeDollar(amount: number, maxCash: number, minAmount: number): string | null {
@@ -535,11 +790,20 @@ function validateWholeDollar(amount: number, maxCash: number, minAmount: number)
   return null;
 }
 
-export function applyGameAction(current: GameState, action: GameAction): TransitionResult {
+export function applyGameAction(
+  current: GameState,
+  action: GameAction,
+  options: ActionOptions = {}
+): TransitionResult {
+  const now = options.now ?? Date.now();
   const state = cloneState(current);
   const player = getPlayer(state, action.playerId);
   if (!player) {
     return { ok: false, error: 'Unknown player.' };
+  }
+
+  if (state.activeTimer?.kind === 'BEAT' && action.type !== 'ADVANCE_ROUND') {
+    return { ok: false, error: 'Waiting for announcement timer to finish.' };
   }
 
   switch (action.type) {
@@ -571,21 +835,14 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
           `${artist.name} reached ${state.config.fifthCardLimit} cards! Final card is not auctioned.`,
           'ROUND'
         );
-        resolveEndOfRound(state, player.id, 'LIMIT_REACHED');
+        resolveEndOfRound(state, player.id, 'LIMIT_REACHED', now, {
+          triggerSubtitle: `${tag(player)} played ${artist.name} (${state.roundArtistCounts[card.artist]}/${state.config.fifthCardLimit}) — final card NOT auctioned.`,
+          triggerAccentColor: artist.accentColor,
+        });
         return { ok: true, state };
       }
 
       if (card.auctionType === 'DOUBLE') {
-        setAnnouncement(state, {
-          kind: 'AUCTION_STYLE',
-          season: state.round,
-          kicker: `SEASON ${state.round} // ${tag(player)} PLAYED ${artist.name}`,
-          title: 'DOUBLE AUCTION!',
-          subtitle: AUCTION_LABELS.DOUBLE.hint,
-          auctionType: 'DOUBLE',
-          artistId: card.artist,
-          accentColor: artist.accentColor,
-        });
         state.phase = 'AUCTION_DOUBLE_OFFER';
         state.auction = {
           kind: 'DOUBLE_OFFER',
@@ -594,14 +851,31 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
           firstCard: card,
           askedPlayerIds: [],
         };
+        enqueueBeats(
+          state,
+          [
+            {
+              kind: 'AUCTION_STYLE',
+              season: state.round,
+              kicker: `SEASON ${state.round} // ${tag(player)} PLAYED ${artist.name}`,
+              title: 'DOUBLE AUCTION!',
+              subtitle: AUCTION_LABELS.DOUBLE.hint,
+              auctionType: 'DOUBLE',
+              artistId: card.artist,
+              accentColor: artist.accentColor,
+            },
+          ],
+          now,
+          { interruptCurrentBeat: true }
+        );
         if (player.hand.length === 0) {
           state.auction.askedPlayerIds.push(player.id);
-          advanceDoubleOffer(state);
+          advanceDoubleOffer(state, now);
         }
         return { ok: true, state };
       }
 
-      startAuctionForType(state, card.auctionType, [card], player.id);
+      startAuctionForType(state, card.auctionType, [card], player.id, now);
       return { ok: true, state };
     }
 
@@ -642,11 +916,14 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
           `${artist.name} reached ${state.config.fifthCardLimit} cards! Neither Double Auction card is sold.`,
           'ROUND'
         );
-        resolveEndOfRound(state, player.id, 'LIMIT_REACHED');
+        resolveEndOfRound(state, player.id, 'LIMIT_REACHED', now, {
+          triggerSubtitle: `${tag(player)} paired 2nd ${artist.name} (${state.roundArtistCounts[secondCard.artist]}/${state.config.fifthCardLimit}) — neither card is sold.`,
+          triggerAccentColor: artist.accentColor,
+        });
         return { ok: true, state };
       }
 
-      startAuctionForType(state, secondCard.auctionType, [firstCard, secondCard], player.id);
+      startAuctionForType(state, secondCard.auctionType, [firstCard, secondCard], player.id, now);
       return { ok: true, state };
     }
 
@@ -661,7 +938,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
         state.auction.askedPlayerIds.push(player.id);
       }
       appendLog(state, `${tag(player)} passes on pairing the Double Auction.`, 'INFO');
-      advanceDoubleOffer(state);
+      advanceDoubleOffer(state, now);
       return { ok: true, state };
     }
 
@@ -678,6 +955,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       state.auction.currentBid = action.amount;
       state.auction.highestBidderId = player.id;
       state.auction.passedPlayerIds = [];
+      startTimer(state, 'OPEN_BID', now);
       appendLog(state, `${tag(player)} bids $${action.amount}.`, 'BID');
       return { ok: true, state };
     }
@@ -703,6 +981,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
           state.auction.auctioneerId,
           state.auction.lotCards,
           'OPEN',
+          now,
           undefined,
           'All passed'
         );
@@ -713,7 +992,8 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
           state.auction.currentBid,
           state.auction.auctioneerId,
           state.auction.lotCards,
-          'OPEN'
+          'OPEN',
+          now
         );
       }
       return { ok: true, state };
@@ -743,8 +1023,11 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
           state.auction.currentBid,
           state.auction.auctioneerId,
           state.auction.lotCards,
-          'ONCE_AROUND'
+          'ONCE_AROUND',
+          now
         );
+      } else {
+        startTimer(state, 'ONCE_AROUND', now);
       }
       return { ok: true, state };
     }
@@ -771,9 +1054,12 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
           state.auction.auctioneerId,
           state.auction.lotCards,
           'ONCE_AROUND',
+          now,
           undefined,
           state.auction.highestBidderId ? undefined : 'All passed'
         );
+      } else {
+        startTimer(state, 'ONCE_AROUND', now);
       }
       return { ok: true, state };
     }
@@ -792,36 +1078,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       appendLog(state, `${tag(player)} locked a secret bid.`, 'BID');
 
       if (Object.keys(state.auction.submittedBids).length === state.players.length) {
-        const bids = state.auction.submittedBids;
-        const maxBid = Math.max(...Object.values(bids));
-        const tiedIds = Object.keys(bids).filter((pid) => bids[pid] === maxBid);
-
-        let winnerId = state.auction.auctioneerId;
-        let tieNote: string | undefined;
-        if (tiedIds.includes(state.auction.auctioneerId)) {
-          winnerId = state.auction.auctioneerId;
-          if (tiedIds.length > 1) tieNote = 'Tiebreaker: Auctioneer';
-        } else {
-          const clockwise = getClockwisePlayerIdsFrom(state, state.auction.auctioneerId, false);
-          winnerId = clockwise.find((pid) => tiedIds.includes(pid)) ?? tiedIds[0];
-          if (tiedIds.length > 1) tieNote = 'Tiebreaker: closest clockwise';
-        }
-
-        const revealSummary = state.players
-          .map((p) => `${tag(p)}: $${bids[p.id]}`)
-          .join(', ');
-        appendLog(state, `Sealed bids revealed — ${revealSummary}.`, 'INFO');
-
-        settleAuction(
-          state,
-          winnerId,
-          maxBid,
-          state.auction.auctioneerId,
-          state.auction.lotCards,
-          'HIDDEN',
-          { ...bids },
-          tieNote
-        );
+        resolveHiddenBids(state, now);
       }
       return { ok: true, state };
     }
@@ -842,6 +1099,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
 
       state.auction.price = action.price;
       state.auction.substep = 'OFFER_AROUND';
+      startTimer(state, 'FIXED_OFFER', now);
       appendLog(state, `${tag(player)} sets Fixed Price at $${action.price}.`, 'BID');
       return { ok: true, state };
     }
@@ -866,7 +1124,8 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
         state.auction.price,
         state.auction.auctioneerId,
         state.auction.lotCards,
-        'FIXED_PRICE'
+        'FIXED_PRICE',
+        now
       );
       return { ok: true, state };
     }
@@ -894,9 +1153,12 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
           state.auction.auctioneerId,
           state.auction.lotCards,
           'FIXED_PRICE',
+          now,
           undefined,
           'All passed — Auctioneer must buy'
         );
+      } else {
+        startTimer(state, 'FIXED_OFFER', now);
       }
       return { ok: true, state };
     }
@@ -905,6 +1167,9 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       if (state.phase !== 'ROUND_SUMMARY') {
         return { ok: false, error: 'Round summary is not active.' };
       }
+      state.beatQueue = [];
+      clearTimer(state);
+
       if (state.round >= 4) {
         state.phase = 'GAME_OVER';
         const sorted = [...state.players].sort((a, b) => b.cash - a.cash);
@@ -913,13 +1178,20 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
         const winnerNames = winners.map((p) => p.name);
         const winnerTags = winners.map((p) => tag(p));
         appendLog(state, `Game Over! Winner: ${winnerTags.join(' & ')} ($${topCash}).`, 'ROUND');
-        setAnnouncement(state, {
-          kind: 'GAME_OVER',
-          season: 4,
-          kicker: 'END OF SEASON 4 // FINAL STANDINGS',
-          title: `${winnerNames.join(' & ').toUpperCase()} WINS!`,
-          subtitle: `Winning wealth: $${topCash}.`,
-        });
+        enqueueBeats(
+          state,
+          [
+            {
+              kind: 'GAME_OVER',
+              season: 4,
+              kicker: 'END OF SEASON 4 // FINAL STANDINGS',
+              title: `${winnerNames.join(' & ').toUpperCase()} WINS!`,
+              subtitle: `Winning wealth: $${topCash}.`,
+            },
+          ],
+          now,
+          { interruptCurrentBeat: true }
+        );
         return { ok: true, state };
       }
 
@@ -931,14 +1203,14 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
 
       if (allHandsEmpty(state)) {
         appendLog(state, `Season ${state.round} begins with no cards left in hands — scoring immediately.`, 'ROUND');
-        resolveEndOfRound(state, state.lastRoundEndedByPlayerId, 'ALL_HANDS_EMPTY');
+        resolveEndOfRound(state, state.lastRoundEndedByPlayerId, 'ALL_HANDS_EMPTY', now);
         return { ok: true, state };
       }
 
       const startAnchor = state.lastRoundEndedByPlayerId ?? state.players[state.players.length - 1].id;
       const nextStarter = findNextPlayerWithCards(state, startAnchor);
       if (!nextStarter) {
-        resolveEndOfRound(state, state.lastRoundEndedByPlayerId, 'ALL_HANDS_EMPTY');
+        resolveEndOfRound(state, state.lastRoundEndedByPlayerId, 'ALL_HANDS_EMPTY', now);
         return { ok: true, state };
       }
 
@@ -950,14 +1222,228 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
         `Season ${state.round} begins (${dealt > 0 ? `+${dealt} cards dealt each` : 'no new cards dealt'}). ${tag(starter)} plays first.`,
         'ROUND'
       );
-      setAnnouncement(state, {
-        kind: 'SEASON_START',
-        season: state.round,
-        kicker: dealt > 0 ? `+${dealt} CARDS DEALT EACH` : 'FINAL SEASON — NO NEW CARDS',
-        title: `SEASON ${state.round} BEGINS!`,
-        subtitle: `${tag(starter)} chooses the first painting.`,
-      });
+      enqueueBeats(
+        state,
+        [
+          {
+            kind: 'SEASON_START',
+            season: state.round,
+            kicker: dealt > 0 ? `+${dealt} CARDS DEALT EACH` : 'FINAL SEASON — NO NEW CARDS',
+            title: `SEASON ${state.round} BEGINS!`,
+            subtitle: `${tag(starter)} chooses the first painting.`,
+          },
+          {
+            kind: 'CURRENT_PLAYER',
+            season: state.round,
+            kicker: `SEASON ${state.round} // FIRST PICK`,
+            title: `${tag(starter).toUpperCase()}'S TURN`,
+            subtitle: `Choosing the first painting of Season ${state.round} (30s)...`,
+          },
+        ],
+        now,
+        { legacyBeatIndex: 0, interruptCurrentBeat: true }
+      );
       return { ok: true, state };
+    }
+  }
+}
+
+function resolveHiddenBids(state: GameState, now: number, notePrefix?: string): void {
+  if (!state.auction || state.auction.kind !== 'HIDDEN') return;
+  const bids = state.auction.submittedBids;
+  const maxBid = Math.max(...Object.values(bids));
+  const tiedIds = Object.keys(bids).filter((pid) => bids[pid] === maxBid);
+
+  let winnerId = state.auction.auctioneerId;
+  let tieNote: string | undefined;
+  if (tiedIds.includes(state.auction.auctioneerId)) {
+    winnerId = state.auction.auctioneerId;
+    if (tiedIds.length > 1) tieNote = 'Tiebreaker: Auctioneer';
+  } else {
+    const clockwise = getClockwisePlayerIdsFrom(state, state.auction.auctioneerId, false);
+    winnerId = clockwise.find((pid) => tiedIds.includes(pid)) ?? tiedIds[0];
+    if (tiedIds.length > 1) tieNote = 'Tiebreaker: closest clockwise';
+  }
+
+  const combinedNote = [notePrefix, tieNote].filter(Boolean).join(' · ') || undefined;
+  const revealSummary = state.players
+    .map((p) => `${tag(p)}: $${bids[p.id]}`)
+    .join(', ');
+  appendLog(state, `Sealed bids revealed — ${revealSummary}.`, 'INFO');
+
+  settleAuction(
+    state,
+    winnerId,
+    maxBid,
+    state.auction.auctioneerId,
+    state.auction.lotCards,
+    'HIDDEN',
+    now,
+    { ...bids },
+    combinedNote
+  );
+}
+
+/**
+ * Pure timer expiration / skip handler.
+ * Advances announcement beats or executes the safe default timeout action for the current step.
+ */
+export function advanceTimer(
+  current: GameState,
+  now: number = Date.now(),
+  rng: () => number = Math.random
+): TransitionResult {
+  const timer = current.activeTimer;
+  if (!timer) {
+    return { ok: true, state: current };
+  }
+
+  const state = cloneState(current);
+  switch (timer.kind) {
+    case 'BEAT': {
+      activateNextBeat(state, now);
+      return { ok: true, state };
+    }
+    case 'CARD_SELECT': {
+      if (state.phase !== 'AWAITING_CARD_PLAY' || !state.currentTurnPlayerId) {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      const actor = getPlayer(state, state.currentTurnPlayerId);
+      if (!actor || actor.hand.length === 0) {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      const pickIdx = Math.floor(rng() * actor.hand.length);
+      const card = actor.hand[Math.max(0, Math.min(actor.hand.length - 1, pickIdx))];
+      clearTimer(state);
+      appendLog(state, `${tag(actor)} timed out — randomly picked a painting.`, 'INFO');
+      return applyGameAction(
+        state,
+        { type: 'PLAY_CARD', playerId: actor.id, cardId: card.id },
+        { now }
+      );
+    }
+    case 'DOUBLE_OFFER': {
+      if (state.phase !== 'AUCTION_DOUBLE_OFFER' || state.auction?.kind !== 'DOUBLE_OFFER') {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      const actorId = state.auction.offerTurnPlayerId;
+      const actor = getPlayer(state, actorId);
+      clearTimer(state);
+      if (actor) {
+        appendLog(state, `${tag(actor)} timed out — auto-passed Double pairing.`, 'INFO');
+      }
+      return applyGameAction(state, { type: 'DECLINE_DOUBLE_SECOND', playerId: actorId }, { now });
+    }
+    case 'OPEN_BID': {
+      if (state.phase !== 'AUCTION_OPEN' || state.auction?.kind !== 'OPEN') {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      clearTimer(state);
+      if (state.auction.highestBidderId !== null) {
+        appendLog(state, 'Open Bid clock expired — sold to highest bidder!', 'INFO');
+        settleAuction(
+          state,
+          state.auction.highestBidderId,
+          state.auction.currentBid,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'OPEN',
+          now,
+          undefined,
+          'Time up'
+        );
+      } else {
+        appendLog(state, 'Open Bid clock expired with no bids — Auctioneer takes free.', 'INFO');
+        settleAuction(
+          state,
+          state.auction.auctioneerId,
+          0,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'OPEN',
+          now,
+          undefined,
+          'Time up — No bids'
+        );
+      }
+      return { ok: true, state };
+    }
+    case 'ONCE_AROUND': {
+      if (state.phase !== 'AUCTION_ONCE_AROUND' || state.auction?.kind !== 'ONCE_AROUND') {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      const actorId = state.auction.turnQueue[state.auction.queueIndex];
+      const actor = getPlayer(state, actorId);
+      clearTimer(state);
+      if (!actor) return { ok: true, state };
+      appendLog(state, `${tag(actor)} timed out — auto-passed Once Around.`, 'INFO');
+      return applyGameAction(state, { type: 'ONCE_PASS', playerId: actorId }, { now });
+    }
+    case 'BLIND_BID': {
+      if (state.phase !== 'AUCTION_HIDDEN' || state.auction?.kind !== 'HIDDEN') {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      clearTimer(state);
+      const defaulted: string[] = [];
+      for (const p of state.players) {
+        if (!(p.id in state.auction.submittedBids)) {
+          state.auction.submittedBids[p.id] = 0;
+          defaulted.push(tag(p));
+        }
+      }
+      if (defaulted.length > 0) {
+        appendLog(state, `Blind Bid time up — auto-$0 for ${defaulted.join(', ')}.`, 'INFO');
+      }
+      resolveHiddenBids(state, now, defaulted.length > 0 ? 'Time up' : undefined);
+      return { ok: true, state };
+    }
+    case 'FIXED_SET_PRICE': {
+      if (state.phase !== 'AUCTION_FIXED_PRICE' || state.auction?.kind !== 'FIXED_PRICE') {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      const auctioneer = getPlayer(state, state.auction.auctioneerId);
+      clearTimer(state);
+      if (!auctioneer) return { ok: true, state };
+      const minPrice = auctioneer.cash > 0 ? 1 : 0;
+      const autoPrice = Math.min(auctioneer.cash, Math.max(minPrice, 10));
+      appendLog(state, `${tag(auctioneer)} timed out — auto-set Fixed Price $${autoPrice}.`, 'INFO');
+      return applyGameAction(
+        state,
+        { type: 'FIXED_SET_PRICE', playerId: auctioneer.id, price: autoPrice },
+        { now }
+      );
+    }
+    case 'FIXED_OFFER': {
+      if (state.phase !== 'AUCTION_FIXED_PRICE' || state.auction?.kind !== 'FIXED_PRICE') {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      const actorId = state.auction.turnQueue[state.auction.queueIndex];
+      const actor = getPlayer(state, actorId);
+      clearTimer(state);
+      if (!actor) return { ok: true, state };
+      appendLog(state, `${tag(actor)} timed out — auto-passed Fixed Price.`, 'INFO');
+      return applyGameAction(state, { type: 'FIXED_PASS', playerId: actorId }, { now });
+    }
+    case 'SEASON_SUMMARY': {
+      if (state.phase !== 'ROUND_SUMMARY') {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      const actorId = state.players[0]?.id;
+      if (!actorId) {
+        clearTimer(state);
+        return { ok: true, state };
+      }
+      clearTimer(state);
+      return applyGameAction(state, { type: 'ADVANCE_ROUND', playerId: actorId }, { now });
     }
   }
 }
@@ -1029,6 +1515,8 @@ export function sanitizeStateForViewer(
     lastAuctionResult: state.lastAuctionResult,
     roundSummaries: state.roundSummaries,
     announcement: state.announcement,
+    beatQueueLength: state.beatQueue.length,
+    activeTimer: state.activeTimer,
     log: state.log.slice(-120),
   };
 }

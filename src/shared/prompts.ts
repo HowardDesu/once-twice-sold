@@ -3,6 +3,7 @@ import { RoomMeta, SanitizedGameState, SanitizedPlayerState } from './types';
 
 export type PromptStage =
   | 'HOST_SETUP'
+  | 'ANNOUNCING'
   | 'CHOOSE_CARD'
   | 'DOUBLE_PAIRING'
   | 'BID_OPEN'
@@ -92,6 +93,43 @@ export function deriveActionPrompt(
   viewerPlayerId: string | null,
   isHost: boolean
 ): ActionPrompt {
+  if (state.activeTimer?.kind === 'BEAT' && state.announcement) {
+    const ann = state.announcement;
+    let nextUp = 'Next → Action opens when timer ends.';
+    if (state.beatQueueLength > 0) {
+      nextUp = `Next → ${state.beatQueueLength} more announcement${state.beatQueueLength === 1 ? '' : 's'} queued before play resumes.`;
+    } else if (state.phase === 'AWAITING_CARD_PLAY') {
+      const picker = state.players.find((p) => p.id === state.currentTurnPlayerId);
+      nextUp = picker
+        ? `Next → ${formatPlayerTag(picker)} gets 30s to choose a painting.`
+        : 'Next → Card selection begins.';
+    } else if (state.phase === 'ROUND_SUMMARY') {
+      nextUp = state.round < 4
+        ? `Next → Season ${state.round} payouts summary (auto-advances to Season ${state.round + 1}).`
+        : 'Next → Final Season 4 payouts & standings.';
+    } else if (state.phase === 'GAME_OVER') {
+      nextUp = 'Next → Final winner standings remain on screen.';
+    }
+
+    return {
+      stage: 'ANNOUNCING',
+      season: state.round,
+      kicker: ann.kicker,
+      headline: ann.title,
+      detail: ann.subtitle,
+      actorPlayerIds: [],
+      actorNames: [],
+      pendingActors: [],
+      nextUp,
+      hostOnly: false,
+      canViewerAct: false,
+      viewerBadge: isHost ? 'HOST ACTION' : 'WAITING',
+      lockReason: 'Hold tight — waiting for announcement timer to finish.',
+      loudStyleLabel: ann.kind === 'AUCTION_STYLE' ? ann.title.replace(/!$/, '') : null,
+      accentColor: ann.accentColor,
+    };
+  }
+
   switch (state.phase) {
     case 'LOBBY': {
       const needsMore = room.players.length < room.minPlayers;

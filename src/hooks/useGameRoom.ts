@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { DEFAULT_CONFIG_FOR_MODE, getPlayerBounds } from '../shared/constants';
 import {
+  advanceTimer,
   applyGameAction,
   createLobbyState,
   sanitizeStateForViewer,
@@ -45,6 +46,8 @@ type OfflineAction =
   | { type: 'CLEAR_ART' }
   | { type: 'START_GAME' }
   | { type: 'RESET_LOBBY' }
+  | { type: 'TIMER_EXPIRED'; timerId: number }
+  | { type: 'SKIP_TIMER' }
   | { type: 'GAME_ACTION'; action: GameAction }
   | { type: 'CLEAR_NOTICE' };
 
@@ -148,6 +151,18 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
     }
     case 'RESET_LOBBY':
       return { ...state, game: createLobbyState(state.game.config), error: null };
+    case 'TIMER_EXPIRED': {
+      if (state.game.activeTimer?.id !== action.timerId) return state;
+      const res = advanceTimer(state.game, Date.now());
+      if (!res.ok) return { ...state, error: res.error };
+      return { ...state, game: res.state, error: null };
+    }
+    case 'SKIP_TIMER': {
+      if (!state.game.activeTimer) return state;
+      const res = advanceTimer(state.game, Date.now());
+      if (!res.ok) return { ...state, error: res.error };
+      return { ...state, game: res.state, error: null };
+    }
     case 'GAME_ACTION': {
       const res = applyGameAction(state.game, action.action);
       if (!res.ok) return { ...state, error: res.error };
@@ -178,6 +193,7 @@ export interface UseGameRoomResult {
   clearArt: () => void;
   startGame: () => void;
   resetToLobby: () => void;
+  skipTimer: () => void;
   sendGameAction: (action: GameAction, actAsPlayerId?: string) => void;
 }
 
@@ -326,6 +342,18 @@ export function useGameRoom(): UseGameRoomResult {
       })
     : wsState;
 
+  // Drive local authoritative timer in OFFLINE sandbox mode
+  useEffect(() => {
+    if (!isOffline) return;
+    const timer = offline.game.activeTimer;
+    if (!timer || !offline.game.config.timersEnabled) return;
+    const delay = Math.max(20, timer.endsAt - Date.now());
+    const id = window.setTimeout(() => {
+      dispatchOffline({ type: 'TIMER_EXPIRED', timerId: timer.id });
+    }, delay);
+    return () => window.clearTimeout(id);
+  }, [isOffline, offline.game.activeTimer?.id, offline.game.config.timersEnabled]);
+
   // Keep activeSeatId valid
   useEffect(() => {
     if (effectiveState.players.length === 0) {
@@ -392,6 +420,10 @@ export function useGameRoom(): UseGameRoomResult {
     resetToLobby: () => {
       if (isOffline) dispatchOffline({ type: 'RESET_LOBBY' });
       else sendWs({ type: 'HOST_RESET_TO_LOBBY' });
+    },
+    skipTimer: () => {
+      if (isOffline) dispatchOffline({ type: 'SKIP_TIMER' });
+      else sendWs({ type: 'HOST_SKIP_TIMER' });
     },
     sendGameAction: (action: GameAction, actAsPlayerId?: string) => {
       const fallbackAdvanceId = effectivePlayerId ?? effectiveState.players[0]?.id ?? '';

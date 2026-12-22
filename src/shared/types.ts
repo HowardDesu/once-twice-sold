@@ -52,12 +52,16 @@ export interface CustomArtItem {
   artistId?: ArtistId;
 }
 
+export type TimerSpeed = 'NORMAL' | 'FAST';
+
 export interface GameConfig {
   mode: GameMode;
   startingCash: number;
   fifthCardLimit: number;
   deckMultiplier: number;
   publicCash: boolean;
+  timersEnabled: boolean;
+  timerSpeed: TimerSpeed;
 }
 
 export interface PlayerState {
@@ -189,7 +193,12 @@ export interface RoundSummary {
 
 export type AnnouncementKind =
   | 'SEASON_START'
+  | 'PLAYER_SEQUENCE'
+  | 'CURRENT_PLAYER'
   | 'AUCTION_STYLE'
+  | 'BID_WINNER'
+  | 'NEXT_PLAYER'
+  | 'SEASON_END_TRIGGER'
   | 'SEASON_END'
   | 'GAME_OVER';
 
@@ -200,9 +209,30 @@ export interface GameAnnouncement {
   kicker: string;
   title: string;
   subtitle: string;
+  durationMs?: number;
   auctionType?: AuctionType;
   artistId?: ArtistId;
   accentColor?: string;
+}
+
+export type TimerKind =
+  | 'BEAT'
+  | 'CARD_SELECT'
+  | 'DOUBLE_OFFER'
+  | 'OPEN_BID'
+  | 'ONCE_AROUND'
+  | 'BLIND_BID'
+  | 'FIXED_SET_PRICE'
+  | 'FIXED_OFFER'
+  | 'SEASON_SUMMARY';
+
+export interface ActiveTimer {
+  id: number;
+  kind: TimerKind;
+  label: string;
+  durationMs: number;
+  startedAt: number;
+  endsAt: number;
 }
 
 export interface LogEntry {
@@ -228,7 +258,10 @@ export interface GameState {
   lastAuctionResult: AuctionResult | null;
   roundSummaries: RoundSummary[];
   announcement: GameAnnouncement | null;
+  beatQueue: GameAnnouncement[];
   nextAnnouncementSeq: number;
+  activeTimer: ActiveTimer | null;
+  nextTimerId: number;
   log: LogEntry[];
   nextLogSeq: number;
 }
@@ -248,6 +281,8 @@ export interface SanitizedGameState {
   lastAuctionResult: AuctionResult | null;
   roundSummaries: RoundSummary[];
   announcement: GameAnnouncement | null;
+  beatQueueLength: number;
+  activeTimer: ActiveTimer | null;
   log: LogEntry[];
 }
 
@@ -299,6 +334,7 @@ export type ClientMessage =
   | { type: 'HOST_CLEAR_ART' }
   | { type: 'HOST_START_GAME' }
   | { type: 'HOST_RESET_TO_LOBBY' }
+  | { type: 'HOST_SKIP_TIMER' }
   | { type: 'GAME_ACTION'; action: GameAction; actAsPlayerId?: string };
 
 export type ServerMessage =

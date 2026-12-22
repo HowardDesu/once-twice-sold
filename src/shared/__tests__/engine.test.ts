@@ -29,7 +29,7 @@ function buildControlledGame(
   const players = Object.keys(hands).map((id, i) => ({ id, name: `P${i + 1}` }));
   const res = startNewGame({
     players,
-    config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, fifthCardLimit },
+    config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, fifthCardLimit, timersEnabled: false },
     deckOverride: [...extraDeck],
   });
   if (!res.ok) throw new Error(res.error);
@@ -80,13 +80,13 @@ describe('Deck & Deal Schedule', () => {
         { id: 'p1', name: 'A' },
         { id: 'p2', name: 'B' },
       ],
-      config: DEFAULT_CONFIG_FOR_MODE.STANDARD,
+      config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: false },
     });
     expect(tooFew.ok).toBe(false);
 
     const sixStandard = startNewGame({
       players: Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, name: `P${i}` })),
-      config: DEFAULT_CONFIG_FOR_MODE.STANDARD,
+      config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: false },
     });
     expect(sixStandard.ok).toBe(false);
 
@@ -348,7 +348,7 @@ describe('End-of-Round Tiebreakers, Cumulative Values & Sanitization', () => {
   it('hides other players hands and cash when publicCash is false', () => {
     const start = startNewGame({
       players: makeThreePlayers(),
-      config: DEFAULT_CONFIG_FOR_MODE.STANDARD,
+      config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: false },
     });
     if (!start.ok) throw new Error(start.error);
     const view = sanitizeStateForViewer(start.state, 'p1');
@@ -575,7 +575,7 @@ describe('Permanent Join Order & Tagged Announcements/Logs', () => {
   it('defaults joinOrder to 1-based idx + 1 when omitted in startNewGame', () => {
     const start = startNewGame({
       players: makeThreePlayers(),
-      config: DEFAULT_CONFIG_FOR_MODE.STANDARD,
+      config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: false },
     });
     expect(start.ok).toBe(true);
     if (!start.ok) return;
@@ -592,7 +592,7 @@ describe('Permanent Join Order & Tagged Announcements/Logs', () => {
         { id: 'p3', name: 'Alex', joinOrder: 3 },
         { id: 'p5', name: 'James', joinOrder: 5 },
       ],
-      config: DEFAULT_CONFIG_FOR_MODE.STANDARD,
+      config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: false },
     });
     expect(start.ok).toBe(true);
     if (!start.ok) return;

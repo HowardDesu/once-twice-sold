@@ -1,6 +1,7 @@
 import React from 'react';
 import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
+import { TimerBar } from './TimerBar';
 
 interface RoundSummaryModalProps {
   state: SanitizedGameState;
@@ -126,6 +127,20 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               </tbody>
             </table>
           </div>
+
+          {state.activeTimer?.kind === 'SEASON_SUMMARY' && (
+            <div style={{ marginBottom: 12 }}>
+              <TimerBar
+                timer={state.activeTimer}
+                labelOverride={
+                  summary.round < 4
+                    ? `AUTO-STARTING SEASON ${summary.round + 1} IN`
+                    : 'REVEALING FINAL RESULTS IN'
+                }
+                compact
+              />
+            </div>
+          )}
 
           <div className="flex-row" style={{ justifyContent: 'space-between' }}>
             <span className="muted" style={{ fontSize: 11 }}>

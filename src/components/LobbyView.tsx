@@ -293,7 +293,32 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 />
                 Public Cash (house rule)
               </label>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={room.config.timersEnabled}
+                  onChange={(e) => onUpdateConfig({ timersEnabled: e.target.checked })}
+                />
+                Step Timers & Announcements
+              </label>
             </div>
+
+            {room.config.timersEnabled && (
+              <div className="config-grid" style={{ marginTop: 4 }}>
+                <div>
+                  <label className="field-label">Timer Speed</label>
+                  <select
+                    value={room.config.timerSpeed}
+                    onChange={(e) =>
+                      onUpdateConfig({ timerSpeed: e.target.value as GameConfig['timerSpeed'] })
+                    }
+                  >
+                    <option value="NORMAL">Normal (30s pick / 15–25s bid)</option>
+                    <option value="FAST">Fast Test (12s pick / 6–10s bid)</option>
+                  </select>
+                </div>
+              </div>
+            )}
 
             <div className="flex-row" style={{ marginBottom: 12 }}>
               <button

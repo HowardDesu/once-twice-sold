@@ -1,11 +1,21 @@
 import React from 'react';
 import { ActionPrompt } from '../shared/prompts';
+import { ActiveTimer } from '../shared/types';
+import { TimerBar } from './TimerBar';
 
 interface ActionPromptBannerProps {
   prompt: ActionPrompt;
+  activeTimer?: ActiveTimer | null;
+  canSkipTimer?: boolean;
+  onSkipTimer?: () => void;
 }
 
-export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({ prompt }) => {
+export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
+  prompt,
+  activeTimer,
+  canSkipTimer,
+  onSkipTimer,
+}) => {
   const stateClass =
     prompt.viewerBadge === 'YOUR ACTION'
       ? 'action-yours'
@@ -67,6 +77,14 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({ prompt }
 
       {!prompt.canViewerAct && prompt.lockReason && (
         <div className="prompt-lock-line">[LOCKED] {prompt.lockReason}</div>
+      )}
+
+      {activeTimer && activeTimer.kind !== 'BEAT' && activeTimer.kind !== 'SEASON_SUMMARY' && (
+        <TimerBar
+          timer={activeTimer}
+          canSkip={canSkipTimer}
+          onSkip={onSkipTimer}
+        />
       )}
 
       {prompt.nextUp && <div className="next-up-strip">{prompt.nextUp}</div>}

@@ -120,7 +120,12 @@ export const App: React.FC = () => {
           )}
 
           <main className="game-main">
-            <ActionPromptBanner prompt={prompt} />
+            <ActionPromptBanner
+              prompt={prompt}
+              activeTimer={room.state.activeTimer}
+              canSkipTimer={room.isHost && Boolean(room.state.activeTimer)}
+              onSkipTimer={room.skipTimer}
+            />
 
             <AuctionArena
               state={room.state}
@@ -192,7 +197,11 @@ export const App: React.FC = () => {
 
       <AnnouncementOverlay
         announcement={room.state.announcement}
+        activeTimer={room.state.activeTimer}
+        beatQueueLength={room.state.beatQueueLength}
+        isHost={room.isHost}
         sfxEnabled={sfxEnabled}
+        onSkip={room.skipTimer}
       />
 
       {(room.error || room.info) && (
