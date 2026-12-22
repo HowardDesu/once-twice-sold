@@ -2,12 +2,14 @@ import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Plugin } from 'vite';
 import { WebSocketServer } from 'ws';
+import { getLanJoinUrl } from './lanUrl';
 import { RoomManager } from './roomManager';
 
 export function modernArtWsPlugin(): Plugin {
   const hostPin = process.env.HOST_PIN || '1234';
   const room = new RoomManager({ hostPin });
   const wss = new WebSocketServer({ noServer: true });
+  let detectedPort = 5173;
 
   wss.on('connection', (ws) => {
     room.handleOpen(ws);
@@ -27,16 +29,40 @@ export function modernArtWsPlugin(): Plugin {
     });
   };
 
+  const attachLanEndpoint = (middlewares: {
+    use: (
+      path: string,
+      handler: (
+        req: IncomingMessage,
+        res: { writeHead: (s: number, h: Record<string, string>) => void; end: (b: string) => void }
+      ) => void
+    ) => void;
+  }) => {
+    middlewares.use('/api/lan-url', (_req, res) => {
+      const url = getLanJoinUrl(detectedPort);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ url }));
+    });
+  };
+
   return {
     name: 'modern-art-ws-plugin',
     configureServer(server) {
+      detectedPort = server.config.server.port ?? 5173;
+      attachLanEndpoint(server.middlewares);
       server.httpServer?.on('upgrade', handleUpgrade);
       server.httpServer?.once('listening', () => {
+        const addr = server.httpServer?.address();
+        if (addr && typeof addr === 'object') detectedPort = addr.port;
+        const lanUrl = getLanJoinUrl(detectedPort);
         console.log(`\n  [MODERN ART] Private Room WebSocket ready at /ws`);
+        if (lanUrl) console.log(`  [MODERN ART] Mobile Join URL: ${lanUrl}`);
         console.log(`  [MODERN ART] Host PIN: ${room.getHostPin()} (override via HOST_PIN env)\n`);
       });
     },
     configurePreviewServer(server) {
+      detectedPort = server.config.preview.port ?? 4173;
+      attachLanEndpoint(server.middlewares);
       server.httpServer?.on('upgrade', handleUpgrade);
     },
   };

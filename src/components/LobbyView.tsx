@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { ArtistId, GameConfig, RoomMeta } from '../shared/types';
 import { resizeImageToDataUrl } from '../hooks/imageResize';
@@ -8,6 +8,7 @@ import { useStoredName } from '../hooks/useStoredName';
 import { ActionPrompt } from '../shared/prompts';
 import { formatSfxModeLabel, getSfxModeTitle, SfxMode } from '../shared/sfxCues';
 import { ActionPromptBanner } from './ActionPromptBanner';
+import { LobbyQrCard } from './LobbyQrCard';
 
 interface LobbyViewProps {
   prompt: ActionPrompt;
@@ -54,6 +55,32 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [artArtist, setArtArtist] = useState<string>('ALL');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [joinUrl, setJoinUrl] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.origin : ''
+  );
+
+  useEffect(() => {
+    if (transport !== 'ONLINE' || typeof window === 'undefined') return;
+    const host = window.location.hostname;
+    if (host !== 'localhost' && host !== '127.0.0.1') {
+      setJoinUrl(window.location.origin);
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/lan-url')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { url?: string | null } | null) => {
+        if (!cancelled && data?.url) {
+          setJoinUrl(data.url);
+        }
+      })
+      .catch(() => {
+        // Fallback stays window.location.origin
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [transport]);
 
   const joined = playerId !== null;
   const canStart =
@@ -208,6 +235,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
 
         {/* Mode & Host PIN triggers */}
+        {transport === 'ONLINE' && joinUrl && (
+          <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
+            <LobbyQrCard joinUrl={joinUrl} compact />
+          </div>
+        )}
+
         <div className="flex-row" style={{ marginTop: 12, justifyContent: 'space-between' }}>
           <button
             type="button"

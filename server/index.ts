@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { getLanJoinUrl } from './lanUrl';
 import { RoomManager } from './roomManager';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +42,11 @@ const server = http.createServer((req, res) => {
   if (reqPath === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ ok: true, service: 'modern-art-private-room' }));
+    return;
+  }
+  if (reqPath === '/api/lan-url') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ url: getLanJoinUrl(PORT) }));
     return;
   }
 
