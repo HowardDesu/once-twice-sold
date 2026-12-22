@@ -399,6 +399,55 @@ describe('End-of-Round Tiebreakers, Cumulative Values & Sanitization', () => {
     expect(view.players[1].handCount).toBe(10);
     expect(view.players[1].cash).toBeNull();
   });
+
+  it('reveals test player hands/cash while hiding real humans hands, cash, and Blind Bids when revealTestPlayersOnly is true', () => {
+    const start = startNewGame({
+      players: [
+        { id: 'p1', name: 'Host', joinOrder: 1, isTestPlayer: false },
+        { id: 'p2', name: 'Friend', joinOrder: 2, isTestPlayer: false },
+        { id: 'p3', name: 'Bot', joinOrder: 3, isTestPlayer: true },
+      ],
+      config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: false },
+    });
+    if (!start.ok) throw new Error(start.error);
+
+    let s = start.state;
+    s.players[0].hand = [makeCard('h1', 'yoko', 'HIDDEN'), makeCard('p1-c2', 'krypto', 'OPEN')];
+    s.players[1].hand = [makeCard('p2-secret', 'lite_metal', 'OPEN')];
+    s.players[2].hand = [makeCard('p3-bot', 'karl_gitter', 'OPEN')];
+    s.players[0].cash = 100;
+    s.players[1].cash = 85;
+    s.players[2].cash = 60;
+
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'h1' });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 11 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 27 });
+
+    const view = sanitizeStateForViewer(s, 'p1', { revealTestPlayersOnly: true });
+
+    // Host (self): full visibility
+    expect(view.players[0].hand.map((c) => c.id)).toEqual(['p1-c2']);
+    expect(view.players[0].cash).toBe(100);
+
+    // Real human friend: hand and cash stay hidden
+    expect(view.players[1].hand).toEqual([]);
+    expect(view.players[1].handCount).toBe(1);
+    expect(view.players[1].cash).toBeNull();
+
+    // Bot (isTestPlayer: true): hand and cash revealed for host inspection
+    expect(view.players[2].hand.map((c) => c.id)).toEqual(['p3-bot']);
+    expect(view.players[2].handCount).toBe(1);
+    expect(view.players[2].cash).toBe(60);
+
+    // Blind Bid secret amounts of real human friends must NOT leak
+    expect(view.auction?.kind).toBe('HIDDEN');
+    if (view.auction?.kind === 'HIDDEN') {
+      expect(view.auction.submittedPlayerIds.sort()).toEqual(['p1', 'p2']);
+      expect(view.auction.mySubmittedBid).toBe(11);
+      expect(view.auction.revealedBids).toBeUndefined();
+      expect(JSON.stringify(view.auction)).not.toContain('27');
+    }
+  });
 });
 
 describe('Open Auction Self-Outbid Guard', () => {

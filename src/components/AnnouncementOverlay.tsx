@@ -20,6 +20,7 @@ export const AnnouncementOverlay: React.FC<AnnouncementOverlayProps> = ({
 }) => {
   const [visible, setVisible] = useState(false);
   const lastSeenSeq = useRef<number | null>(null);
+  const wasTimedBeatRef = useRef(false);
 
   const isTimedBeat = activeTimer?.kind === 'BEAT';
   const countdown = useCountdown(isTimedBeat ? activeTimer : null);
@@ -27,15 +28,24 @@ export const AnnouncementOverlay: React.FC<AnnouncementOverlayProps> = ({
   useEffect(() => {
     if (!announcement) {
       lastSeenSeq.current = null;
+      wasTimedBeatRef.current = false;
       setVisible(false);
       return;
     }
 
     if (announcement.seq === lastSeenSeq.current) {
+      // Immediately hide when an authoritative BEAT timer completes.
+      if (!isTimedBeat && wasTimedBeatRef.current) {
+        wasTimedBeatRef.current = false;
+        setVisible(false);
+      } else {
+        wasTimedBeatRef.current = isTimedBeat;
+      }
       return;
     }
 
     lastSeenSeq.current = announcement.seq;
+    wasTimedBeatRef.current = isTimedBeat;
     setVisible(true);
 
     // Authoritative BEAT timers handle dismissal automatically when they end.

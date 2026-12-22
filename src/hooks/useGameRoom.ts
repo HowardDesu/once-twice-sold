@@ -201,7 +201,7 @@ const EMPTY_ROOM: RoomMeta = {
   roomName: 'PRIVATE GALLERY',
   hostClaimed: false,
   hostPlayerId: null,
-  hotSeatEnabled: true,
+  hotSeatEnabled: false,
   config: DEFAULT_CONFIG_FOR_MODE.STANDARD,
   players: [],
   customArt: [],
@@ -366,12 +366,18 @@ export function useGameRoom(): UseGameRoomResult {
     setActiveSeatId(effectivePlayerId ?? effectiveState.players[0].id);
   }, [effectiveState.players, effectivePlayerId, activeSeatId]);
 
+  const canSwitchSeats =
+    effectiveIsHost &&
+    (isOffline ||
+      effectiveRoom.hotSeatEnabled ||
+      effectiveState.players.some((p) => p.isTestPlayer));
+
   return {
     transport,
     setTransport,
     connected: isOffline ? true : connected,
     playerId: effectivePlayerId,
-    activeSeatId: effectiveIsHost && effectiveRoom.hotSeatEnabled ? activeSeatId ?? effectivePlayerId : effectivePlayerId,
+    activeSeatId: canSwitchSeats ? activeSeatId ?? effectivePlayerId : effectivePlayerId,
     setActiveSeatId,
     isHost: effectiveIsHost,
     room: effectiveRoom,

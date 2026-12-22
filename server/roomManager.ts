@@ -1,5 +1,6 @@
 import { DEFAULT_CONFIG_FOR_MODE, getPlayerBounds } from '../src/shared/constants';
 import {
+  SanitizeOptions,
   advanceTimer,
   applyGameAction,
   createLobbyState,
@@ -46,7 +47,7 @@ export class RoomManager {
   private readonly roomName: string;
   private state: GameState;
   private hostSessionToken: string | null = null;
-  private hotSeatEnabled = true;
+  private hotSeatEnabled = false;
   private customArt: CustomArtItem[] = [];
   private lobbyPlayers: Array<{
     id: string;
@@ -318,7 +319,10 @@ export class RoomManager {
         }
         if (requestedPlayerId !== session.playerId) {
           const targetPlayer = this.state.players.find((p) => p.id === requestedPlayerId);
-          const allowed = isHost && this.hotSeatEnabled && Boolean(targetPlayer);
+          const allowed =
+            isHost &&
+            targetPlayer !== undefined &&
+            (targetPlayer.isTestPlayer || (this.hotSeatEnabled && !this.hasOtherHumans(session)));
           if (!allowed) {
             this.send(socket, { type: 'ERROR', message: 'Not authorized to act for another player.' });
             return;
@@ -445,6 +449,30 @@ export class RoomManager {
     };
   }
 
+  private hasTestPlayers(): boolean {
+    return (
+      this.state.players.some((p) => p.isTestPlayer) ||
+      this.lobbyPlayers.some((p) => p.isTestPlayer)
+    );
+  }
+
+  private hasOtherHumans(session: ClientSession): boolean {
+    return this.lobbyPlayers.some(
+      (p) => !p.isTestPlayer && p.sessionToken !== session.sessionToken
+    );
+  }
+
+  private getSanitizeOptions(session: ClientSession): SanitizeOptions {
+    if (!this.isHost(session)) return {};
+    if (this.hotSeatEnabled && !this.hasOtherHumans(session)) {
+      return { revealAllForHotSeat: true };
+    }
+    if (this.hasTestPlayers()) {
+      return { revealTestPlayersOnly: true };
+    }
+    return {};
+  }
+
   private sendWelcome(session: ClientSession): void {
     if (!session.socket) return;
     const isHost = this.isHost(session);
@@ -454,9 +482,7 @@ export class RoomManager {
       playerId: session.playerId,
       isHost,
       room: this.buildRoomMeta(),
-      state: sanitizeStateForViewer(this.state, session.playerId, {
-        revealAllForHotSeat: isHost && this.hotSeatEnabled,
-      }),
+      state: sanitizeStateForViewer(this.state, session.playerId, this.getSanitizeOptions(session)),
     };
     this.send(session.socket, payload);
   }
@@ -471,9 +497,7 @@ export class RoomManager {
         playerId: session.playerId,
         isHost,
         room,
-        state: sanitizeStateForViewer(this.state, session.playerId, {
-          revealAllForHotSeat: isHost && this.hotSeatEnabled,
-        }),
+        state: sanitizeStateForViewer(this.state, session.playerId, this.getSanitizeOptions(session)),
       };
       this.send(session.socket, payload);
     }

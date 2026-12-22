@@ -1638,6 +1638,7 @@ export function advanceTimer(
 
 export interface SanitizeOptions {
   revealAllForHotSeat?: boolean;
+  revealTestPlayersOnly?: boolean;
 }
 
 export function sanitizeStateForViewer(
@@ -1646,12 +1647,18 @@ export function sanitizeStateForViewer(
   options: SanitizeOptions = {}
 ): SanitizedGameState {
   const revealAll = Boolean(options.revealAllForHotSeat);
+  const revealTestPlayersOnly = Boolean(options.revealTestPlayersOnly);
   const showAllCash = state.config.publicCash || state.phase === 'GAME_OVER' || revealAll;
 
   const players: SanitizedPlayerState[] = state.players.map((p) => {
     const isSelf = viewerPlayerId !== null && p.id === viewerPlayerId;
-    const showHand = isSelf || revealAll || state.phase === 'GAME_OVER';
-    const showCash = isSelf || showAllCash;
+    const showHand =
+      isSelf ||
+      revealAll ||
+      (revealTestPlayersOnly && Boolean(p.isTestPlayer)) ||
+      state.phase === 'GAME_OVER';
+    const showCash =
+      isSelf || showAllCash || (revealTestPlayersOnly && Boolean(p.isTestPlayer));
     return {
       id: p.id,
       name: p.name,

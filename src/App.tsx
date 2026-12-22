@@ -68,8 +68,11 @@ export const App: React.FC = () => {
 
   const activePlayer = room.state.players.find((p) => p.id === room.activeSeatId);
   const viewerPlayerId = room.activeSeatId ?? room.playerId;
+  const hasTestPlayers = room.state.players.some((p) => p.isTestPlayer);
   const showHotSeatBar =
-    room.isHost && room.room.hotSeatEnabled && room.state.players.length > 0;
+    room.isHost &&
+    room.state.players.length > 0 &&
+    (room.transport === 'OFFLINE' || room.room.hotSeatEnabled || hasTestPlayers);
   const prompt = deriveActionPrompt(
     room.state,
     room.room,

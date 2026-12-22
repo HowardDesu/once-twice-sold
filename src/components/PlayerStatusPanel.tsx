@@ -20,7 +20,7 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
     >
       <div className="panel-header">
         <span>Collectors ({state.players.length})</span>
-        <span className="badge">R{state.round}/4</span>
+        <span className="badge">S{state.round}/4</span>
       </div>
 
       {state.players.map((p) => {
@@ -35,41 +35,53 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
         return (
           <div key={p.id} className={`player-card ${isTurn ? 'active-turn' : ''}`}>
             <div className="player-card-head">
-              <div className="flex-row" style={{ gap: 5 }}>
+              <div className="flex-row" style={{ gap: 6 }}>
                 <span className="badge">[{p.joinOrder}]</span>
-                <span>{p.name}</span>
+                <span className="collector-name">{p.name}</span>
                 {isMe && <span className="badge badge-ink">VIEW</span>}
                 {isTurn && <span className="badge badge-accent">TURN</span>}
                 {isAuctioneer && <span className="badge badge-accent">AUCT</span>}
                 {!p.connected && <span className="badge badge-alert">OFF</span>}
               </div>
-              <span className="badge">
+              <span className="badge collector-cash">
                 {p.cash !== null ? `$${p.cash}` : 'HIDDEN'}
               </span>
             </div>
 
-            <div className="flex-row muted" style={{ fontSize: 10, marginBottom: 6 }}>
-              <span>HAND: {p.handCount}</span>
-              <span>·</span>
-              <span>BOUGHT R{state.round}: {p.roundPaintings.length}</span>
-              <span>·</span>
-              <span>SOLD: {p.totalPaintingsSold}</span>
+            <div className="collector-stats-grid">
+              <div className="collector-stat-box">
+                <div className="collector-stat-val">{p.handCount}</div>
+                <div className="collector-stat-label">HAND</div>
+              </div>
+              <div className="collector-stat-box">
+                <div className="collector-stat-val">{p.roundPaintings.length}</div>
+                <div className="collector-stat-label">BOUGHT</div>
+              </div>
+              <div className="collector-stat-box">
+                <div className="collector-stat-val">{p.totalPaintingsSold}</div>
+                <div className="collector-stat-label">SOLD</div>
+              </div>
             </div>
 
-            <div className="player-paintings-row">
+            <div className="collector-art-list">
               {ARTISTS.map((a) => {
                 const count = p.roundPaintings.filter((c) => c.artist === a.id).length;
                 if (count === 0) return null;
                 return (
-                  <span key={a.id} className="badge" style={{ background: '#fff' }}>
+                  <span
+                    key={a.id}
+                    className="collector-art-chip"
+                    style={{ borderLeftColor: a.accentColor }}
+                  >
                     <span className="color-pip" style={{ background: a.accentColor }} />
-                    {a.shortName}: {count}
+                    <span>{a.name}</span>
+                    <span className="collector-art-count">×{count}</span>
                   </span>
                 );
               })}
               {p.roundPaintings.length === 0 && (
-                <span className="muted" style={{ fontSize: 10 }}>
-                  No paintings this round.
+                <span className="muted" style={{ fontSize: 11 }}>
+                  None bought this season.
                 </span>
               )}
             </div>

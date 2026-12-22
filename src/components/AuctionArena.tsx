@@ -85,30 +85,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
     </div>
   );
 
-  const lastResult = state.lastAuctionResult;
-  const lastResultBanner = lastResult ? (
-    <div className="last-result-bar">
-      <span>
-        <strong>LAST:</strong> {playerTag(lastResult.winnerId)} won{' '}
-        {lastResult.lotCards.length > 1 ? `${lastResult.lotCards.length}× ` : ''}
-        {ARTIST_MAP[lastResult.lotCards[0].artist].name} for <strong>${lastResult.price}</strong>{' '}
-        ({lastResult.paidToBank ? 'Bank' : `to ${playerTag(lastResult.auctioneerId)}`})
-        {lastResult.note ? ` · ${lastResult.note}` : ''}
-      </span>
-      {lastResult.hiddenBidsRevealed && (
-        <span className="muted">
-          [{Object.entries(lastResult.hiddenBidsRevealed)
-            .map(([pid, amt]) => `${playerTag(pid)}: $${amt}`)
-            .join(', ')}]
-        </span>
-      )}
-    </div>
-  ) : null;
-
   if (state.phase === 'AWAITING_CARD_PLAY') {
-    const isMyTurn = Boolean(
-      prompt.canViewerAct && activePlayer && state.currentTurnPlayerId === activePlayer.id
-    );
     const seatedPlayers = [...state.players].sort((a, b) => a.seatIndex - b.seatIndex);
     const startIdx = Math.max(
       0,
@@ -118,24 +95,10 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
       ...seatedPlayers.slice(startIdx),
       ...seatedPlayers.slice(0, startIdx),
     ];
-    const currentPickerTag = playerTag(state.currentTurnPlayerId);
 
     return (
       <section className={floorClass}>
         {floorBar}
-        {lastResultBanner}
-
-        <div className="picking-spotlight">
-          <div className="pending-label">NOW PICKING PAINTING</div>
-          <div style={{ fontSize: 18, fontWeight: 900, letterSpacing: '0.03em' }}>
-            {isMyTurn ? `YOU — ${currentPickerTag}` : currentPickerTag}
-          </div>
-          <div style={{ fontSize: 12 }}>
-            {isMyTurn
-              ? 'Select any painting from your HAND below to put it on the easel.'
-              : `Waiting for ${currentPickerTag} to choose a painting to auction.`}
-          </div>
-        </div>
 
         <div className="turn-rail" aria-label="Clockwise turn order">
           {turnOrder.map((p, idx) => {
@@ -159,14 +122,6 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
             );
           })}
         </div>
-
-        {!prompt.canViewerAct && prompt.lockReason && (
-          <div className="lock-box" style={{ marginTop: 10 }}>
-            [LOCKED] {prompt.lockReason}
-          </div>
-        )}
-
-        <PendingRosterBox prompt={prompt} />
       </section>
     );
   }

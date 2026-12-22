@@ -1219,3 +1219,85 @@ select:focus {
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
 }
+
+/* Minimal Action Prompt Banner */
+.prompt-top-min {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.prompt-status-badge {
+  font-size: 13px;
+  font-weight: 900;
+  padding: 5px 10px;
+  letter-spacing: 0.06em;
+}
+
+/* Collectors Panel Polish */
+.collector-name {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.collector-cash {
+  font-size: 13px;
+  font-weight: 900;
+  padding: 3px 8px;
+}
+
+.collector-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.collector-stat-box {
+  border: var(--border-thin);
+  background: var(--surface);
+  padding: 6px 4px;
+  text-align: center;
+}
+
+.collector-stat-val {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.collector-stat-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+.collector-art-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.collector-art-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: var(--border-thin);
+  border-left: 5px solid var(--ink);
+  background: var(--surface);
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.collector-art-count {
+  background: var(--ink);
+  color: var(--surface);
+  padding: 1px 5px;
+  font-size: 11px;
+  font-weight: 900;
+}

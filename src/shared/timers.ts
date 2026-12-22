@@ -52,21 +52,21 @@ export function getTimerLabel(kind: TimerKind): string {
     case 'BEAT':
       return 'ANNOUNCEMENT';
     case 'CARD_SELECT':
-      return 'CHOOSE CARD (RANDOM ON 0)';
+      return 'TIME LEFT';
     case 'DOUBLE_OFFER':
-      return 'PAIR OR PASS';
+      return 'PAIR / PASS';
     case 'OPEN_BID':
-      return 'OPEN BID CLOCK';
+      return 'OPEN BID';
     case 'ONCE_AROUND':
-      return 'ONCE AROUND BID';
+      return 'ONCE AROUND';
     case 'BLIND_BID':
-      return 'BLIND BID WINDOW';
+      return 'BLIND BID';
     case 'FIXED_SET_PRICE':
-      return 'SET FIXED PRICE';
+      return 'SET PRICE';
     case 'FIXED_OFFER':
-      return 'BUY OR PASS';
+      return 'BUY / PASS';
     case 'SEASON_SUMMARY':
-      return 'NEXT SEASON IN';
+      return 'NEXT SEASON';
   }
 }
 
