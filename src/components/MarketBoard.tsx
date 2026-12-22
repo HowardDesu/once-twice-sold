@@ -91,7 +91,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
                       <td
                         key={a.id}
                         className={val > 0 ? 'market-val-active' : ''}
-                        style={isCurrentRound && val === 0 ? { background: '#faf9f5' } : undefined}
+                        style={isCurrentRound && val === 0 ? { background: 'var(--current-row-bg, var(--surface-alt))' } : undefined}
                       >
                         {val > 0 ? `$${val}` : '—'}
                       </td>

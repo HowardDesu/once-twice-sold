@@ -185,7 +185,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 <div
                   key={p.id}
                   className="roster-item"
-                  style={isWinner ? { background: '#fef9c3', borderWidth: 2 } : undefined}
+                  style={isWinner ? { background: 'var(--surface-butter)', borderWidth: 2 } : undefined}
                 >
                   <div className="flex-row">
                     <span className={`badge ${isWinner ? 'badge-ink' : ''}`}>[{p.joinOrder}]</span>
