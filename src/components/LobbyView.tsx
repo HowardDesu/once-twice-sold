@@ -132,8 +132,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   return (
     <div className="lobby-page">
       <div className="lobby-card">
-        <div className="flex-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <div>
+        <div className="lobby-head">
+          <div className="lobby-head-title">
             <h1 className="lobby-title">
               <span aria-hidden="true">{themeMeta.icon} </span>MODERN ART
             </h1>
@@ -141,21 +141,23 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               {room.roomName} · {themeMeta.label}
             </p>
           </div>
-          <div className="flex-row" style={{ gap: 6 }}>
+          <div className="lobby-head-theme">
             <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
-            <button
-              type="button"
-              className="btn-sm"
-              onClick={onCycleSfxMode}
-              aria-pressed={sfxMode !== 'OFF'}
-              title={getSfxModeTitle(sfxMode)}
-            >
-              {formatSfxModeLabel(sfxMode)}
-            </button>
-            <span className={`badge ${connected ? 'badge-ink' : 'badge-alert'}`}>
-              {transport === 'OFFLINE' ? 'OFFLINE LOCAL' : connected ? 'LIVE ROOM' : 'CONNECTING...'}
-            </span>
           </div>
+        </div>
+        <div className="flex-row lobby-meta-row">
+          <button
+            type="button"
+            className="btn-sm"
+            onClick={onCycleSfxMode}
+            aria-pressed={sfxMode !== 'OFF'}
+            title={getSfxModeTitle(sfxMode)}
+          >
+            {formatSfxModeLabel(sfxMode)}
+          </button>
+          <span className={`badge ${connected ? 'badge-ink' : 'badge-alert'}`}>
+            {transport === 'OFFLINE' ? 'OFFLINE LOCAL' : connected ? 'LIVE ROOM' : 'CONNECTING...'}
+          </span>
         </div>
 
         <div className="lobby-strip" aria-hidden="true">

@@ -28,16 +28,19 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ theme, onSelectTheme }
     if (!trigger) return;
 
     const rect = trigger.getBoundingClientRect();
-    const vw = window.innerWidth;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
     const vh = window.innerHeight;
+    const maxPopWidth = Math.min(theme === 'pixel' ? 320 : 272, vw - VIEWPORT_PAD * 2);
+    const popWidth = Math.min(popoverRef.current?.offsetWidth || maxPopWidth, maxPopWidth);
+    const maxRight = Math.max(VIEWPORT_PAD, vw - VIEWPORT_PAD - popWidth);
 
-    // Anchor right edge flush with trigger button (top-right corner), clamped inside viewport
-    const right = Math.max(VIEWPORT_PAD, vw - rect.right);
+    // Anchor right edge flush with trigger button, clamped so left edge never exits viewport
+    const right = Math.min(Math.max(VIEWPORT_PAD, vw - rect.right), maxRight);
     const top = Math.min(rect.bottom + 8, Math.max(VIEWPORT_PAD, vh - 160));
     const maxHeight = Math.max(160, vh - top - VIEWPORT_PAD);
 
     setPos({ top, right, maxHeight });
-  }, []);
+  }, [theme]);
 
   useLayoutEffect(() => {
     if (!open) {

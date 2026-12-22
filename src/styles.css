@@ -577,7 +577,7 @@
 }
 
 [data-theme='pixel'] .lobby-title {
-  font-size: 20px;
+  font-size: clamp(14px, 4.4vw, 20px);
 }
 
 [data-theme='pixel'] .loud-style-title {
@@ -953,7 +953,7 @@
 }
 
 [data-theme='animated'] .lobby-title {
-  font-size: 40px;
+  font-size: clamp(26px, 7.6vw, 40px);
   transform: rotate(-1.5deg);
   display: inline-block;
 }
@@ -1475,10 +1475,41 @@ select:focus {
   padding: 24px;
 }
 
+@media (max-width: 480px) {
+  .lobby-page {
+    padding: 12px 10px;
+  }
+  .lobby-card {
+    padding: 16px;
+    border-radius: 22px;
+  }
+}
+
+.lobby-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lobby-head-title {
+  min-width: 0;
+  flex: 1;
+}
+
+.lobby-head-theme {
+  flex-shrink: 0;
+}
+
+.lobby-meta-row {
+  margin-top: 10px;
+  gap: 6px;
+}
+
 .lobby-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 32px;
+  font-size: clamp(22px, 6.2vw, 32px);
   font-weight: 700;
   letter-spacing: 0.03em;
   line-height: 1.05;
