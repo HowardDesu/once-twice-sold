@@ -203,6 +203,7 @@ export interface UseGameRoomResult {
   resetToLobby: () => void;
   skipTimer: () => void;
   togglePauseTimer: () => void;
+  setPlayerAutoPilot: (playerId: string, enabled: boolean) => void;
   sendGameAction: (action: GameAction, actAsPlayerId?: string) => void;
 }
 
@@ -443,6 +444,9 @@ export function useGameRoom(): UseGameRoomResult {
     togglePauseTimer: () => {
       if (isOffline) dispatchOffline({ type: 'TOGGLE_PAUSE' });
       else sendWs({ type: 'HOST_TOGGLE_PAUSE' });
+    },
+    setPlayerAutoPilot: (pid: string, enabled: boolean) => {
+      if (!isOffline) sendWs({ type: 'HOST_SET_AUTOPILOT', playerId: pid, enabled });
     },
     sendGameAction: (action: GameAction, actAsPlayerId?: string) => {
       const fallbackAdvanceId = effectivePlayerId ?? effectiveState.players[0]?.id ?? '';

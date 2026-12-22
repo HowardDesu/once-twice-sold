@@ -74,6 +74,7 @@ export interface PlayerState {
   roundPaintings: Card[];
   totalPaintingsSold: number;
   isTestPlayer?: boolean;
+  autoPilot?: boolean;
   connected: boolean;
 }
 
@@ -88,6 +89,7 @@ export interface SanitizedPlayerState {
   roundPaintings: Card[];
   totalPaintingsSold: number;
   isTestPlayer?: boolean;
+  autoPilot?: boolean;
   connected: boolean;
 }
 
@@ -324,6 +326,7 @@ export interface RoomPlayerMeta {
   connected: boolean;
   isHost: boolean;
   isTestPlayer: boolean;
+  autoPilot?: boolean;
 }
 
 export interface RoomMeta {
@@ -352,6 +355,7 @@ export type ClientMessage =
   | { type: 'HOST_RESET_TO_LOBBY' }
   | { type: 'HOST_SKIP_TIMER' }
   | { type: 'HOST_TOGGLE_PAUSE' }
+  | { type: 'HOST_SET_AUTOPILOT'; playerId: string; enabled: boolean }
   | { type: 'GAME_ACTION'; action: GameAction; actAsPlayerId?: string };
 
 export type ServerMessage =

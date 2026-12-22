@@ -5,12 +5,16 @@ import { SanitizedGameState } from '../shared/types';
 interface PlayerStatusPanelProps {
   state: SanitizedGameState;
   activeSeatId: string | null;
+  isHost?: boolean;
+  onSetAutoPilot?: (playerId: string, enabled: boolean) => void;
   hiddenOnMobile?: boolean;
 }
 
 export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
   state,
   activeSeatId,
+  isHost,
+  onSetAutoPilot,
   hiddenOnMobile,
 }) => {
   return (
@@ -42,10 +46,23 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
                 {isTurn && <span className="badge badge-accent">TURN</span>}
                 {isAuctioneer && <span className="badge badge-accent">AUCT</span>}
                 {!p.connected && <span className="badge badge-alert">OFF</span>}
+                {p.autoPilot && <span className="badge badge-accent">AUTO</span>}
               </div>
-              <span className="badge collector-cash">
-                {p.cash !== null ? `$${p.cash}` : 'HIDDEN'}
-              </span>
+              <div className="flex-row" style={{ gap: 5 }}>
+                {isHost && onSetAutoPilot && !p.isTestPlayer && (!p.connected || p.autoPilot) && (
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    style={{ minHeight: 26, padding: '2px 7px', fontSize: 10 }}
+                    onClick={() => onSetAutoPilot(p.id, !p.autoPilot)}
+                  >
+                    {p.autoPilot ? 'Release' : 'Take Over'}
+                  </button>
+                )}
+                <span className="badge collector-cash">
+                  {p.cash !== null ? `$${p.cash}` : 'HIDDEN'}
+                </span>
+              </div>
             </div>
 
             <div className="collector-stats-grid">

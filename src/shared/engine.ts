@@ -1694,6 +1694,7 @@ export function sanitizeStateForViewer(
       roundPaintings: p.roundPaintings,
       totalPaintingsSold: p.totalPaintingsSold,
       isTestPlayer: p.isTestPlayer,
+      autoPilot: Boolean(p.autoPilot),
       connected: p.connected,
     };
   });

@@ -64,6 +64,7 @@ export class RoomManager {
   private testPlayerSeq = 1;
   private nextJoinOrder = 1;
   private timerHandle: ReturnType<typeof setTimeout> | null = null;
+  private autoActHandle: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: { hostPin?: string; roomName?: string } = {}) {
     this.hostPin = options.hostPin?.trim() || '1234';
@@ -131,7 +132,10 @@ export class RoomManager {
             const lp = this.lobbyPlayers.find((p) => p.id === existing.playerId);
             if (lp) lp.connected = true;
             const gp = this.state.players.find((p) => p.id === existing.playerId);
-            if (gp) gp.connected = true;
+            if (gp) {
+              gp.connected = true;
+              gp.autoPilot = false;
+            }
           }
         }
       }
@@ -300,6 +304,28 @@ export class RoomManager {
         }
         return;
       }
+      case 'HOST_SET_AUTOPILOT': {
+        if (!this.requireHost(session, socket)) return;
+        const target = this.state.players.find((p) => p.id === msg.playerId);
+        if (!target || target.isTestPlayer) {
+          this.send(socket, { type: 'ERROR', message: 'Invalid seat for auto-pilot.' });
+          return;
+        }
+        if (msg.enabled && target.connected) {
+          this.send(socket, { type: 'ERROR', message: 'Player is currently connected.' });
+          return;
+        }
+        target.autoPilot = msg.enabled;
+        this.send(socket, {
+          type: 'INFO',
+          message: msg.enabled
+            ? `Host enabled auto-pass/play for [${target.joinOrder}] ${target.name}.`
+            : `Released auto-pilot for [${target.joinOrder}] ${target.name}.`,
+        });
+        this.scheduleAutoPilotAction();
+        this.broadcast();
+        return;
+      }
       case 'GAME_ACTION': {
         if (msg.action.type === 'ADVANCE_ROUND') {
           if (!this.requireHost(session, socket)) return;
@@ -335,7 +361,9 @@ export class RoomManager {
           const allowed =
             isHost &&
             targetPlayer !== undefined &&
-            (targetPlayer.isTestPlayer || (this.hotSeatEnabled && !this.hasOtherHumans(session)));
+            (targetPlayer.isTestPlayer ||
+              Boolean(targetPlayer.autoPilot) ||
+              (this.hotSeatEnabled && !this.hasOtherHumans(session)));
           if (!allowed) {
             this.send(socket, { type: 'ERROR', message: 'Not authorized to act for another player.' });
             return;
@@ -385,7 +413,10 @@ export class RoomManager {
         match.connected = true;
         session.playerId = match.id;
         const gp = this.state.players.find((p) => p.id === match.id);
-        if (gp) gp.connected = true;
+        if (gp) {
+          gp.connected = true;
+          gp.autoPilot = false;
+        }
         this.broadcast();
         return;
       }
@@ -449,6 +480,7 @@ export class RoomManager {
         connected: p.connected,
         isHost: p.sessionToken !== null && p.sessionToken === this.hostSessionToken,
         isTestPlayer: p.isTestPlayer,
+        autoPilot: Boolean(this.state.players.find((gp) => gp.id === p.id)?.autoPilot),
       })),
       customArt: this.customArt.map((a) => ({
         id: a.id,
@@ -521,12 +553,86 @@ export class RoomManager {
       clearTimeout(this.timerHandle);
       this.timerHandle = null;
     }
+    if (this.autoActHandle !== null) {
+      clearTimeout(this.autoActHandle);
+      this.autoActHandle = null;
+    }
+  }
+
+  private getSafeAutoPilotAction(playerId: string) {
+    const p = this.state.players.find((pl) => pl.id === playerId);
+    if (!p || this.state.activeTimer?.kind === 'BEAT') return null;
+    if (this.state.phase === 'AWAITING_CARD_PLAY' && this.state.currentTurnPlayerId === playerId && p.hand.length > 0) {
+      return { type: 'PLAY_CARD' as const, playerId, cardId: p.hand[0].id };
+    }
+    const a = this.state.auction;
+    if (!a) return null;
+    if (a.kind === 'DOUBLE_OFFER' && a.offerTurnPlayerId === playerId) {
+      return { type: 'DECLINE_DOUBLE_SECOND' as const, playerId };
+    }
+    if (a.kind === 'OPEN' && a.highestBidderId !== playerId && !a.passedPlayerIds.includes(playerId)) {
+      return { type: 'OPEN_PASS' as const, playerId };
+    }
+    if (a.kind === 'ONCE_AROUND' && a.turnQueue[a.queueIndex] === playerId) {
+      return { type: 'ONCE_PASS' as const, playerId };
+    }
+    if (a.kind === 'HIDDEN') {
+      if (a.rebid) {
+        if (
+          a.rebid.tiedPlayerIds.includes(playerId) &&
+          a.rebid.highestBidderId !== playerId &&
+          !a.rebid.passedPlayerIds.includes(playerId)
+        ) {
+          return { type: 'HIDDEN_REBID_PASS' as const, playerId };
+        }
+      } else if (!(playerId in a.submittedBids)) {
+        return { type: 'HIDDEN_SUBMIT_BID' as const, playerId, amount: 0 };
+      }
+    }
+    if (a.kind === 'FIXED_PRICE') {
+      if (a.substep === 'SET_PRICE' && a.auctioneerId === playerId) {
+        const minPrice = p.cash > 0 ? 1 : 0;
+        return { type: 'FIXED_SET_PRICE' as const, playerId, price: Math.min(p.cash, Math.max(minPrice, 10)) };
+      }
+      if (a.substep === 'OFFER_AROUND' && a.turnQueue[a.queueIndex] === playerId) {
+        return { type: 'FIXED_PASS' as const, playerId };
+      }
+    }
+    return null;
+  }
+
+  private scheduleAutoPilotAction(): void {
+    if (this.autoActHandle !== null) {
+      clearTimeout(this.autoActHandle);
+      this.autoActHandle = null;
+    }
+    if (this.state.activeTimer?.paused || this.state.activeTimer?.kind === 'BEAT') return;
+    const autoIds = this.state.players.filter((p) => p.autoPilot).map((p) => p.id);
+    if (autoIds.length === 0) return;
+    for (const id of autoIds) {
+      const action = this.getSafeAutoPilotAction(id);
+      if (action) {
+        this.autoActHandle = setTimeout(() => {
+          this.autoActHandle = null;
+          if (this.state.activeTimer?.paused || this.state.activeTimer?.kind === 'BEAT') return;
+          const res = applyGameAction(this.state, action);
+          if (res.ok) {
+            this.state = res.state;
+            this.scheduleActiveTimer();
+            this.broadcast();
+          }
+        }, 1200);
+        return;
+      }
+    }
   }
 
   private scheduleActiveTimer(): void {
     this.clearActiveTimer();
     const timer = this.state.activeTimer;
-    if (!timer || !this.state.config.timersEnabled || timer.paused) return;
+    if (timer?.paused) return;
+    this.scheduleAutoPilotAction();
+    if (!timer || !this.state.config.timersEnabled) return;
     const expectedId = timer.id;
     const delay = Math.max(20, timer.endsAt - Date.now());
     this.timerHandle = setTimeout(() => {

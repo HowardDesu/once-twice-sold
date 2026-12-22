@@ -210,6 +210,8 @@ export const App: React.FC = () => {
               <PlayerStatusPanel
                 state={room.state}
                 activeSeatId={room.activeSeatId}
+                isHost={room.isHost}
+                onSetAutoPilot={room.setPlayerAutoPilot}
                 hiddenOnMobile={mobileTab !== 'PLAYERS'}
               />
               <HistoryLogPanel
