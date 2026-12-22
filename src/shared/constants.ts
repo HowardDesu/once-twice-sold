@@ -121,7 +121,7 @@ export const AUCTION_LABELS: Record<
     loudTitle: 'BLIND BID',
     short: 'BLIND',
     symbol: '■',
-    hint: 'All collectors secretly lock a bid simultaneously. Ties go to auctioneer or closest clockwise.',
+    hint: 'All collectors secretly lock a bid. Ties trigger a rebid starting at +$1 (all pass → next clockwise from seller).',
   },
   FIXED_PRICE: {
     name: 'Fixed Price',

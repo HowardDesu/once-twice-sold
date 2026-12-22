@@ -119,11 +119,21 @@ export interface OnceAroundAuctionState {
   actions: Record<string, { type: 'BID'; amount: number } | { type: 'PASS' }>;
 }
 
+export interface HiddenRebidState {
+  tiedPlayerIds: string[]; // clockwise order starting left of auctioneer
+  baseBid: number;
+  minBid: number;
+  currentBid: number;
+  highestBidderId: string | null;
+  passedPlayerIds: string[];
+}
+
 export interface HiddenAuctionState {
   kind: 'HIDDEN';
   auctioneerId: string;
   lotCards: Card[];
   submittedBids: Record<string, number>;
+  rebid?: HiddenRebidState;
 }
 
 export interface SanitizedHiddenAuctionState {
@@ -133,6 +143,7 @@ export interface SanitizedHiddenAuctionState {
   submittedPlayerIds: string[];
   mySubmittedBid: number | null;
   revealedBids?: Record<string, number>;
+  rebid?: HiddenRebidState;
 }
 
 export interface FixedPriceAuctionState {
@@ -290,11 +301,14 @@ export type GameAction =
   | { type: 'PLAY_CARD'; playerId: string; cardId: string }
   | { type: 'OFFER_DOUBLE_SECOND'; playerId: string; cardId: string }
   | { type: 'DECLINE_DOUBLE_SECOND'; playerId: string }
+  | { type: 'RESELECT_DOUBLE_CARD'; playerId: string }
   | { type: 'OPEN_BID'; playerId: string; amount: number }
   | { type: 'OPEN_PASS'; playerId: string }
   | { type: 'ONCE_BID'; playerId: string; amount: number }
   | { type: 'ONCE_PASS'; playerId: string }
   | { type: 'HIDDEN_SUBMIT_BID'; playerId: string; amount: number }
+  | { type: 'HIDDEN_REBID'; playerId: string; amount: number }
+  | { type: 'HIDDEN_REBID_PASS'; playerId: string }
   | { type: 'FIXED_SET_PRICE'; playerId: string; price: number }
   | { type: 'FIXED_BUY'; playerId: string }
   | { type: 'FIXED_PASS'; playerId: string }

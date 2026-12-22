@@ -249,4 +249,94 @@ describe('Timed Pacing & Waiting Sequence', () => {
     expect(getPhaseDurationMs('CARD_SELECT', fast)).toBe(15_000);
     expect(getPhaseDurationMs('SEASON_SUMMARY', fast)).toBe(7_000);
   });
+
+  it('auto-sets Fixed Price to 10 + half of current artist value (capped at cash)', () => {
+    let s = startTimedGame({
+      p1: [makeCard('f1', 'yoko', 'FIXED_PRICE'), makeCard('x1', 'lite_metal', 'OPEN')],
+      p2: [makeCard('x2', 'lite_metal', 'OPEN')],
+      p3: [makeCard('x3', 'krypto', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+    s.round = 3;
+    s.marketValues.yoko = [30, 20, 0, 0]; // cumulative value = $50 -> 10 + 25 = $35
+
+    const play = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'f1' }, { now: 5000 });
+    if (!play.ok) throw new Error(play.error);
+    s = tick(play.state, 7000); // finish AUCTION_STYLE beat
+    expect(s.activeTimer?.kind).toBe('FIXED_SET_PRICE');
+
+    s = tick(s, 25_000);
+    expect(s.auction?.kind).toBe('FIXED_PRICE');
+    if (s.auction?.kind === 'FIXED_PRICE') {
+      expect(s.auction.substep).toBe('OFFER_AROUND');
+      expect(s.auction.price).toBe(35);
+    }
+  });
+
+  it('allows initiator to reselect a Double card before passing, and rejects after passing', () => {
+    let s = startTimedGame({
+      p1: [makeCard('d1', 'krypto', 'DOUBLE'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('x2', 'yoko', 'OPEN')],
+      p3: [makeCard('x3', 'yoko', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+
+    const play = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'd1' }, { now: 5000 });
+    if (!play.ok) throw new Error(play.error);
+    s = tick(play.state, 7000); // finish DOUBLE AUCTION beat
+
+    const reselect = applyGameAction(s, { type: 'RESELECT_DOUBLE_CARD', playerId: 'p1' }, { now: 8000 });
+    expect(reselect.ok).toBe(true);
+    if (!reselect.ok) return;
+    s = reselect.state;
+    expect(s.phase).toBe('AWAITING_CARD_PLAY');
+    expect(s.roundArtistCounts.krypto).toBe(0);
+    expect(s.players[0].hand.some((c) => c.id === 'd1')).toBe(true);
+    expect(s.activeTimer?.kind).toBe('CARD_SELECT');
+    expect(s.activeTimer?.durationMs).toBe(30_000);
+
+    // Play again, pass to p2, then reselect must be rejected
+    const play2 = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'd1' }, { now: 9000 });
+    if (!play2.ok) throw new Error(play2.error);
+    s = tick(play2.state, 11_000);
+    const pass = applyGameAction(s, { type: 'DECLINE_DOUBLE_SECOND', playerId: 'p1' }, { now: 12_000 });
+    if (!pass.ok) throw new Error(pass.error);
+    expect(applyGameAction(pass.state, { type: 'RESELECT_DOUBLE_CARD', playerId: 'p1' }).ok).toBe(false);
+  });
+
+  it('settles Blind Bid tie rebid on timeout to next player clockwise from seller if no raise', () => {
+    let s = startTimedGame({
+      p1: [makeCard('h1', 'christin_p', 'HIDDEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('h2', 'yoko', 'OPEN')],
+      p3: [makeCard('h3', 'krypto', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+    const play = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'h1' });
+    if (!play.ok) throw new Error(play.error);
+    s = tick(play.state, 6000);
+
+    let res = applyGameAction(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 50 });
+    if (!res.ok) throw new Error(res.error);
+    res = applyGameAction(res.state, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 50 });
+    if (!res.ok) throw new Error(res.error);
+    res = applyGameAction(res.state, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 10 });
+    if (!res.ok) throw new Error(res.error);
+    s = res.state;
+
+    expect(s.announcement?.title).toBe('TIE! REBID!');
+    s = tick(s, 10_000); // finish TIE! REBID! beat -> 10s rolling clock
+    expect(s.activeTimer?.kind).toBe('OPEN_BID');
+    expect(s.activeTimer?.durationMs).toBe(10_000);
+
+    // Timeout with no raises -> next clockwise from seller p1 is p2 at $50
+    s = tick(s, 20_000);
+    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.price).toBe(50);
+  });
 });

@@ -50,7 +50,11 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
 
   const auction = state.auction;
   const currentBid =
-    auction && (auction.kind === 'OPEN' || auction.kind === 'ONCE_AROUND') ? auction.currentBid : 0;
+    auction && (auction.kind === 'OPEN' || auction.kind === 'ONCE_AROUND')
+      ? auction.currentBid
+      : auction && auction.kind === 'HIDDEN' && auction.rebid
+        ? auction.rebid.currentBid
+        : 0;
 
   useEffect(() => {
     setBidInput(String(currentBid + 1));
@@ -223,10 +227,26 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                 >
                   Pass / Decline Pairing
                 </button>
+                {isMyTurn &&
+                  activePlayer.id === auction.initiatorId &&
+                  auction.askedPlayerIds.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onAction({ type: 'RESELECT_DOUBLE_CARD', playerId: activePlayer.id })
+                      }
+                    >
+                      Reselect Card
+                    </button>
+                  )}
                 <span className="muted" style={{ fontSize: 11 }}>
                   {hasMatch
                     ? 'Highlighted cards in your hand can pair this lot.'
-                    : 'No eligible non-Double matching card in your hand.'}
+                    : isMyTurn &&
+                        activePlayer.id === auction.initiatorId &&
+                        auction.askedPlayerIds.length === 0
+                      ? 'No matching card? Tap Reselect Card to pick another painting, or Pass.'
+                      : 'No eligible non-Double matching card in your hand.'}
                 </span>
               </div>
             )}
@@ -482,7 +502,103 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
             </>
           )}
 
-          {auction.kind === 'HIDDEN' && (
+          {auction.kind === 'HIDDEN' && auction.rebid && (() => {
+            const rebid = auction.rebid;
+            const isTied = Boolean(activePlayer && rebid.tiedPlayerIds.includes(activePlayer.id));
+            const isLeader = Boolean(activePlayer && rebid.highestBidderId === activePlayer.id);
+            const hasPassed = Boolean(activePlayer && rebid.passedPlayerIds.includes(activePlayer.id));
+            return (
+              <>
+                <div className="status-pills">
+                  <span className="badge badge-alert">TIE REBID (MIN ${rebid.minBid})</span>
+                  <span className="badge badge-ink">
+                    {rebid.highestBidderId ? `HIGH: $${rebid.currentBid}` : `TIED AT $${rebid.baseBid}`}
+                  </span>
+                  <span className="badge">
+                    LEADER: {rebid.highestBidderId ? playerTag(rebid.highestBidderId) : 'NONE'}
+                  </span>
+                </div>
+                {auction.revealedBids && (
+                  <div className="status-pills">
+                    {sortPlayersAlphabetically(state.players).map((p) => {
+                      const inTie = rebid.tiedPlayerIds.includes(p.id);
+                      return (
+                        <span key={p.id} className={`badge ${inTie ? 'badge-ink' : ''}`}>
+                          {formatPlayerTag(p)}: ${auction.revealedBids?.[p.id] ?? 0}
+                          {rebid.passedPlayerIds.includes(p.id) ? ' (PASS)' : ''}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+                {activePlayer && isTied && (
+                  <>
+                    <div className="quick-bids">
+                      {[1, 5, 10].map((inc) => {
+                        const next = rebid.currentBid + inc;
+                        return (
+                          <button
+                            key={inc}
+                            type="button"
+                            className="btn-sm"
+                            disabled={!prompt.canViewerAct || isLeader || next > myCash}
+                            onClick={() =>
+                              onAction({ type: 'HIDDEN_REBID', playerId: activePlayer.id, amount: next })
+                            }
+                          >
+                            +${inc} (${next})
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="bid-row">
+                      <input
+                        type="number"
+                        min={rebid.currentBid + 1}
+                        max={myCash}
+                        value={bidInput}
+                        disabled={!prompt.canViewerAct || isLeader}
+                        onChange={(e) => setBidInput(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={
+                          !prompt.canViewerAct ||
+                          isLeader ||
+                          Number(bidInput) <= rebid.currentBid ||
+                          Number(bidInput) > myCash
+                        }
+                        onClick={() =>
+                          onAction({
+                            type: 'HIDDEN_REBID',
+                            playerId: activePlayer.id,
+                            amount: Math.floor(Number(bidInput)),
+                          })
+                        }
+                      >
+                        Rebid
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!prompt.canViewerAct || isLeader || hasPassed}
+                        onClick={() =>
+                          onAction({ type: 'HIDDEN_REBID_PASS', playerId: activePlayer.id })
+                        }
+                      >
+                        {hasPassed ? 'Passed' : 'Pass'}
+                      </button>
+                    </div>
+                  </>
+                )}
+                {!prompt.canViewerAct && prompt.lockReason && (
+                  <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+                )}
+              </>
+            );
+          })()}
+
+          {auction.kind === 'HIDDEN' && !auction.rebid && (
             <>
               <div className="status-pills">
                 {sortPlayersAlphabetically(state.players).map((p) => {

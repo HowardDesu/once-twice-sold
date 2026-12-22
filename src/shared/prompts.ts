@@ -316,13 +316,61 @@ export function deriveActionPrompt(
 
     case 'AUCTION_HIDDEN': {
       const auction = state.auction?.kind === 'HIDDEN' ? state.auction : null;
+      const nextPickPlayer = getNextClockwisePlayer(state.players, auction?.auctioneerId, true);
+      const artist = auction ? ARTIST_MAP[auction.lotCards[0].artist] : undefined;
+      const isDouble = Boolean(auction && auction.lotCards.length > 1);
+
+      if (auction?.rebid) {
+        const rebid = auction.rebid;
+        const pending = state.players.filter(
+          (p) =>
+            rebid.tiedPlayerIds.includes(p.id) &&
+            p.id !== rebid.highestBidderId &&
+            !rebid.passedPlayerIds.includes(p.id)
+        );
+        const pendingSorted = sortPlayersAlphabetically(pending);
+        const isTied = Boolean(viewerPlayerId && rebid.tiedPlayerIds.includes(viewerPlayerId));
+        const isLeader = Boolean(viewerPlayerId && viewerPlayerId === rebid.highestBidderId);
+        const canViewerAct = Boolean(
+          viewerPlayerId && pendingSorted.some((p) => p.id === viewerPlayerId)
+        );
+        let lockReason: string | null = null;
+        if (!isTied) lockReason = 'Tie rebid is between tied highest bidders only.';
+        else if (isLeader) lockReason = 'You hold the highest rebid.';
+        else if (!canViewerAct) lockReason = 'Waiting for remaining tied bidder(s).';
+
+        const nextFallback = state.players.find((p) => p.id === rebid.tiedPlayerIds[0]);
+        return {
+          stage: 'BID_BLIND',
+          season: state.round,
+          kicker: `SEASON ${state.round} // BLIND BID TIE REBID`,
+          headline: `TIE REBID — ${
+            rebid.highestBidderId
+              ? `HIGH $${rebid.currentBid}`
+              : `MIN $${rebid.minBid} (TIED $${rebid.baseBid})`
+          }`,
+          detail: canViewerAct
+            ? `Raise to $${rebid.currentBid + 1}+ or pass.`
+            : `If all tied players pass, ${nextFallback ? formatPlayerTag(nextFallback) : 'next clockwise'} wins at $${rebid.baseBid}.`,
+          actorPlayerIds: pendingSorted.map((p) => p.id),
+          actorNames: pendingSorted.map((p) => p.name),
+          pendingActors: pendingSorted.map((p) => toPendingActor(p, viewerPlayerId)),
+          nextUp: `Next → Winner takes lot · Next card pick: ${
+            nextPickPlayer ? formatPlayerTag(nextPickPlayer) : 'next collector'
+          }.`,
+          hostOnly: false,
+          canViewerAct,
+          viewerBadge: canViewerAct ? 'YOUR ACTION' : 'WAITING',
+          lockReason,
+          loudStyleLabel: 'TIE · REBID',
+          accentColor: artist?.accentColor,
+        };
+      }
+
       const pending = auction
         ? state.players.filter((p) => !auction.submittedPlayerIds.includes(p.id))
         : [];
       const pendingSorted = sortPlayersAlphabetically(pending);
-      const nextPickPlayer = getNextClockwisePlayer(state.players, auction?.auctioneerId, true);
-      const artist = auction ? ARTIST_MAP[auction.lotCards[0].artist] : undefined;
-      const isDouble = Boolean(auction && auction.lotCards.length > 1);
       const canViewerAct = Boolean(
         viewerPlayerId && pendingSorted.some((p) => p.id === viewerPlayerId)
       );

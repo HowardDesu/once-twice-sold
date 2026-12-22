@@ -118,7 +118,11 @@ function startPhaseTimerForCurrentState(state: GameState, now: number): void {
       startTimer(state, 'ONCE_AROUND', now);
       return;
     case 'AUCTION_HIDDEN':
-      startTimer(state, 'BLIND_BID', now);
+      if (state.auction?.kind === 'HIDDEN' && state.auction.rebid) {
+        startTimer(state, 'OPEN_BID', now, 'TIE REBID CLOCK');
+      } else {
+        startTimer(state, 'BLIND_BID', now);
+      }
       return;
     case 'AUCTION_FIXED_PRICE':
       if (state.auction?.kind === 'FIXED_PRICE' && state.auction.substep === 'OFFER_AROUND') {
@@ -942,6 +946,35 @@ export function applyGameAction(
       return { ok: true, state };
     }
 
+    case 'RESELECT_DOUBLE_CARD': {
+      if (state.phase !== 'AUCTION_DOUBLE_OFFER' || state.auction?.kind !== 'DOUBLE_OFFER') {
+        return { ok: false, error: 'No Double Auction offer in progress.' };
+      }
+      if (state.auction.initiatorId !== player.id) {
+        return { ok: false, error: 'Only the player who played the Double card can reselect.' };
+      }
+      if (state.auction.offerTurnPlayerId !== player.id || state.auction.askedPlayerIds.length > 0) {
+        return { ok: false, error: 'Cannot reselect after passing to another player.' };
+      }
+      const firstCard = state.auction.firstCard;
+      player.hand.push(firstCard);
+      state.roundArtistCounts[firstCard.artist] = Math.max(
+        0,
+        state.roundArtistCounts[firstCard.artist] - 1
+      );
+      state.auction = null;
+      state.beatQueue = [];
+      state.phase = 'AWAITING_CARD_PLAY';
+      state.currentTurnPlayerId = player.id;
+      startTimer(state, 'CARD_SELECT', now);
+      appendLog(
+        state,
+        `${tag(player)} took back ${ARTIST_MAP[firstCard.artist].name} [2×] to reselect.`,
+        'INFO'
+      );
+      return { ok: true, state };
+    }
+
     case 'OPEN_BID': {
       if (state.phase !== 'AUCTION_OPEN' || state.auction?.kind !== 'OPEN') {
         return { ok: false, error: 'No Open Auction active.' };
@@ -1068,6 +1101,9 @@ export function applyGameAction(
       if (state.phase !== 'AUCTION_HIDDEN' || state.auction?.kind !== 'HIDDEN') {
         return { ok: false, error: 'No Sealed Bid auction active.' };
       }
+      if (state.auction.rebid) {
+        return { ok: false, error: 'Blind Bid tie rebid is in progress.' };
+      }
       if (player.id in state.auction.submittedBids) {
         return { ok: false, error: 'You already locked in your secret bid.' };
       }
@@ -1079,6 +1115,74 @@ export function applyGameAction(
 
       if (Object.keys(state.auction.submittedBids).length === state.players.length) {
         resolveHiddenBids(state, now);
+      }
+      return { ok: true, state };
+    }
+
+    case 'HIDDEN_REBID': {
+      if (state.phase !== 'AUCTION_HIDDEN' || state.auction?.kind !== 'HIDDEN' || !state.auction.rebid) {
+        return { ok: false, error: 'No Blind Bid tie rebid active.' };
+      }
+      const rebid = state.auction.rebid;
+      if (!rebid.tiedPlayerIds.includes(player.id)) {
+        return { ok: false, error: 'Only tied highest bidders may participate in the rebid.' };
+      }
+      if (rebid.highestBidderId === player.id) {
+        return { ok: false, error: 'You already hold the highest rebid.' };
+      }
+      const err = validateWholeDollar(action.amount, player.cash, rebid.currentBid + 1);
+      if (err) return { ok: false, error: err };
+
+      rebid.currentBid = action.amount;
+      rebid.highestBidderId = player.id;
+      rebid.passedPlayerIds = [];
+      startTimer(state, 'OPEN_BID', now, 'TIE REBID CLOCK');
+      appendLog(state, `${tag(player)} rebids $${action.amount}!`, 'BID');
+      return { ok: true, state };
+    }
+
+    case 'HIDDEN_REBID_PASS': {
+      if (state.phase !== 'AUCTION_HIDDEN' || state.auction?.kind !== 'HIDDEN' || !state.auction.rebid) {
+        return { ok: false, error: 'No Blind Bid tie rebid active.' };
+      }
+      const rebid = state.auction.rebid;
+      if (!rebid.tiedPlayerIds.includes(player.id)) {
+        return { ok: false, error: 'Only tied highest bidders may pass in the rebid.' };
+      }
+      if (rebid.highestBidderId === player.id) {
+        return { ok: false, error: 'You hold the highest rebid and cannot pass.' };
+      }
+      if (!rebid.passedPlayerIds.includes(player.id)) {
+        rebid.passedPlayerIds.push(player.id);
+        appendLog(state, `${tag(player)} passes on tie rebid.`, 'INFO');
+      }
+
+      const n = rebid.tiedPlayerIds.length;
+      if (rebid.highestBidderId !== null && rebid.passedPlayerIds.length >= n - 1) {
+        settleAuction(
+          state,
+          rebid.highestBidderId,
+          rebid.currentBid,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'HIDDEN',
+          now,
+          { ...state.auction.submittedBids },
+          'Won tie rebid'
+        );
+      } else if (rebid.highestBidderId === null && rebid.passedPlayerIds.length >= n) {
+        const winnerId = rebid.tiedPlayerIds[0];
+        settleAuction(
+          state,
+          winnerId,
+          rebid.baseBid,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'HIDDEN',
+          now,
+          { ...state.auction.submittedBids },
+          'All tied players passed — next clockwise from seller'
+        );
       }
       return { ok: true, state };
     }
@@ -1252,24 +1356,69 @@ function resolveHiddenBids(state: GameState, now: number, notePrefix?: string): 
   if (!state.auction || state.auction.kind !== 'HIDDEN') return;
   const bids = state.auction.submittedBids;
   const maxBid = Math.max(...Object.values(bids));
-  const tiedIds = Object.keys(bids).filter((pid) => bids[pid] === maxBid);
 
-  let winnerId = state.auction.auctioneerId;
-  let tieNote: string | undefined;
-  if (tiedIds.includes(state.auction.auctioneerId)) {
-    winnerId = state.auction.auctioneerId;
-    if (tiedIds.length > 1) tieNote = 'Tiebreaker: Auctioneer';
-  } else {
-    const clockwise = getClockwisePlayerIdsFrom(state, state.auction.auctioneerId, false);
-    winnerId = clockwise.find((pid) => tiedIds.includes(pid)) ?? tiedIds[0];
-    if (tiedIds.length > 1) tieNote = 'Tiebreaker: closest clockwise';
-  }
+  // Order all players clockwise starting left of seller/auctioneer, ending with seller.
+  const clockwiseFromSeller = getClockwisePlayerIdsFrom(state, state.auction.auctioneerId, false);
+  clockwiseFromSeller.push(state.auction.auctioneerId);
+  const tiedClockwise = clockwiseFromSeller.filter((pid) => bids[pid] === maxBid);
 
-  const combinedNote = [notePrefix, tieNote].filter(Boolean).join(' · ') || undefined;
   const revealSummary = state.players
     .map((p) => `${tag(p)}: $${bids[p.id]}`)
     .join(', ');
-  appendLog(state, `Sealed bids revealed — ${revealSummary}.`, 'INFO');
+  appendLog(state, `Blind bids revealed — ${revealSummary}.`, 'INFO');
+
+  const canAnyTiedRaise = tiedClockwise.some((pid) => (getPlayer(state, pid)?.cash ?? 0) > maxBid);
+
+  // House rule: trigger a rebid between tied highest bidders when maxBid > 0 and someone can raise.
+  if (maxBid > 0 && tiedClockwise.length >= 2 && canAnyTiedRaise) {
+    state.auction.rebid = {
+      tiedPlayerIds: tiedClockwise,
+      baseBid: maxBid,
+      minBid: maxBid + 1,
+      currentBid: maxBid,
+      highestBidderId: null,
+      passedPlayerIds: [],
+    };
+    const tiedTags = tiedClockwise
+      .map((pid) => {
+        const p = getPlayer(state, pid);
+        return p ? tag(p) : pid;
+      })
+      .join(' vs ');
+    const artist = ARTIST_MAP[state.auction.lotCards[0].artist];
+    appendLog(
+      state,
+      `Tie at $${maxBid} between ${tiedTags}! Rebid starts at $${maxBid + 1}.`,
+      'BID'
+    );
+    enqueueBeats(
+      state,
+      [
+        {
+          kind: 'AUCTION_STYLE',
+          season: state.round,
+          kicker: `SEASON ${state.round} // BLIND BID TIE ($${maxBid})`,
+          title: 'TIE! REBID!',
+          subtitle: `${tiedTags} · min $${maxBid + 1}`,
+          auctionType: 'HIDDEN',
+          artistId: state.auction.lotCards[0].artist,
+          accentColor: artist.accentColor,
+        },
+      ],
+      now,
+      { interruptCurrentBeat: true }
+    );
+    return;
+  }
+
+  const winnerId = tiedClockwise[0] ?? state.auction.auctioneerId;
+  const tieNote =
+    tiedClockwise.length > 1
+      ? maxBid === 0
+        ? 'All tied at $0 — next clockwise from seller'
+        : 'Tie (max cash reached) — next clockwise from seller'
+      : undefined;
+  const combinedNote = [notePrefix, tieNote].filter(Boolean).join(' · ') || undefined;
 
   settleAuction(
     state,
@@ -1338,6 +1487,38 @@ export function advanceTimer(
       return applyGameAction(state, { type: 'DECLINE_DOUBLE_SECOND', playerId: actorId }, { now });
     }
     case 'OPEN_BID': {
+      if (state.phase === 'AUCTION_HIDDEN' && state.auction?.kind === 'HIDDEN' && state.auction.rebid) {
+        const rebid = state.auction.rebid;
+        clearTimer(state);
+        if (rebid.highestBidderId !== null) {
+          appendLog(state, 'Tie rebid clock expired — sold to highest bidder!', 'INFO');
+          settleAuction(
+            state,
+            rebid.highestBidderId,
+            rebid.currentBid,
+            state.auction.auctioneerId,
+            state.auction.lotCards,
+            'HIDDEN',
+            now,
+            { ...state.auction.submittedBids },
+            'Time up — won tie rebid'
+          );
+        } else {
+          appendLog(state, 'Tie rebid clock expired with no raise — next clockwise from seller wins.', 'INFO');
+          settleAuction(
+            state,
+            rebid.tiedPlayerIds[0],
+            rebid.baseBid,
+            state.auction.auctioneerId,
+            state.auction.lotCards,
+            'HIDDEN',
+            now,
+            { ...state.auction.submittedBids },
+            'Time up — next clockwise from seller'
+          );
+        }
+        return { ok: true, state };
+      }
       if (state.phase !== 'AUCTION_OPEN' || state.auction?.kind !== 'OPEN') {
         clearTimer(state);
         return { ok: true, state };
@@ -1411,9 +1592,16 @@ export function advanceTimer(
       const auctioneer = getPlayer(state, state.auction.auctioneerId);
       clearTimer(state);
       if (!auctioneer) return { ok: true, state };
+      const artistId = state.auction.lotCards[0].artist;
+      const artistMarketValue = getCumulativeArtistValue(state.marketValues, artistId, state.round);
       const minPrice = auctioneer.cash > 0 ? 1 : 0;
-      const autoPrice = Math.min(auctioneer.cash, Math.max(minPrice, 10));
-      appendLog(state, `${tag(auctioneer)} timed out — auto-set Fixed Price $${autoPrice}.`, 'INFO');
+      const targetAuto = 10 + Math.floor(artistMarketValue / 2);
+      const autoPrice = Math.min(auctioneer.cash, Math.max(minPrice, targetAuto));
+      appendLog(
+        state,
+        `${tag(auctioneer)} timed out — auto-set Fixed Price $${autoPrice} (10 + ½ of $${artistMarketValue}).`,
+        'INFO'
+      );
       return applyGameAction(
         state,
         { type: 'FIXED_SET_PRICE', playerId: auctioneer.id, price: autoPrice },
@@ -1493,7 +1681,8 @@ export function sanitizeStateForViewer(
         lotCards: state.auction.lotCards,
         submittedPlayerIds: submittedIds,
         mySubmittedBid: myBid,
-        ...(revealAll ? { revealedBids: { ...state.auction.submittedBids } } : {}),
+        ...(revealAll || state.auction.rebid ? { revealedBids: { ...state.auction.submittedBids } } : {}),
+        ...(state.auction.rebid ? { rebid: state.auction.rebid } : {}),
       };
     } else {
       auction = state.auction;

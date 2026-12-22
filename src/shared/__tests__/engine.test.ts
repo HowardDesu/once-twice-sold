@@ -190,13 +190,27 @@ describe('Sealed Bid (Hidden) Auction', () => {
 
     s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 25 });
     s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 10 });
-    // p2 is closer clockwise to p1 than p3 -> p2 wins
-    expect(s.lastAuctionResult?.winnerId).toBe('p2');
-    expect(s.players[1].cash).toBe(75);
-    expect(s.players[0].cash).toBe(125);
+    // Triggers Blind Bid tie rebid starting at $26 between p2 and p3
+    expect(s.phase).toBe('AUCTION_HIDDEN');
+    expect(s.auction?.kind).toBe('HIDDEN');
+    if (s.auction?.kind === 'HIDDEN') {
+      expect(s.auction.rebid?.minBid).toBe(26);
+      expect(s.auction.rebid?.tiedPlayerIds).toEqual(['p2', 'p3']);
+    }
+    // Non-tied p1 cannot rebid
+    expect(applyGameAction(s, { type: 'HIDDEN_REBID', playerId: 'p1', amount: 26 }).ok).toBe(false);
+    // Must bid at least $26
+    expect(applyGameAction(s, { type: 'HIDDEN_REBID', playerId: 'p2', amount: 25 }).ok).toBe(false);
+
+    s = mustApply(s, { type: 'HIDDEN_REBID', playerId: 'p3', amount: 32 });
+    s = mustApply(s, { type: 'HIDDEN_REBID_PASS', playerId: 'p2' });
+    expect(s.lastAuctionResult?.winnerId).toBe('p3');
+    expect(s.lastAuctionResult?.price).toBe(32);
+    expect(s.players[2].cash).toBe(68);
+    expect(s.players[0].cash).toBe(132);
   });
 
-  it('gives tie to auctioneer when auctioneer ties for max', () => {
+  it('awards Blind Bid tie to next player clockwise from seller when all tied players pass', () => {
     let s = buildControlledGame({
       p1: [makeCard('c1', 'christin_p', 'HIDDEN'), makeCard('x1', 'krypto', 'OPEN')],
       p2: [makeCard('c2', 'yoko', 'OPEN')],
@@ -204,10 +218,37 @@ describe('Sealed Bid (Hidden) Auction', () => {
     });
     s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
     s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 30 });
-    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 30 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 10 });
     s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 30 });
-    expect(s.lastAuctionResult?.winnerId).toBe('p1');
-    expect(s.players[0].cash).toBe(70); // paid bank
+
+    // Tied between seller p1 and p2 -> clockwise from seller puts p2 first
+    expect(s.auction?.kind).toBe('HIDDEN');
+    if (s.auction?.kind === 'HIDDEN') {
+      expect(s.auction.rebid?.tiedPlayerIds).toEqual(['p2', 'p1']);
+    }
+
+    s = mustApply(s, { type: 'HIDDEN_REBID_PASS', playerId: 'p1' });
+    s = mustApply(s, { type: 'HIDDEN_REBID_PASS', playerId: 'p2' });
+    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.price).toBe(30);
+    expect(s.players[1].cash).toBe(70); // p2 pays tied $30 to seller p1
+    expect(s.players[0].cash).toBe(130);
+  });
+
+  it('skips rebid when all tied players are already all-in at max cash', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('c1', 'christin_p', 'HIDDEN'), makeCard('x1', 'krypto', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'yoko', 'OPEN')],
+    });
+    s.players[1].cash = 20;
+    s.players[2].cash = 20;
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 20 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 20 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 5 });
+    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.price).toBe(20);
   });
 });
 
