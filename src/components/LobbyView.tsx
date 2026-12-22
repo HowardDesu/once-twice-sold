@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { ArtistId, GameConfig, RoomMeta } from '../shared/types';
 import { resizeImageToDataUrl } from '../hooks/imageResize';
+import { unlockAudio } from '../hooks/useChime';
 import { TransportMode } from '../hooks/useGameRoom';
 import { ActionPrompt } from '../shared/prompts';
+import { formatSfxModeLabel, getSfxModeTitle, SfxMode } from '../shared/sfxCues';
 import { ActionPromptBanner } from './ActionPromptBanner';
 
 interface LobbyViewProps {
@@ -14,6 +16,8 @@ interface LobbyViewProps {
   playerId: string | null;
   isHost: boolean;
   room: RoomMeta;
+  sfxMode: SfxMode;
+  onCycleSfxMode: () => void;
   onJoin: (name: string) => void;
   onClaimHost: (pin: string) => void;
   onUpdateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => void;
@@ -32,6 +36,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   playerId,
   isHost,
   room,
+  sfxMode,
+  onCycleSfxMode,
   onJoin,
   onClaimHost,
   onUpdateConfig,
@@ -54,12 +60,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudio();
     if (!nameInput.trim()) return;
     onJoin(nameInput.trim());
   };
 
   const handlePinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    unlockAudio();
     onClaimHost(pinInput);
     setPinInput('');
     setPinOpen(false);
@@ -95,9 +103,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               {room.roomName} // AUCTION COMPANION
             </p>
           </div>
-          <span className={`badge ${connected ? 'badge-ink' : 'badge-alert'}`}>
-            {transport === 'OFFLINE' ? 'OFFLINE LOCAL' : connected ? 'LIVE ROOM' : 'CONNECTING...'}
-          </span>
+          <div className="flex-row" style={{ gap: 6 }}>
+            <button
+              type="button"
+              className="btn-sm"
+              onClick={onCycleSfxMode}
+              aria-pressed={sfxMode !== 'OFF'}
+              title={getSfxModeTitle(sfxMode)}
+            >
+              {formatSfxModeLabel(sfxMode)}
+            </button>
+            <span className={`badge ${connected ? 'badge-ink' : 'badge-alert'}`}>
+              {transport === 'OFFLINE' ? 'OFFLINE LOCAL' : connected ? 'LIVE ROOM' : 'CONNECTING...'}
+            </span>
+          </div>
         </div>
 
         <div className="lobby-strip" aria-hidden="true">
@@ -191,7 +210,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           <button
             type="button"
             className="btn-sm btn-ghost"
-            onClick={() => onChangeTransport(transport === 'ONLINE' ? 'OFFLINE' : 'ONLINE')}
+            onClick={() => {
+              unlockAudio();
+              onChangeTransport(transport === 'ONLINE' ? 'OFFLINE' : 'ONLINE');
+            }}
           >
             {transport === 'ONLINE' ? 'Switch to Offline Sandbox' : 'Switch to Live WebSocket Room'}
           </button>
@@ -386,7 +408,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               className="btn-primary"
               style={{ width: '100%' }}
               disabled={!canStart}
-              onClick={onStartGame}
+              onClick={() => {
+                unlockAudio();
+                onStartGame();
+              }}
             >
               Start Auction Game ({room.players.length}P)
             </button>

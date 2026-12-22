@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { playAnnouncementChime } from '../hooks/useChime';
 import { useCountdown } from '../hooks/useCountdown';
 import { BASE_BEAT_DURATIONS_MS } from '../shared/timers';
 import { ActiveTimer, GameAnnouncement } from '../shared/types';
@@ -9,7 +8,6 @@ interface AnnouncementOverlayProps {
   activeTimer: ActiveTimer | null;
   beatQueueLength: number;
   isHost: boolean;
-  sfxEnabled: boolean;
   onSkip: () => void;
 }
 
@@ -18,13 +16,10 @@ export const AnnouncementOverlay: React.FC<AnnouncementOverlayProps> = ({
   activeTimer,
   beatQueueLength: _beatQueueLength,
   isHost,
-  sfxEnabled,
   onSkip,
 }) => {
   const [visible, setVisible] = useState(false);
   const lastSeenSeq = useRef<number | null>(null);
-  const sfxEnabledRef = useRef(sfxEnabled);
-  sfxEnabledRef.current = sfxEnabled;
 
   const isTimedBeat = activeTimer?.kind === 'BEAT';
   const countdown = useCountdown(isTimedBeat ? activeTimer : null);
@@ -42,7 +37,6 @@ export const AnnouncementOverlay: React.FC<AnnouncementOverlayProps> = ({
 
     lastSeenSeq.current = announcement.seq;
     setVisible(true);
-    playAnnouncementChime(announcement.kind, sfxEnabledRef.current);
 
     // Authoritative BEAT timers handle dismissal automatically when they end.
     if (isTimedBeat) return;

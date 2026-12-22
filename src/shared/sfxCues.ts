@@ -1,0 +1,477 @@
+import { AnnouncementKind, AuctionResult, AuctionType } from './types';
+
+export type SfxMode = 'ALL' | 'MINE' | 'OFF';
+
+export type SfxScope = 'ROOM' | 'PERSONAL';
+
+export type SfxWave = 'sine' | 'triangle';
+
+export interface SfxTone {
+  freq: number;
+  offsetMs: number;
+  durationMs: number;
+  wave: SfxWave;
+  peakGain: number;
+  attackMs?: number;
+}
+
+export type SfxCueId =
+  | AnnouncementKind
+  | 'AUCTION_OPEN'
+  | 'AUCTION_HIDDEN'
+  | 'AUCTION_ONCE_AROUND'
+  | 'AUCTION_FIXED_PRICE'
+  | 'AUCTION_DOUBLE'
+  | 'YOUR_TURN'
+  | 'YOU_WON'
+  | 'OTHER_WON'
+  | 'NO_SALE'
+  | 'BID_PLACED'
+  | 'OUTBID'
+  | 'PASS'
+  | 'BLIND_LOCKED'
+  | 'TICK_URGENT'
+  | 'TIMEOUT'
+  | 'MODE_CONFIRM';
+
+export interface SfxCueSpec {
+  id: SfxCueId;
+  label: string;
+  scope: SfxScope;
+  cooldownMs: number;
+  tones: readonly SfxTone[];
+}
+
+export const MAX_SAFE_GAIN = 0.25;
+export const ROOM_MODE_GAIN_SCALE = 0.85;
+
+export const ALL_ANNOUNCEMENT_KINDS: readonly AnnouncementKind[] = [
+  'SEASON_START',
+  'PLAYER_SEQUENCE',
+  'CURRENT_PLAYER',
+  'AUCTION_STYLE',
+  'BID_WINNER',
+  'NEXT_PLAYER',
+  'SEASON_END_TRIGGER',
+  'SEASON_END',
+  'GAME_OVER',
+];
+
+export const ALL_AUCTION_TYPES: readonly AuctionType[] = [
+  'OPEN',
+  'HIDDEN',
+  'ONCE_AROUND',
+  'FIXED_PRICE',
+  'DOUBLE',
+];
+
+export const GAMEPLAY_CUE_IDS: readonly SfxCueId[] = [
+  'YOUR_TURN',
+  'YOU_WON',
+  'OTHER_WON',
+  'NO_SALE',
+  'BID_PLACED',
+  'OUTBID',
+  'PASS',
+  'BLIND_LOCKED',
+  'TICK_URGENT',
+  'TIMEOUT',
+];
+
+export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
+  // --- Announcement beats (room-wide) ---
+  SEASON_START: {
+    id: 'SEASON_START',
+    label: 'Season Start',
+    scope: 'ROOM',
+    cooldownMs: 1000,
+    tones: [
+      { freq: 261.6, offsetMs: 0, durationMs: 160, wave: 'triangle', peakGain: 0.13 },
+      { freq: 392.0, offsetMs: 120, durationMs: 160, wave: 'triangle', peakGain: 0.13 },
+      { freq: 523.3, offsetMs: 240, durationMs: 320, wave: 'triangle', peakGain: 0.14 },
+    ],
+  },
+  PLAYER_SEQUENCE: {
+    id: 'PLAYER_SEQUENCE',
+    label: 'Player Sequence',
+    scope: 'ROOM',
+    cooldownMs: 800,
+    tones: [
+      { freq: 392.0, offsetMs: 0, durationMs: 90, wave: 'sine', peakGain: 0.10 },
+      { freq: 440.0, offsetMs: 90, durationMs: 90, wave: 'sine', peakGain: 0.10 },
+      { freq: 493.9, offsetMs: 180, durationMs: 90, wave: 'sine', peakGain: 0.10 },
+      { freq: 587.3, offsetMs: 270, durationMs: 180, wave: 'sine', peakGain: 0.11 },
+    ],
+  },
+  CURRENT_PLAYER: {
+    id: 'CURRENT_PLAYER',
+    label: 'Current Player',
+    scope: 'ROOM',
+    cooldownMs: 350,
+    tones: [
+      { freq: 392.0, offsetMs: 0, durationMs: 110, wave: 'sine', peakGain: 0.06 },
+    ],
+  },
+  AUCTION_STYLE: {
+    id: 'AUCTION_STYLE',
+    label: 'Auction Style (Fallback)',
+    scope: 'ROOM',
+    cooldownMs: 400,
+    tones: [
+      { freq: 392.0, offsetMs: 0, durationMs: 80, wave: 'triangle', peakGain: 0.12 },
+      { freq: 523.3, offsetMs: 80, durationMs: 160, wave: 'triangle', peakGain: 0.13 },
+    ],
+  },
+  BID_WINNER: {
+    id: 'BID_WINNER',
+    label: 'Sold Gavel',
+    scope: 'ROOM',
+    cooldownMs: 600,
+    tones: [
+      { freq: 392.0, offsetMs: 0, durationMs: 80, wave: 'triangle', peakGain: 0.11 },
+      { freq: 293.7, offsetMs: 95, durationMs: 140, wave: 'triangle', peakGain: 0.12 },
+    ],
+  },
+  NEXT_PLAYER: {
+    id: 'NEXT_PLAYER',
+    label: 'Next Player',
+    scope: 'ROOM',
+    cooldownMs: 350,
+    tones: [
+      { freq: 329.6, offsetMs: 0, durationMs: 70, wave: 'sine', peakGain: 0.06 },
+      { freq: 392.0, offsetMs: 80, durationMs: 100, wave: 'sine', peakGain: 0.06 },
+    ],
+  },
+  SEASON_END_TRIGGER: {
+    id: 'SEASON_END_TRIGGER',
+    label: 'Season End Trigger',
+    scope: 'ROOM',
+    cooldownMs: 1000,
+    tones: [
+      { freq: 440.0, offsetMs: 0, durationMs: 100, wave: 'triangle', peakGain: 0.13 },
+      { freq: 415.3, offsetMs: 110, durationMs: 100, wave: 'triangle', peakGain: 0.13 },
+      { freq: 392.0, offsetMs: 220, durationMs: 220, wave: 'triangle', peakGain: 0.13 },
+    ],
+  },
+  SEASON_END: {
+    id: 'SEASON_END',
+    label: 'Season End',
+    scope: 'ROOM',
+    cooldownMs: 1000,
+    tones: [
+      { freq: 329.6, offsetMs: 0, durationMs: 110, wave: 'triangle', peakGain: 0.13 },
+      { freq: 392.0, offsetMs: 100, durationMs: 110, wave: 'triangle', peakGain: 0.13 },
+      { freq: 493.9, offsetMs: 200, durationMs: 110, wave: 'triangle', peakGain: 0.14 },
+      { freq: 659.3, offsetMs: 300, durationMs: 280, wave: 'triangle', peakGain: 0.15 },
+    ],
+  },
+  GAME_OVER: {
+    id: 'GAME_OVER',
+    label: 'Game Over Fanfare',
+    scope: 'ROOM',
+    cooldownMs: 1500,
+    tones: [
+      { freq: 523.3, offsetMs: 0, durationMs: 120, wave: 'triangle', peakGain: 0.14 },
+      { freq: 659.3, offsetMs: 110, durationMs: 120, wave: 'triangle', peakGain: 0.14 },
+      { freq: 784.0, offsetMs: 220, durationMs: 120, wave: 'triangle', peakGain: 0.15 },
+      { freq: 1046.5, offsetMs: 340, durationMs: 420, wave: 'triangle', peakGain: 0.16 },
+    ],
+  },
+
+  // --- Distinct Auction Style motifs (all <= 410ms for FAST mode safety) ---
+  AUCTION_OPEN: {
+    id: 'AUCTION_OPEN',
+    label: 'Open Bid',
+    scope: 'ROOM',
+    cooldownMs: 400,
+    tones: [
+      { freq: 523.3, offsetMs: 0, durationMs: 70, wave: 'triangle', peakGain: 0.12 },
+      { freq: 659.3, offsetMs: 65, durationMs: 70, wave: 'triangle', peakGain: 0.12 },
+      { freq: 784.0, offsetMs: 130, durationMs: 70, wave: 'triangle', peakGain: 0.13 },
+      { freq: 1046.5, offsetMs: 195, durationMs: 150, wave: 'triangle', peakGain: 0.13 },
+    ],
+  },
+  AUCTION_HIDDEN: {
+    id: 'AUCTION_HIDDEN',
+    label: 'Blind Bid',
+    scope: 'ROOM',
+    cooldownMs: 400,
+    tones: [
+      { freq: 261.6, offsetMs: 0, durationMs: 140, wave: 'sine', peakGain: 0.11, attackMs: 22 },
+      { freq: 311.1, offsetMs: 140, durationMs: 240, wave: 'sine', peakGain: 0.11, attackMs: 22 },
+    ],
+  },
+  AUCTION_ONCE_AROUND: {
+    id: 'AUCTION_ONCE_AROUND',
+    label: 'Once Around',
+    scope: 'ROOM',
+    cooldownMs: 400,
+    tones: [
+      { freq: 329.6, offsetMs: 0, durationMs: 80, wave: 'triangle', peakGain: 0.12 },
+      { freq: 392.0, offsetMs: 85, durationMs: 80, wave: 'triangle', peakGain: 0.12 },
+      { freq: 493.9, offsetMs: 170, durationMs: 80, wave: 'triangle', peakGain: 0.12 },
+      { freq: 392.0, offsetMs: 255, durationMs: 150, wave: 'triangle', peakGain: 0.12 },
+    ],
+  },
+  AUCTION_FIXED_PRICE: {
+    id: 'AUCTION_FIXED_PRICE',
+    label: 'Fixed Price',
+    scope: 'ROOM',
+    cooldownMs: 400,
+    tones: [
+      { freq: 659.3, offsetMs: 0, durationMs: 110, wave: 'sine', peakGain: 0.11 },
+      { freq: 987.8, offsetMs: 130, durationMs: 200, wave: 'sine', peakGain: 0.12 },
+      { freq: 987.8, offsetMs: 130, durationMs: 180, wave: 'triangle', peakGain: 0.04 },
+    ],
+  },
+  AUCTION_DOUBLE: {
+    id: 'AUCTION_DOUBLE',
+    label: 'Double Auction',
+    scope: 'ROOM',
+    cooldownMs: 400,
+    tones: [
+      { freq: 523.3, offsetMs: 0, durationMs: 90, wave: 'triangle', peakGain: 0.07 },
+      { freq: 784.0, offsetMs: 0, durationMs: 90, wave: 'triangle', peakGain: 0.07 },
+      { freq: 587.3, offsetMs: 130, durationMs: 180, wave: 'triangle', peakGain: 0.07 },
+      { freq: 880.0, offsetMs: 130, durationMs: 180, wave: 'triangle', peakGain: 0.07 },
+    ],
+  },
+
+  // --- Gameplay & Turn cues ---
+  YOUR_TURN: {
+    id: 'YOUR_TURN',
+    label: 'Your Turn',
+    scope: 'PERSONAL',
+    cooldownMs: 700,
+    tones: [
+      { freq: 587.3, offsetMs: 0, durationMs: 100, wave: 'triangle', peakGain: 0.14 },
+      { freq: 587.3, offsetMs: 0, durationMs: 100, wave: 'sine', peakGain: 0.03 },
+      { freq: 880.0, offsetMs: 110, durationMs: 220, wave: 'triangle', peakGain: 0.14 },
+      { freq: 880.0, offsetMs: 110, durationMs: 220, wave: 'sine', peakGain: 0.03 },
+    ],
+  },
+  YOU_WON: {
+    id: 'YOU_WON',
+    label: 'You Won',
+    scope: 'PERSONAL',
+    cooldownMs: 700,
+    tones: [
+      { freq: 523.3, offsetMs: 0, durationMs: 85, wave: 'triangle', peakGain: 0.13 },
+      { freq: 659.3, offsetMs: 75, durationMs: 85, wave: 'sine', peakGain: 0.13 },
+      { freq: 784.0, offsetMs: 150, durationMs: 85, wave: 'triangle', peakGain: 0.14 },
+      { freq: 1046.5, offsetMs: 225, durationMs: 260, wave: 'triangle', peakGain: 0.15 },
+      { freq: 1046.5, offsetMs: 225, durationMs: 240, wave: 'sine', peakGain: 0.03 },
+    ],
+  },
+  OTHER_WON: {
+    id: 'OTHER_WON',
+    label: 'Other Collector Won',
+    scope: 'ROOM',
+    cooldownMs: 600,
+    tones: [
+      { freq: 349.2, offsetMs: 0, durationMs: 75, wave: 'triangle', peakGain: 0.09 },
+      { freq: 261.6, offsetMs: 95, durationMs: 130, wave: 'triangle', peakGain: 0.09 },
+    ],
+  },
+  NO_SALE: {
+    id: 'NO_SALE',
+    label: 'No Sale',
+    scope: 'ROOM',
+    cooldownMs: 600,
+    tones: [
+      { freq: 349.2, offsetMs: 0, durationMs: 130, wave: 'sine', peakGain: 0.10 },
+      { freq: 311.1, offsetMs: 140, durationMs: 220, wave: 'sine', peakGain: 0.10 },
+    ],
+  },
+  BID_PLACED: {
+    id: 'BID_PLACED',
+    label: 'Bid Placed',
+    scope: 'PERSONAL',
+    cooldownMs: 180,
+    tones: [
+      { freq: 784.0, offsetMs: 0, durationMs: 55, wave: 'triangle', peakGain: 0.09 },
+    ],
+  },
+  OUTBID: {
+    id: 'OUTBID',
+    label: 'Outbid',
+    scope: 'PERSONAL',
+    cooldownMs: 350,
+    tones: [
+      { freq: 440.0, offsetMs: 0, durationMs: 75, wave: 'sine', peakGain: 0.12 },
+      { freq: 349.2, offsetMs: 85, durationMs: 130, wave: 'sine', peakGain: 0.12 },
+    ],
+  },
+  PASS: {
+    id: 'PASS',
+    label: 'Pass',
+    scope: 'PERSONAL',
+    cooldownMs: 200,
+    tones: [
+      { freq: 329.6, offsetMs: 0, durationMs: 55, wave: 'sine', peakGain: 0.07 },
+      { freq: 261.6, offsetMs: 65, durationMs: 90, wave: 'sine', peakGain: 0.07 },
+    ],
+  },
+  BLIND_LOCKED: {
+    id: 'BLIND_LOCKED',
+    label: 'Blind Bid Locked',
+    scope: 'PERSONAL',
+    cooldownMs: 300,
+    tones: [
+      { freq: 261.6, offsetMs: 0, durationMs: 75, wave: 'sine', peakGain: 0.09, attackMs: 18 },
+      { freq: 392.0, offsetMs: 80, durationMs: 140, wave: 'sine', peakGain: 0.09, attackMs: 18 },
+    ],
+  },
+  TICK_URGENT: {
+    id: 'TICK_URGENT',
+    label: 'Urgent Countdown Tick',
+    scope: 'PERSONAL',
+    cooldownMs: 850,
+    tones: [
+      { freq: 587.3, offsetMs: 0, durationMs: 65, wave: 'sine', peakGain: 0.11 },
+    ],
+  },
+  TIMEOUT: {
+    id: 'TIMEOUT',
+    label: 'Timeout Auto-Action',
+    scope: 'ROOM',
+    cooldownMs: 700,
+    tones: [
+      { freq: 349.2, offsetMs: 0, durationMs: 110, wave: 'triangle', peakGain: 0.12 },
+      { freq: 293.7, offsetMs: 120, durationMs: 200, wave: 'triangle', peakGain: 0.12 },
+    ],
+  },
+
+  // --- UI confirmation ping ---
+  MODE_CONFIRM: {
+    id: 'MODE_CONFIRM',
+    label: 'SFX Mode Confirmation',
+    scope: 'PERSONAL',
+    cooldownMs: 80,
+    tones: [
+      { freq: 880.0, offsetMs: 0, durationMs: 60, wave: 'sine', peakGain: 0.07 },
+    ],
+  },
+};
+
+export const ANNOUNCEMENT_TO_CUE: Record<AnnouncementKind, SfxCueId> = {
+  SEASON_START: 'SEASON_START',
+  PLAYER_SEQUENCE: 'PLAYER_SEQUENCE',
+  CURRENT_PLAYER: 'CURRENT_PLAYER',
+  AUCTION_STYLE: 'AUCTION_STYLE',
+  BID_WINNER: 'BID_WINNER',
+  NEXT_PLAYER: 'NEXT_PLAYER',
+  SEASON_END_TRIGGER: 'SEASON_END_TRIGGER',
+  SEASON_END: 'SEASON_END',
+  GAME_OVER: 'GAME_OVER',
+};
+
+export const AUCTION_TYPE_TO_CUE: Record<AuctionType, SfxCueId> = {
+  OPEN: 'AUCTION_OPEN',
+  HIDDEN: 'AUCTION_HIDDEN',
+  ONCE_AROUND: 'AUCTION_ONCE_AROUND',
+  FIXED_PRICE: 'AUCTION_FIXED_PRICE',
+  DOUBLE: 'AUCTION_DOUBLE',
+};
+
+export function resolveAnnouncementCue(
+  kind: AnnouncementKind,
+  auctionType?: AuctionType
+): SfxCueSpec {
+  if (kind === 'AUCTION_STYLE' && auctionType && auctionType in AUCTION_TYPE_TO_CUE) {
+    return SFX_CUES[AUCTION_TYPE_TO_CUE[auctionType]];
+  }
+  return SFX_CUES[ANNOUNCEMENT_TO_CUE[kind]];
+}
+
+export function resolveUrgentTickCue(secondsLeft: number): SfxCueSpec {
+  if (secondsLeft >= 3) {
+    return {
+      ...SFX_CUES.TICK_URGENT,
+      tones: [{ freq: 523.3, offsetMs: 0, durationMs: 65, wave: 'sine', peakGain: 0.08 }],
+    };
+  }
+  if (secondsLeft === 2) {
+    return {
+      ...SFX_CUES.TICK_URGENT,
+      tones: [{ freq: 587.3, offsetMs: 0, durationMs: 65, wave: 'sine', peakGain: 0.11 }],
+    };
+  }
+  return {
+    ...SFX_CUES.TICK_URGENT,
+    tones: [{ freq: 698.5, offsetMs: 0, durationMs: 65, wave: 'sine', peakGain: 0.14 }],
+  };
+}
+
+export function shouldPlayCue(
+  cue: SfxCueSpec,
+  mode: SfxMode,
+  options?: { isPersonal?: boolean }
+): boolean {
+  if (mode === 'OFF') return false;
+  if (mode === 'ALL') return true;
+  // mode === 'MINE': explicit isPersonal overrides cue default so other players' actions stay quiet
+  if (options?.isPersonal !== undefined) {
+    return options.isPersonal;
+  }
+  return cue.scope === 'PERSONAL';
+}
+
+export function computeEffectiveGain(
+  cue: SfxCueSpec,
+  baseGain: number,
+  mode: SfxMode,
+  options?: { isPersonal?: boolean }
+): number {
+  if (mode === 'OFF') return 0;
+  const isPersonal =
+    options?.isPersonal !== undefined ? options.isPersonal : cue.scope === 'PERSONAL';
+  const scale = mode === 'ALL' && !isPersonal ? ROOM_MODE_GAIN_SCALE : 1;
+  return Math.max(0, Math.min(MAX_SAFE_GAIN, baseGain * scale));
+}
+
+export function cycleSfxMode(mode: SfxMode): SfxMode {
+  switch (mode) {
+    case 'ALL':
+      return 'MINE';
+    case 'MINE':
+      return 'OFF';
+    case 'OFF':
+      return 'ALL';
+  }
+}
+
+export function getDefaultSfxMode(isHost: boolean, isOffline: boolean): SfxMode {
+  return isOffline || isHost ? 'ALL' : 'MINE';
+}
+
+export function formatSfxModeLabel(mode: SfxMode): string {
+  switch (mode) {
+    case 'ALL':
+      return 'SFX: ALL';
+    case 'MINE':
+      return 'SFX: MINE';
+    case 'OFF':
+      return 'SFX: OFF';
+  }
+}
+
+export function getSfxModeTitle(mode: SfxMode): string {
+  switch (mode) {
+    case 'ALL':
+      return 'Playing room announcements + your personal turn cues (tap to switch to MINE)';
+    case 'MINE':
+      return 'Personal turn, bid & win cues only — prevents room echo across phones (tap to mute)';
+    case 'OFF':
+      return 'All sound effects muted (tap to enable ALL)';
+  }
+}
+
+export function isTimeoutLogText(text: string): boolean {
+  return /timed out|time up|clock expired/i.test(text);
+}
+
+export function buildAuctionResultKey(result: AuctionResult): string {
+  const cardIds = result.lotCards.map((c) => c.id).join(',');
+  return `${result.round}:${result.auctioneerId}:${result.winnerId}:${result.price}:${cardIds}`;
+}

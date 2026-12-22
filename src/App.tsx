@@ -9,17 +9,55 @@ import { LobbyView } from './components/LobbyView';
 import { MarketBoard } from './components/MarketBoard';
 import { PlayerStatusPanel } from './components/PlayerStatusPanel';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
+import { playModeConfirmPing, unlockAudio } from './hooks/useChime';
+import { useGameAudio } from './hooks/useGameAudio';
 import { useGameRoom } from './hooks/useGameRoom';
 import { deriveActionPrompt } from './shared/prompts';
+import {
+  cycleSfxMode,
+  formatSfxModeLabel,
+  getDefaultSfxMode,
+  getSfxModeTitle,
+  SfxMode,
+} from './shared/sfxCues';
 import { GameAction } from './shared/types';
 
 type MobileTab = 'HAND' | 'PLAYERS' | 'LOG';
 
+const SFX_STORAGE_KEY = 'modern-art-sfx-mode';
+
+function readStoredSfxMode(): SfxMode | null {
+  try {
+    const val = window.localStorage.getItem(SFX_STORAGE_KEY);
+    if (val === 'ALL' || val === 'MINE' || val === 'OFF') {
+      return val;
+    }
+  } catch {
+    // Ignore storage access errors (private browsing)
+  }
+  return null;
+}
+
 export const App: React.FC = () => {
   const room = useGameRoom();
   const [cashHidden, setCashHidden] = useState(false);
-  const [sfxEnabled, setSfxEnabled] = useState(true);
+  const [userSfxMode, setUserSfxMode] = useState<SfxMode | null>(() => readStoredSfxMode());
   const [mobileTab, setMobileTab] = useState<MobileTab>('HAND');
+
+  const sfxMode: SfxMode =
+    userSfxMode ?? getDefaultSfxMode(room.isHost, room.transport === 'OFFLINE');
+
+  const handleCycleSfxMode = () => {
+    unlockAudio();
+    const next = cycleSfxMode(sfxMode);
+    setUserSfxMode(next);
+    try {
+      window.localStorage.setItem(SFX_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage access errors
+    }
+    playModeConfirmPing(next);
+  };
 
   // Auto-dismiss info toast after 3.5s
   useEffect(() => {
@@ -29,14 +67,23 @@ export const App: React.FC = () => {
   }, [room.info]);
 
   const activePlayer = room.state.players.find((p) => p.id === room.activeSeatId);
+  const viewerPlayerId = room.activeSeatId ?? room.playerId;
   const showHotSeatBar =
     room.isHost && room.room.hotSeatEnabled && room.state.players.length > 0;
   const prompt = deriveActionPrompt(
     room.state,
     room.room,
-    room.activeSeatId ?? room.playerId,
+    viewerPlayerId,
     room.isHost
   );
+
+  useGameAudio({
+    state: room.state,
+    prompt,
+    activeTimer: room.state.activeTimer,
+    viewerPlayerId,
+    sfxMode,
+  });
 
   const dispatchGameAction = (action: GameAction) => {
     const targetPlayerId = room.activeSeatId ?? room.playerId ?? action.playerId;
@@ -54,6 +101,8 @@ export const App: React.FC = () => {
           playerId={room.playerId}
           isHost={room.isHost}
           room={room.room}
+          sfxMode={sfxMode}
+          onCycleSfxMode={handleCycleSfxMode}
           onJoin={room.joinRoom}
           onClaimHost={room.claimHost}
           onUpdateConfig={room.updateConfig}
@@ -76,11 +125,11 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className="btn-sm"
-                onClick={() => setSfxEnabled((v) => !v)}
-                aria-pressed={sfxEnabled}
-                title="Toggle lo-fi announcement chimes"
+                onClick={handleCycleSfxMode}
+                aria-pressed={sfxMode !== 'OFF'}
+                title={getSfxModeTitle(sfxMode)}
               >
-                {sfxEnabled ? 'SFX ON' : 'SFX OFF'}
+                {formatSfxModeLabel(sfxMode)}
               </button>
               {activePlayer && (
                 <button
@@ -100,6 +149,7 @@ export const App: React.FC = () => {
                   type="button"
                   className="btn-sm"
                   onClick={() => {
+                    unlockAudio();
                     if (window.confirm('Return all collectors to the Lobby?')) {
                       room.resetToLobby();
                     }
@@ -159,21 +209,30 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 className={mobileTab === 'HAND' ? 'active' : ''}
-                onClick={() => setMobileTab('HAND')}
+                onClick={() => {
+                  unlockAudio();
+                  setMobileTab('HAND');
+                }}
               >
                 Hand ({activePlayer?.hand.length ?? 0})
               </button>
               <button
                 type="button"
                 className={mobileTab === 'PLAYERS' ? 'active' : ''}
-                onClick={() => setMobileTab('PLAYERS')}
+                onClick={() => {
+                  unlockAudio();
+                  setMobileTab('PLAYERS');
+                }}
               >
                 Collectors ({room.state.players.length})
               </button>
               <button
                 type="button"
                 className={mobileTab === 'LOG' ? 'active' : ''}
-                onClick={() => setMobileTab('LOG')}
+                onClick={() => {
+                  unlockAudio();
+                  setMobileTab('LOG');
+                }}
               >
                 Log ({room.state.log.length})
               </button>
@@ -200,7 +259,6 @@ export const App: React.FC = () => {
         activeTimer={room.state.activeTimer}
         beatQueueLength={room.state.beatQueueLength}
         isHost={room.isHost}
-        sfxEnabled={sfxEnabled}
         onSkip={room.skipTimer}
       />
 
