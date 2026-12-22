@@ -4,6 +4,7 @@ import { ArtistId, GameConfig, RoomMeta } from '../shared/types';
 import { resizeImageToDataUrl } from '../hooks/imageResize';
 import { unlockAudio } from '../hooks/useChime';
 import { TransportMode } from '../hooks/useGameRoom';
+import { useStoredName } from '../hooks/useStoredName';
 import { ActionPrompt } from '../shared/prompts';
 import { formatSfxModeLabel, getSfxModeTitle, SfxMode } from '../shared/sfxCues';
 import { ActionPromptBanner } from './ActionPromptBanner';
@@ -47,7 +48,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onClearArt,
   onStartGame,
 }) => {
-  const [nameInput, setNameInput] = useState('');
+  const { name: nameInput, setName: setNameInput, saveName } = useStoredName();
   const [pinOpen, setPinOpen] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [artArtist, setArtArtist] = useState<string>('ALL');
@@ -61,8 +62,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     unlockAudio();
-    if (!nameInput.trim()) return;
-    onJoin(nameInput.trim());
+    const clean = saveName(nameInput);
+    if (!clean) return;
+    onJoin(clean);
   };
 
   const handlePinSubmit = (e: React.FormEvent) => {
