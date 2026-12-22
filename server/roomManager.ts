@@ -6,6 +6,7 @@ import {
   createLobbyState,
   sanitizeStateForViewer,
   startNewGame,
+  togglePauseTimer,
 } from '../src/shared/engine';
 import {
   ClientMessage,
@@ -287,6 +288,18 @@ export class RoomManager {
         }
         return;
       }
+      case 'HOST_TOGGLE_PAUSE': {
+        if (!this.requireHost(session, socket)) return;
+        if (!this.state.activeTimer) return;
+        this.clearActiveTimer();
+        const result = togglePauseTimer(this.state, Date.now());
+        if (result.ok) {
+          this.state = result.state;
+          this.scheduleActiveTimer();
+          this.broadcast();
+        }
+        return;
+      }
       case 'GAME_ACTION': {
         if (msg.action.type === 'ADVANCE_ROUND') {
           if (!this.requireHost(session, socket)) return;
@@ -513,7 +526,7 @@ export class RoomManager {
   private scheduleActiveTimer(): void {
     this.clearActiveTimer();
     const timer = this.state.activeTimer;
-    if (!timer || !this.state.config.timersEnabled) return;
+    if (!timer || !this.state.config.timersEnabled || timer.paused) return;
     const expectedId = timer.id;
     const delay = Math.max(20, timer.endsAt - Date.now());
     this.timerHandle = setTimeout(() => {

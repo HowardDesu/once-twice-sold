@@ -26,7 +26,10 @@ export const TimerBar: React.FC<TimerBarProps> = ({
       aria-live="off"
     >
       <div className="timer-bar-head">
-        <span className="timer-bar-label">{labelOverride ?? timer.label}</span>
+        <span className="timer-bar-label">
+          {labelOverride ?? timer.label}
+          {countdown.paused ? ' · PAUSED' : ''}
+        </span>
         <div className="flex-row" style={{ gap: 6 }}>
           <span className={`timer-bar-time ${countdown.urgent ? 'is-urgent' : ''}`}>
             {countdown.formatted}

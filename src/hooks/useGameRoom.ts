@@ -6,6 +6,7 @@ import {
   createLobbyState,
   sanitizeStateForViewer,
   startNewGame,
+  togglePauseTimer,
 } from '../shared/engine';
 import {
   ArtistId,
@@ -48,6 +49,7 @@ type OfflineAction =
   | { type: 'RESET_LOBBY' }
   | { type: 'TIMER_EXPIRED'; timerId: number }
   | { type: 'SKIP_TIMER' }
+  | { type: 'TOGGLE_PAUSE' }
   | { type: 'GAME_ACTION'; action: GameAction }
   | { type: 'CLEAR_NOTICE' };
 
@@ -163,6 +165,12 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
       if (!res.ok) return { ...state, error: res.error };
       return { ...state, game: res.state, error: null };
     }
+    case 'TOGGLE_PAUSE': {
+      if (!state.game.activeTimer) return state;
+      const res = togglePauseTimer(state.game, Date.now());
+      if (!res.ok) return { ...state, error: res.error };
+      return { ...state, game: res.state, error: null };
+    }
     case 'GAME_ACTION': {
       const res = applyGameAction(state.game, action.action);
       if (!res.ok) return { ...state, error: res.error };
@@ -194,6 +202,7 @@ export interface UseGameRoomResult {
   startGame: () => void;
   resetToLobby: () => void;
   skipTimer: () => void;
+  togglePauseTimer: () => void;
   sendGameAction: (action: GameAction, actAsPlayerId?: string) => void;
 }
 
@@ -346,13 +355,13 @@ export function useGameRoom(): UseGameRoomResult {
   useEffect(() => {
     if (!isOffline) return;
     const timer = offline.game.activeTimer;
-    if (!timer || !offline.game.config.timersEnabled) return;
+    if (!timer || !offline.game.config.timersEnabled || timer.paused) return;
     const delay = Math.max(20, timer.endsAt - Date.now());
     const id = window.setTimeout(() => {
       dispatchOffline({ type: 'TIMER_EXPIRED', timerId: timer.id });
     }, delay);
     return () => window.clearTimeout(id);
-  }, [isOffline, offline.game.activeTimer?.id, offline.game.config.timersEnabled]);
+  }, [isOffline, offline.game.activeTimer?.id, offline.game.activeTimer?.paused, offline.game.config.timersEnabled]);
 
   // Keep activeSeatId valid
   useEffect(() => {
@@ -430,6 +439,10 @@ export function useGameRoom(): UseGameRoomResult {
     skipTimer: () => {
       if (isOffline) dispatchOffline({ type: 'SKIP_TIMER' });
       else sendWs({ type: 'HOST_SKIP_TIMER' });
+    },
+    togglePauseTimer: () => {
+      if (isOffline) dispatchOffline({ type: 'TOGGLE_PAUSE' });
+      else sendWs({ type: 'HOST_TOGGLE_PAUSE' });
     },
     sendGameAction: (action: GameAction, actAsPlayerId?: string) => {
       const fallbackAdvanceId = effectivePlayerId ?? effectiveState.players[0]?.id ?? '';

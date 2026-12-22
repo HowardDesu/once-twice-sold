@@ -244,6 +244,8 @@ export interface ActiveTimer {
   durationMs: number;
   startedAt: number;
   endsAt: number;
+  paused?: boolean;
+  pausedRemainingMs?: number;
 }
 
 export interface LogEntry {
@@ -349,6 +351,7 @@ export type ClientMessage =
   | { type: 'HOST_START_GAME' }
   | { type: 'HOST_RESET_TO_LOBBY' }
   | { type: 'HOST_SKIP_TIMER' }
+  | { type: 'HOST_TOGGLE_PAUSE' }
   | { type: 'GAME_ACTION'; action: GameAction; actAsPlayerId?: string };
 
 export type ServerMessage =

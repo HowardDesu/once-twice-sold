@@ -364,9 +364,9 @@ export function useGameAudio({
     prevAuctionRef.current = nextAuction;
   }, [state, prompt, viewerPlayerId]);
 
-  // 9. Urgent 3-2-1 countdown ticks (personal only when viewer must act; never on BEAT/SEASON_SUMMARY)
+  // 9. Urgent 3-2-1 countdown ticks (personal only when viewer must act; never on BEAT/SEASON_SUMMARY/paused)
   useEffect(() => {
-    if (!activeTimer) return;
+    if (!activeTimer || activeTimer.paused) return;
     if (activeTimer.kind === 'BEAT' || activeTimer.kind === 'SEASON_SUMMARY') return;
 
     const timerId = activeTimer.id;

@@ -1433,6 +1433,30 @@ function resolveHiddenBids(state: GameState, now: number, notePrefix?: string): 
   );
 }
 
+export function togglePauseTimer(
+  current: GameState,
+  now: number = Date.now()
+): TransitionResult {
+  if (!current.activeTimer) {
+    return { ok: true, state: current };
+  }
+  const state = cloneState(current);
+  const timer = state.activeTimer!;
+  if (timer.paused) {
+    const remaining = Math.max(500, timer.pausedRemainingMs ?? timer.durationMs);
+    timer.paused = false;
+    timer.pausedRemainingMs = undefined;
+    timer.endsAt = now + remaining;
+    timer.id = state.nextTimerId++;
+    appendLog(state, 'Timer resumed by Host.', 'INFO');
+  } else {
+    timer.paused = true;
+    timer.pausedRemainingMs = Math.max(0, timer.endsAt - now);
+    appendLog(state, 'Timer paused by Host.', 'INFO');
+  }
+  return { ok: true, state };
+}
+
 /**
  * Pure timer expiration / skip handler.
  * Advances announcement beats or executes the safe default timeout action for the current step.

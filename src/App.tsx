@@ -147,6 +147,16 @@ export const App: React.FC = () => {
                   </span>
                 </button>
               )}
+              {room.isHost && room.state.activeTimer && (
+                <button
+                  type="button"
+                  className={`btn-sm ${room.state.activeTimer.paused ? 'btn-primary' : ''}`}
+                  onClick={room.togglePauseTimer}
+                  title="Pause or resume game timer (Host)"
+                >
+                  {room.state.activeTimer.paused ? 'Resume' : 'Pause'}
+                </button>
+              )}
               {room.isHost && (
                 <button
                   type="button"
