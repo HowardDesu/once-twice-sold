@@ -89,7 +89,7 @@ export const App: React.FC = () => {
                   onClick={() => setCashHidden((v) => !v)}
                   title="Tap to hide/show cash for couch play"
                 >
-                  <span>{activePlayer.name}:</span>
+                  <span>[{activePlayer.joinOrder}] {activePlayer.name}:</span>
                   <span>
                     {cashHidden ? '$•••' : activePlayer.cash !== null ? `$${activePlayer.cash}` : '—'}
                   </span>
@@ -122,14 +122,14 @@ export const App: React.FC = () => {
           <main className="game-main">
             <ActionPromptBanner prompt={prompt} />
 
-            <MarketBoard state={room.state} />
-
             <AuctionArena
               state={room.state}
               activePlayer={activePlayer}
               prompt={prompt}
               onAction={dispatchGameAction}
             />
+
+            <MarketBoard state={room.state} />
 
             <div className="lower-grid">
               <HandPanel

@@ -45,7 +45,7 @@ export const HotSeatBar: React.FC<HotSeatBarProps> = ({ state, activeSeatId, onS
             onClick={() => onSelectSeat(p.id)}
           >
             {needs ? '* ' : ''}
-            {p.name}
+            [{p.joinOrder}] {p.name}
             {p.cash !== null ? ` ($${p.cash})` : ''}
           </button>
         );

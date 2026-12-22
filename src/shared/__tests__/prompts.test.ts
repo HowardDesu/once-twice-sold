@@ -6,7 +6,12 @@ import {
   sanitizeStateForViewer,
   startNewGame,
 } from '../engine';
-import { deriveActionPrompt } from '../prompts';
+import {
+  PendingActor,
+  deriveActionPrompt,
+  formatPlayerTag,
+  sortPlayersAlphabetically,
+} from '../prompts';
 import { ArtistId, AuctionType, Card, GameState, RoomMeta } from '../types';
 
 function makeCard(id: string, artist: ArtistId, auctionType: AuctionType): Card {
@@ -22,9 +27,9 @@ function makeRoomMeta(overrides: Partial<RoomMeta> = {}): RoomMeta {
     hotSeatEnabled: false,
     config,
     players: [
-      { id: 'p1', name: 'Alice', seatIndex: 0, connected: true, isHost: true, isTestPlayer: false },
-      { id: 'p2', name: 'Bob', seatIndex: 1, connected: true, isHost: false, isTestPlayer: false },
-      { id: 'p3', name: 'Cara', seatIndex: 2, connected: true, isHost: false, isTestPlayer: false },
+      { id: 'p1', joinOrder: 1, name: 'Alice', seatIndex: 0, connected: true, isHost: true, isTestPlayer: false },
+      { id: 'p2', joinOrder: 2, name: 'Bob', seatIndex: 1, connected: true, isHost: false, isTestPlayer: false },
+      { id: 'p3', joinOrder: 3, name: 'Cara', seatIndex: 2, connected: true, isHost: false, isTestPlayer: false },
     ],
     customArt: [],
     customArtCount: 0,
@@ -37,10 +42,15 @@ function makeRoomMeta(overrides: Partial<RoomMeta> = {}): RoomMeta {
 function buildControlledGame(
   hands: Record<string, Card[]>,
   extraDeck: Card[] = [],
-  fifthCardLimit = 5
+  fifthCardLimit = 5,
+  playerMeta?: Record<string, { name?: string; joinOrder?: number }>
 ): GameState {
   const names: Record<string, string> = { p1: 'Alice', p2: 'Bob', p3: 'Cara' };
-  const players = Object.keys(hands).map((id) => ({ id, name: names[id] ?? id }));
+  const players = Object.keys(hands).map((id, idx) => ({
+    id,
+    name: playerMeta?.[id]?.name ?? names[id] ?? id,
+    joinOrder: playerMeta?.[id]?.joinOrder ?? idx + 1,
+  }));
   const res = startNewGame({
     players,
     config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, fifthCardLimit },
@@ -89,6 +99,53 @@ describe('AUCTION_LABELS contract', () => {
   });
 });
 
+describe('formatPlayerTag & sortPlayersAlphabetically', () => {
+  it('formats player tags as "[joinOrder] Name"', () => {
+    expect(formatPlayerTag({ joinOrder: 1, name: 'Howard' })).toBe('[1] Howard');
+    expect(formatPlayerTag({ joinOrder: 2, name: 'Alex' })).toBe('[2] Alex');
+    expect(formatPlayerTag({ joinOrder: 3, name: 'James' })).toBe('[3] James');
+  });
+
+  it('sorts players case-insensitively without mutating input', () => {
+    const input = [
+      { id: 'p1', joinOrder: 1, name: 'Howard' },
+      { id: 'p2', joinOrder: 2, name: 'alex' },
+      { id: 'p3', joinOrder: 3, name: 'James' },
+      { id: 'p4', joinOrder: 4, name: 'bob' },
+    ];
+    const snapshot = [...input];
+    const sorted = sortPlayersAlphabetically(input);
+
+    expect(sorted.map((p) => p.id)).toEqual(['p2', 'p4', 'p1', 'p3']);
+    expect(input).toEqual(snapshot);
+  });
+
+  it('handles weird symbols deterministically', () => {
+    const input = [
+      { id: 'p5', joinOrder: 5, name: 'Zed ★' },
+      { id: 'p2', joinOrder: 2, name: 'Alex' },
+      { id: 'p4', joinOrder: 4, name: 'maya_99' },
+      { id: 'p1', joinOrder: 1, name: '!Zed' },
+      { id: 'p3', joinOrder: 3, name: '#Ace' },
+    ];
+    const sorted = sortPlayersAlphabetically(input);
+
+    expect(sorted.map((p) => p.name)).toEqual(['!Zed', '#Ace', 'Alex', 'maya_99', 'Zed ★']);
+  });
+
+  it('breaks identical-name ties by joinOrder', () => {
+    const input = [
+      { id: 'p5', joinOrder: 5, name: 'Alex' },
+      { id: 'p1', joinOrder: 1, name: 'alex' },
+      { id: 'p3', joinOrder: 3, name: 'Alex' },
+    ];
+    const sorted = sortPlayersAlphabetically(input);
+
+    expect(sorted.map((p) => p.joinOrder)).toEqual([1, 3, 5]);
+    expect(sorted.map((p) => p.id)).toEqual(['p1', 'p3', 'p5']);
+  });
+});
+
 describe('deriveActionPrompt across all 10 stages', () => {
   it('1. HOST_SETUP (LOBBY) differentiates Host vs non-Host and spectator', () => {
     const lobby = createLobbyState();
@@ -105,6 +162,8 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(hostPrompt.headline.trim().length).toBeGreaterThan(0);
     expect(hostPrompt.kicker.trim().length).toBeGreaterThan(0);
     expect(hostPrompt.detail.trim().length).toBeGreaterThan(0);
+    expect(hostPrompt.pendingActors).toEqual([]);
+    expect(hostPrompt.nextUp.trim().length).toBeGreaterThan(0);
 
     const guestView = sanitizeStateForViewer(lobby, 'p2');
     const guestPrompt = deriveActionPrompt(guestView, room, 'p2', false);
@@ -138,6 +197,10 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(p1Prompt.canViewerAct).toBe(true);
     expect(p1Prompt.actorPlayerIds).toEqual(['p1']);
     expect(p1Prompt.actorNames).toEqual(['Alice']);
+    expect(p1Prompt.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Alice', isViewer: true },
+    ]);
+    expect(p1Prompt.nextUp.trim().length).toBeGreaterThan(0);
     expectUnlocked(p1Prompt.lockReason);
     expect(p1Prompt.viewerBadge.trim().length).toBeGreaterThan(0);
     expect(p1Prompt.headline.trim().length).toBeGreaterThan(0);
@@ -146,6 +209,13 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(p2Prompt.stage).toBe('CHOOSE_CARD');
     expect(p2Prompt.canViewerAct).toBe(false);
     expect(p2Prompt.actorPlayerIds).toEqual(['p1']);
+    expect(p2Prompt.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Alice', isViewer: false },
+    ]);
+    expect(p2Prompt.headline).toMatch(/\[1\] Alice/i);
+    expect(p2Prompt.detail).toContain('[1] Alice');
+    expect(p2Prompt.lockReason).toContain('[1] Alice');
+    expect(p2Prompt.nextUp.trim().length).toBeGreaterThan(0);
     expectLocked(p2Prompt.lockReason);
     expect(p2Prompt.viewerBadge).not.toBe(p1Prompt.viewerBadge);
 
@@ -180,6 +250,10 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(p1Prompt.canViewerAct).toBe(true);
     expect(p1Prompt.actorPlayerIds).toEqual(['p1']);
     expect(p1Prompt.actorNames).toEqual(['Alice']);
+    expect(p1Prompt.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Alice', isViewer: true },
+    ]);
+    expect(p1Prompt.nextUp.trim().length).toBeGreaterThan(0);
     expectUnlocked(p1Prompt.lockReason);
     expect(p1Prompt.loudStyleLabel).toContain(AUCTION_LABELS.DOUBLE.loudTitle);
     expect(p1Prompt.headline.trim().length).toBeGreaterThan(0);
@@ -188,6 +262,8 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(p2Waiting.stage).toBe('DOUBLE_PAIRING');
     expect(p2Waiting.canViewerAct).toBe(false);
     expect(p2Waiting.actorPlayerIds).toEqual(['p1']);
+    expect(p2Waiting.headline).toMatch(/\[1\] Alice/i);
+    expect(p2Waiting.lockReason).toContain('[1] Alice');
     expectLocked(p2Waiting.lockReason);
     expect(p2Waiting.loudStyleLabel).toContain(AUCTION_LABELS.DOUBLE.loudTitle);
 
@@ -196,10 +272,15 @@ describe('deriveActionPrompt across all 10 stages', () => {
     const p2Active = deriveActionPrompt(sanitizeStateForViewer(state, 'p2'), room, 'p2', false);
     expect(p2Active.canViewerAct).toBe(true);
     expect(p2Active.actorPlayerIds).toEqual(['p2']);
+    expect(p2Active.pendingActors).toEqual([
+      { id: 'p2', joinOrder: 2, name: 'Bob', isViewer: true },
+    ]);
+    expect(p2Active.nextUp.trim().length).toBeGreaterThan(0);
     expectUnlocked(p2Active.lockReason);
 
     const p1Waiting = deriveActionPrompt(sanitizeStateForViewer(state, 'p1'), room, 'p1', true);
     expect(p1Waiting.canViewerAct).toBe(false);
+    expect(p1Waiting.lockReason).toContain('[2] Bob');
     expectLocked(p1Waiting.lockReason);
   });
 
@@ -219,7 +300,15 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(initialP1.stage).toBe('BID_OPEN');
     expect(initialP1.hostOnly).toBe(false);
     expect(initialP1.loudStyleLabel).toContain(AUCTION_LABELS.OPEN.loudTitle);
-    expect(initialP1.actorPlayerIds).toEqual(expect.arrayContaining(['p1', 'p2', 'p3']));
+    expect(initialP1.actorPlayerIds).toEqual(['p1', 'p2', 'p3']);
+    expect(initialP1.actorNames).toEqual(['Alice', 'Bob', 'Cara']);
+    expect(initialP1.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Alice', isViewer: true },
+      { id: 'p2', joinOrder: 2, name: 'Bob', isViewer: false },
+      { id: 'p3', joinOrder: 3, name: 'Cara', isViewer: false },
+    ]);
+    expect(initialP1.nextUp.trim().length).toBeGreaterThan(0);
+    expect(initialP1.nextUp).toContain('[2] Bob');
     expect(initialP1.canViewerAct).toBe(true);
     expect(initialP2.canViewerAct).toBe(true);
     expectUnlocked(initialP2.lockReason);
@@ -235,11 +324,15 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(afterBidP2.stage).toBe('BID_OPEN');
     expect(afterBidP2.canViewerAct).toBe(false);
     expect(afterBidP2.actorPlayerIds).not.toContain('p2');
+    expect(afterBidP2.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Alice', isViewer: false },
+      { id: 'p3', joinOrder: 3, name: 'Cara', isViewer: false },
+    ]);
     expectLocked(afterBidP2.lockReason);
     expect(afterBidP2.viewerBadge).not.toBe(afterBidP3.viewerBadge);
 
     expect(afterBidP3.canViewerAct).toBe(true);
-    expect(afterBidP3.actorPlayerIds).toEqual(expect.arrayContaining(['p1', 'p3']));
+    expect(afterBidP3.actorPlayerIds).toEqual(['p1', 'p3']);
     expectUnlocked(afterBidP3.lockReason);
     expect(afterBidP1.canViewerAct).toBe(true);
   });
@@ -259,6 +352,11 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(p2Prompt.canViewerAct).toBe(true);
     expect(p2Prompt.actorPlayerIds).toEqual(['p2']);
     expect(p2Prompt.actorNames).toEqual(['Bob']);
+    expect(p2Prompt.pendingActors).toEqual([
+      { id: 'p2', joinOrder: 2, name: 'Bob', isViewer: true },
+    ]);
+    expect(p2Prompt.nextUp.trim().length).toBeGreaterThan(0);
+    expect(p2Prompt.nextUp).toMatch(/\[2\] Bob|\[3\] Cara/);
     expectUnlocked(p2Prompt.lockReason);
     expect(p2Prompt.loudStyleLabel).toContain(AUCTION_LABELS.ONCE_AROUND.loudTitle);
     expect(p2Prompt.headline.trim().length).toBeGreaterThan(0);
@@ -267,6 +365,8 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(p1Prompt.stage).toBe('BID_ONCE_AROUND');
     expect(p1Prompt.canViewerAct).toBe(false);
     expect(p1Prompt.actorPlayerIds).toEqual(['p2']);
+    expect(p1Prompt.headline).toMatch(/\[2\] Bob/i);
+    expect(p1Prompt.lockReason).toContain('[2] Bob');
     expectLocked(p1Prompt.lockReason);
   });
 
@@ -283,7 +383,14 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(beforeP2.stage).toBe('BID_BLIND');
     expect(beforeP2.hostOnly).toBe(false);
     expect(beforeP2.canViewerAct).toBe(true);
-    expect(beforeP2.actorPlayerIds).toEqual(expect.arrayContaining(['p1', 'p2', 'p3']));
+    expect(beforeP2.actorPlayerIds).toEqual(['p1', 'p2', 'p3']);
+    expect(beforeP2.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Alice', isViewer: false },
+      { id: 'p2', joinOrder: 2, name: 'Bob', isViewer: true },
+      { id: 'p3', joinOrder: 3, name: 'Cara', isViewer: false },
+    ]);
+    expect(beforeP2.nextUp.trim().length).toBeGreaterThan(0);
+    expect(beforeP2.nextUp).toContain('[2] Bob');
     expectUnlocked(beforeP2.lockReason);
     expect(beforeP2.loudStyleLabel).toContain(AUCTION_LABELS.HIDDEN.loudTitle);
 
@@ -293,12 +400,18 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(afterP2.stage).toBe('BID_BLIND');
     expect(afterP2.canViewerAct).toBe(false);
     expect(afterP2.actorPlayerIds).not.toContain('p2');
+    expect(afterP2.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Alice', isViewer: false },
+      { id: 'p3', joinOrder: 3, name: 'Cara', isViewer: false },
+    ]);
+    expect(afterP2.headline).toMatch(/\[1\] Alice/i);
+    expect(afterP2.headline).toMatch(/\[3\] Cara/i);
     expectLocked(afterP2.lockReason);
     expect(afterP2.viewerBadge).not.toBe(beforeP2.viewerBadge);
 
     const afterP3 = deriveActionPrompt(sanitizeStateForViewer(state, 'p3'), room, 'p3', false);
     expect(afterP3.canViewerAct).toBe(true);
-    expect(afterP3.actorPlayerIds).toEqual(expect.arrayContaining(['p1', 'p3']));
+    expect(afterP3.actorPlayerIds).toEqual(['p1', 'p3']);
     expectUnlocked(afterP3.lockReason);
   });
 
@@ -318,6 +431,11 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(setP1.canViewerAct).toBe(true);
     expect(setP1.actorPlayerIds).toEqual(['p1']);
     expect(setP1.actorNames).toEqual(['Alice']);
+    expect(setP1.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Alice', isViewer: true },
+    ]);
+    expect(setP1.nextUp.trim().length).toBeGreaterThan(0);
+    expect(setP1.nextUp).toContain('[2] Bob');
     expectUnlocked(setP1.lockReason);
     expect(setP1.loudStyleLabel).toContain(AUCTION_LABELS.FIXED_PRICE.loudTitle);
 
@@ -325,6 +443,8 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(setP2.stage).toBe('FIXED_SET_PRICE');
     expect(setP2.canViewerAct).toBe(false);
     expect(setP2.actorPlayerIds).toEqual(['p1']);
+    expect(setP2.headline).toMatch(/\[1\] Alice/i);
+    expect(setP2.lockReason).toContain('[1] Alice');
     expectLocked(setP2.lockReason);
     expect(setP2.loudStyleLabel).toContain(AUCTION_LABELS.FIXED_PRICE.loudTitle);
 
@@ -337,6 +457,11 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(offerP2.canViewerAct).toBe(true);
     expect(offerP2.actorPlayerIds).toEqual(['p2']);
     expect(offerP2.actorNames).toEqual(['Bob']);
+    expect(offerP2.pendingActors).toEqual([
+      { id: 'p2', joinOrder: 2, name: 'Bob', isViewer: true },
+    ]);
+    expect(offerP2.nextUp.trim().length).toBeGreaterThan(0);
+    expect(offerP2.nextUp).toMatch(/\[2\] Bob|\[3\] Cara/);
     expectUnlocked(offerP2.lockReason);
     expect(offerP2.loudStyleLabel).toContain(AUCTION_LABELS.FIXED_PRICE.loudTitle);
 
@@ -344,6 +469,8 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(offerP1.stage).toBe('FIXED_OFFER');
     expect(offerP1.canViewerAct).toBe(false);
     expect(offerP1.actorPlayerIds).toEqual(['p2']);
+    expect(offerP1.headline).toMatch(/\[2\] Bob/i);
+    expect(offerP1.lockReason).toContain('[2] Bob');
     expectLocked(offerP1.lockReason);
 
     const offerP3 = deriveActionPrompt(sanitizeStateForViewer(state, 'p3'), room, 'p3', false);
@@ -394,6 +521,9 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expectUnlocked(hostEndPrompt.lockReason);
     expect(hostEndPrompt.viewerBadge.trim().length).toBeGreaterThan(0);
     expect(hostEndPrompt.headline.trim().length).toBeGreaterThan(0);
+    expect(hostEndPrompt.pendingActors).toEqual([]);
+    expect(hostEndPrompt.nextUp.trim().length).toBeGreaterThan(0);
+    expect(hostEndPrompt.nextUp).toMatch(/Season 2|Host/i);
 
     const guestEndPrompt = deriveActionPrompt(sanitizeStateForViewer(state, 'p2'), room, 'p2', false);
     expect(guestEndPrompt.stage).toBe('SEASON_END');
@@ -432,7 +562,148 @@ describe('deriveActionPrompt across all 10 stages', () => {
     expect(hostOverPrompt.stage).toBe('GAME_OVER');
     expect(hostOverPrompt.season).toBe(4);
     expect(hostOverPrompt.actorPlayerIds).toEqual([]);
+    expect(hostOverPrompt.pendingActors).toEqual([]);
+    expect(hostOverPrompt.nextUp.trim().length).toBeGreaterThan(0);
     expect(hostOverPrompt.viewerBadge.trim().length).toBeGreaterThan(0);
     expect(hostOverPrompt.headline.trim().length).toBeGreaterThan(0);
+  });
+});
+
+describe('Non-alphabetical join order in BID_OPEN and BID_BLIND', () => {
+  const playerMeta = {
+    p1: { name: 'Howard', joinOrder: 1 },
+    p2: { name: 'Alex', joinOrder: 2 },
+    p3: { name: 'James', joinOrder: 3 },
+  };
+
+  function makeNonAlphaRoomMeta(): RoomMeta {
+    return makeRoomMeta({
+      players: [
+        { id: 'p1', joinOrder: 1, name: 'Howard', seatIndex: 0, connected: true, isHost: true, isTestPlayer: false },
+        { id: 'p2', joinOrder: 2, name: 'Alex', seatIndex: 1, connected: true, isHost: false, isTestPlayer: false },
+        { id: 'p3', joinOrder: 3, name: 'James', seatIndex: 2, connected: true, isHost: false, isTestPlayer: false },
+      ],
+    });
+  }
+
+  it('orders BID_OPEN pendingActors alphabetically and preserves joinOrder after Alex acts', () => {
+    const room = makeNonAlphaRoomMeta();
+    let state = buildControlledGame(
+      {
+        p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+        p2: [makeCard('c2', 'yoko', 'OPEN')],
+        p3: [makeCard('c3', 'krypto', 'OPEN')],
+      },
+      [],
+      5,
+      playerMeta
+    );
+    state = mustApply(state, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+
+    const expectedAllForP1: PendingActor[] = [
+      { id: 'p2', joinOrder: 2, name: 'Alex', isViewer: false },
+      { id: 'p1', joinOrder: 1, name: 'Howard', isViewer: true },
+      { id: 'p3', joinOrder: 3, name: 'James', isViewer: false },
+    ];
+
+    const howardPrompt = deriveActionPrompt(sanitizeStateForViewer(state, 'p1'), room, 'p1', true);
+    expect(howardPrompt.stage).toBe('BID_OPEN');
+    expect(howardPrompt.pendingActors).toEqual(expectedAllForP1);
+    expect(howardPrompt.actorPlayerIds).toEqual(['p2', 'p1', 'p3']);
+    expect(howardPrompt.actorNames).toEqual(howardPrompt.pendingActors.map((a) => a.name));
+    expect(howardPrompt.nextUp).toContain('[2] Alex');
+
+    const alexPrompt = deriveActionPrompt(sanitizeStateForViewer(state, 'p2'), room, 'p2', false);
+    expect(alexPrompt.pendingActors).toEqual([
+      { id: 'p2', joinOrder: 2, name: 'Alex', isViewer: true },
+      { id: 'p1', joinOrder: 1, name: 'Howard', isViewer: false },
+      { id: 'p3', joinOrder: 3, name: 'James', isViewer: false },
+    ]);
+
+    const specPrompt = deriveActionPrompt(sanitizeStateForViewer(state, null), room, null, false);
+    expect(specPrompt.pendingActors.every((a) => a.isViewer === false)).toBe(true);
+
+    // Once Alex passes, Howard (#1) and James (#3) remain with original joinOrder preserved
+    state = mustApply(state, { type: 'OPEN_PASS', playerId: 'p2' });
+    const afterAlexHoward = deriveActionPrompt(sanitizeStateForViewer(state, 'p1'), room, 'p1', true);
+    expect(afterAlexHoward.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Howard', isViewer: true },
+      { id: 'p3', joinOrder: 3, name: 'James', isViewer: false },
+    ]);
+    expect(afterAlexHoward.actorPlayerIds).toEqual(['p1', 'p3']);
+    expect(afterAlexHoward.actorNames).toEqual(afterAlexHoward.pendingActors.map((a) => a.name));
+  });
+
+  it('orders BID_BLIND pendingActors alphabetically and preserves joinOrder after Alex locks bid', () => {
+    const room = makeNonAlphaRoomMeta();
+    let state = buildControlledGame(
+      {
+        p1: [makeCard('c1', 'christin_p', 'HIDDEN'), makeCard('x1', 'yoko', 'OPEN')],
+        p2: [makeCard('c2', 'yoko', 'OPEN')],
+        p3: [makeCard('c3', 'krypto', 'OPEN')],
+      },
+      [],
+      5,
+      playerMeta
+    );
+    state = mustApply(state, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+
+    const jamesPrompt = deriveActionPrompt(sanitizeStateForViewer(state, 'p3'), room, 'p3', false);
+    expect(jamesPrompt.stage).toBe('BID_BLIND');
+    expect(jamesPrompt.pendingActors).toEqual([
+      { id: 'p2', joinOrder: 2, name: 'Alex', isViewer: false },
+      { id: 'p1', joinOrder: 1, name: 'Howard', isViewer: false },
+      { id: 'p3', joinOrder: 3, name: 'James', isViewer: true },
+    ]);
+    expect(jamesPrompt.actorPlayerIds).toEqual(['p2', 'p1', 'p3']);
+    expect(jamesPrompt.actorNames).toEqual(jamesPrompt.pendingActors.map((a) => a.name));
+    expect(jamesPrompt.nextUp).toContain('[2] Alex');
+
+    // Once Alex locks blind bid, Howard (#1) and James (#3) remain with original joinOrder preserved
+    state = mustApply(state, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 12 });
+    const afterAlexJames = deriveActionPrompt(sanitizeStateForViewer(state, 'p3'), room, 'p3', false);
+    expect(afterAlexJames.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Howard', isViewer: false },
+      { id: 'p3', joinOrder: 3, name: 'James', isViewer: true },
+    ]);
+    expect(afterAlexJames.actorPlayerIds).toEqual(['p1', 'p3']);
+    expect(afterAlexJames.actorNames).toEqual(afterAlexJames.pendingActors.map((a) => a.name));
+
+    const afterAlexLocked = deriveActionPrompt(sanitizeStateForViewer(state, 'p2'), room, 'p2', false);
+    expect(afterAlexLocked.canViewerAct).toBe(false);
+    expect(afterAlexLocked.pendingActors).toEqual([
+      { id: 'p1', joinOrder: 1, name: 'Howard', isViewer: false },
+      { id: 'p3', joinOrder: 3, name: 'James', isViewer: false },
+    ]);
+  });
+
+  it('wraps clockwise nextUp card picker from last seat back to joinOrder 1', () => {
+    const room = makeNonAlphaRoomMeta();
+    let state = buildControlledGame(
+      {
+        p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('c1b', 'yoko', 'OPEN')],
+        p2: [makeCard('c2', 'yoko', 'OPEN'), makeCard('c2b', 'krypto', 'OPEN')],
+        p3: [makeCard('c3', 'krypto', 'OPEN'), makeCard('c3b', 'yoko', 'OPEN')],
+      },
+      [],
+      5,
+      playerMeta
+    );
+    // Advance turn clockwise: p1 -> p2 -> p3
+    state = mustApply(state, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    state = mustApply(state, { type: 'OPEN_PASS', playerId: 'p1' });
+    state = mustApply(state, { type: 'OPEN_PASS', playerId: 'p2' });
+    state = mustApply(state, { type: 'OPEN_PASS', playerId: 'p3' });
+
+    state = mustApply(state, { type: 'PLAY_CARD', playerId: 'p2', cardId: 'c2' });
+    state = mustApply(state, { type: 'OPEN_PASS', playerId: 'p1' });
+    state = mustApply(state, { type: 'OPEN_PASS', playerId: 'p2' });
+    state = mustApply(state, { type: 'OPEN_PASS', playerId: 'p3' });
+
+    // Now p3 (James) plays a card; clockwise next card picker wraps around to p1 ([1] Howard)
+    state = mustApply(state, { type: 'PLAY_CARD', playerId: 'p3', cardId: 'c3' });
+    const wrapPrompt = deriveActionPrompt(sanitizeStateForViewer(state, 'p3'), room, 'p3', false);
+    expect(wrapPrompt.stage).toBe('BID_OPEN');
+    expect(wrapPrompt.nextUp).toContain('[1] Howard');
   });
 });

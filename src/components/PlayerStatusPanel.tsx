@@ -36,7 +36,7 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
           <div key={p.id} className={`player-card ${isTurn ? 'active-turn' : ''}`}>
             <div className="player-card-head">
               <div className="flex-row" style={{ gap: 5 }}>
-                <span className="badge">#{p.seatIndex + 1}</span>
+                <span className="badge">[{p.joinOrder}]</span>
                 <span>{p.name}</span>
                 {isMe && <span className="badge badge-ink">VIEW</span>}
                 {isTurn && <span className="badge badge-accent">TURN</span>}

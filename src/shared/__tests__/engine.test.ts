@@ -570,3 +570,80 @@ describe('Loud Announcements', () => {
     expect((s.announcement?.title ?? '').trim().length).toBeGreaterThan(0);
   });
 });
+
+describe('Permanent Join Order & Tagged Announcements/Logs', () => {
+  it('defaults joinOrder to 1-based idx + 1 when omitted in startNewGame', () => {
+    const start = startNewGame({
+      players: makeThreePlayers(),
+      config: DEFAULT_CONFIG_FOR_MODE.STANDARD,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    expect(start.state.players.map((p) => p.joinOrder)).toEqual([1, 2, 3]);
+    const view = sanitizeStateForViewer(start.state, 'p2');
+    expect(view.players.map((p) => p.joinOrder)).toEqual([1, 2, 3]);
+  });
+
+  it('preserves non-contiguous joinOrder (1, 3, 5) through startNewGame, sanitizeStateForViewer, announcements, and logs', () => {
+    const start = startNewGame({
+      players: [
+        { id: 'p1', name: 'Howard', joinOrder: 1 },
+        { id: 'p3', name: 'Alex', joinOrder: 3 },
+        { id: 'p5', name: 'James', joinOrder: 5 },
+      ],
+      config: DEFAULT_CONFIG_FOR_MODE.STANDARD,
+    });
+    expect(start.ok).toBe(true);
+    if (!start.ok) return;
+
+    let s = start.state;
+    s.players[0].hand = [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('c1b', 'yoko', 'OPEN')];
+    s.players[1].hand = [makeCard('c3', 'yoko', 'OPEN')];
+    s.players[2].hand = [makeCard('c5', 'krypto', 'OPEN')];
+
+    expect(s.players.map((p) => ({ id: p.id, joinOrder: p.joinOrder }))).toEqual([
+      { id: 'p1', joinOrder: 1 },
+      { id: 'p3', joinOrder: 3 },
+      { id: 'p5', joinOrder: 5 },
+    ]);
+
+    const initialView = sanitizeStateForViewer(s, 'p3');
+    expect(initialView.players.map((p) => ({ id: p.id, joinOrder: p.joinOrder }))).toEqual([
+      { id: 'p1', joinOrder: 1 },
+      { id: 'p3', joinOrder: 3 },
+      { id: 'p5', joinOrder: 5 },
+    ]);
+    expect(s.announcement?.subtitle).toContain('[1] Howard');
+    expect(s.log.some((entry) => entry.text.includes('[1] Howard'))).toBe(true);
+
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    expect(s.announcement?.kicker).toContain('[1] Howard');
+    expect(s.log.some((entry) => entry.kind === 'PLAY' && entry.text.includes('[1] Howard'))).toBe(true);
+
+    s = mustApply(s, { type: 'OPEN_BID', playerId: 'p3', amount: 15 });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p5' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p1' });
+
+    const afterView = sanitizeStateForViewer(s, 'p5');
+    expect(afterView.players.map((p) => ({ id: p.id, joinOrder: p.joinOrder }))).toEqual([
+      { id: 'p1', joinOrder: 1 },
+      { id: 'p3', joinOrder: 3 },
+      { id: 'p5', joinOrder: 5 },
+    ]);
+
+    const logTexts = s.log.map((entry) => entry.text);
+    expect(logTexts.some((text) => text.includes('[3] Alex') && text.includes('$15'))).toBe(true);
+    expect(logTexts.some((text) => text.includes('[5] James'))).toBe(true);
+    expect(
+      s.log.some(
+        (entry) =>
+          entry.kind === 'WIN' &&
+          entry.text.includes('[3] Alex') &&
+          entry.text.includes('[1] Howard')
+      )
+    ).toBe(true);
+    expect(logTexts.some((text) => text.includes('[2] '))).toBe(false);
+    expect(logTexts.some((text) => text.includes('[4] '))).toBe(false);
+  });
+});

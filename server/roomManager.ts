@@ -50,6 +50,7 @@ export class RoomManager {
   private lobbyPlayers: Array<{
     id: string;
     name: string;
+    joinOrder: number;
     sessionToken: string | null;
     isTestPlayer: boolean;
     connected: boolean;
@@ -58,6 +59,7 @@ export class RoomManager {
   private sessions = new Map<string, ClientSession>();
   private socketToToken = new Map<SocketLike, string>();
   private testPlayerSeq = 1;
+  private nextJoinOrder = 1;
 
   constructor(options: { hostPin?: string; roomName?: string } = {}) {
     this.hostPin = options.hostPin?.trim() || '1234';
@@ -191,6 +193,7 @@ export class RoomManager {
         this.lobbyPlayers.push({
           id: randomToken('bot'),
           name,
+          joinOrder: this.nextJoinOrder++,
           sessionToken: null,
           isTestPlayer: true,
           connected: true,
@@ -246,6 +249,7 @@ export class RoomManager {
           players: this.lobbyPlayers.map((p) => ({
             id: p.id,
             name: p.name,
+            joinOrder: p.joinOrder,
             isTestPlayer: p.isTestPlayer,
             connected: p.connected,
           })),
@@ -372,6 +376,7 @@ export class RoomManager {
     this.lobbyPlayers.push({
       id: playerId,
       name: cleanName,
+      joinOrder: this.nextJoinOrder++,
       sessionToken: session.sessionToken,
       isTestPlayer: false,
       connected: true,
@@ -404,6 +409,7 @@ export class RoomManager {
       players: this.lobbyPlayers.map((p, idx) => ({
         id: p.id,
         name: p.name,
+        joinOrder: p.joinOrder,
         seatIndex: idx,
         connected: p.connected,
         isHost: p.sessionToken !== null && p.sessionToken === this.hostSessionToken,

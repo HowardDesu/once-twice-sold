@@ -109,16 +109,20 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {summary.playerPayouts.map((pp) => (
-                  <tr key={pp.playerId}>
-                    <td style={{ fontWeight: 800, textAlign: 'left' }}>{pp.playerName}</td>
-                    {ARTISTS.map((a) => (
-                      <td key={a.id}>{pp.paintingsByArtist[a.id] || '—'}</td>
-                    ))}
-                    <td style={{ fontWeight: 800 }}>+${pp.earned}</td>
-                    <td>{state.config.publicCash || state.round === 4 ? `$${pp.endingCash}` : '•••'}</td>
-                  </tr>
-                ))}
+                {summary.playerPayouts.map((pp) => {
+                  const player = state.players.find((p) => p.id === pp.playerId);
+                  const collectorLabel = player ? `[${player.joinOrder}] ${player.name}` : pp.playerName;
+                  return (
+                    <tr key={pp.playerId}>
+                      <td style={{ fontWeight: 800, textAlign: 'left' }}>{collectorLabel}</td>
+                      {ARTISTS.map((a) => (
+                        <td key={a.id}>{pp.paintingsByArtist[a.id] || '—'}</td>
+                      ))}
+                      <td style={{ fontWeight: 800 }}>+${pp.earned}</td>
+                      <td>{state.config.publicCash || state.round === 4 ? `$${pp.endingCash}` : '•••'}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -160,7 +164,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
           </div>
 
           <div className="roster-list" style={{ marginBottom: 16 }}>
-            {standings.map((p, idx) => {
+            {standings.map((p) => {
               const isWinner = (p.cash ?? 0) === topCash;
               return (
                 <div
@@ -169,7 +173,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                   style={isWinner ? { background: '#fef9c3', borderWidth: 2 } : undefined}
                 >
                   <div className="flex-row">
-                    <span className={`badge ${isWinner ? 'badge-ink' : ''}`}>#{idx + 1}</span>
+                    <span className={`badge ${isWinner ? 'badge-ink' : ''}`}>[{p.joinOrder}]</span>
                     <strong>{p.name}</strong>
                     {isWinner && <span className="badge badge-accent">WINNER</span>}
                     <span className="muted" style={{ fontSize: 11 }}>

@@ -46,6 +46,8 @@ function cloneState(state: GameState): GameState {
   return structuredClone(state);
 }
 
+const tag = (p: { joinOrder: number; name: string }): string => `[${p.joinOrder}] ${p.name}`;
+
 function appendLog(
   state: GameState,
   text: string,
@@ -148,7 +150,7 @@ export function createLobbyState(config?: Partial<GameConfig>): GameState {
 }
 
 export interface StartGameOptions {
-  players: Array<{ id: string; name: string; isTestPlayer?: boolean; connected?: boolean }>;
+  players: Array<{ id: string; name: string; joinOrder?: number; isTestPlayer?: boolean; connected?: boolean }>;
   config: GameConfig;
   customArt?: CustomArtItem[];
   rng?: () => number;
@@ -175,6 +177,7 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
   const players: PlayerState[] = options.players.map((p, idx) => ({
     id: p.id,
     name: p.name.trim() || `Player ${idx + 1}`,
+    joinOrder: p.joinOrder ?? idx + 1,
     seatIndex: idx,
     cash: Math.max(0, Math.floor(options.config.startingCash)),
     hand: [],
@@ -210,13 +213,13 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
     `Auction opened (${state.config.mode}, ${players.length} collectors, $${state.config.startingCash} start, limit ${state.config.fifthCardLimit} cards).`,
     'ROUND'
   );
-  appendLog(state, `Season 1 begins. ${players[0].name} plays first.`, 'INFO');
+  appendLog(state, `Season 1 begins. ${tag(players[0])} plays first.`, 'INFO');
   setAnnouncement(state, {
     kind: 'SEASON_START',
     season: 1,
     kicker: 'AUCTION OPENED',
     title: 'SEASON 1 BEGINS!',
-    subtitle: `${players[0].name} chooses the first painting.`,
+    subtitle: `${tag(players[0])} chooses the first painting.`,
   });
   return { ok: true, state };
 }
@@ -365,7 +368,7 @@ function startAuctionForType(
   setAnnouncement(state, {
     kind: 'AUCTION_STYLE',
     season: state.round,
-    kicker: `SEASON ${state.round} // ${auctioneer.name} · ${artist.name}`,
+    kicker: `SEASON ${state.round} // ${tag(auctioneer)} · ${artist.name}`,
     title:
       lotCards.length > 1
         ? `DOUBLE · ${AUCTION_LABELS[auctionType].loudTitle}!`
@@ -386,7 +389,7 @@ function startAuctionForType(
       highestBidderId: null,
       passedPlayerIds: [],
     };
-    appendLog(state, `Open Auction opened by ${auctioneer.name}: ${lotLabel}.`, 'PLAY');
+    appendLog(state, `Open Auction opened by ${tag(auctioneer)}: ${lotLabel}.`, 'PLAY');
   } else if (auctionType === 'ONCE_AROUND') {
     const queue = getClockwisePlayerIdsFrom(state, auctioneerId, false);
     queue.push(auctioneerId);
@@ -401,7 +404,7 @@ function startAuctionForType(
       highestBidderId: null,
       actions: {},
     };
-    appendLog(state, `Once Around opened by ${auctioneer.name}: ${lotLabel}.`, 'PLAY');
+    appendLog(state, `Once Around opened by ${tag(auctioneer)}: ${lotLabel}.`, 'PLAY');
   } else if (auctionType === 'HIDDEN') {
     state.phase = 'AUCTION_HIDDEN';
     state.auction = {
@@ -410,7 +413,7 @@ function startAuctionForType(
       lotCards,
       submittedBids: {},
     };
-    appendLog(state, `Sealed Bid opened by ${auctioneer.name}: ${lotLabel}. Submit secret bids.`, 'PLAY');
+    appendLog(state, `Sealed Bid opened by ${tag(auctioneer)}: ${lotLabel}. Submit secret bids.`, 'PLAY');
   } else if (auctionType === 'FIXED_PRICE') {
     const queue = getClockwisePlayerIdsFrom(state, auctioneerId, false);
     state.phase = 'AUCTION_FIXED_PRICE';
@@ -424,7 +427,7 @@ function startAuctionForType(
       queueIndex: 0,
       passedPlayerIds: [],
     };
-    appendLog(state, `Fixed Price opened by ${auctioneer.name}: ${lotLabel}. Waiting for price.`, 'PLAY');
+    appendLog(state, `Fixed Price opened by ${tag(auctioneer)}: ${lotLabel}. Waiting for price.`, 'PLAY');
   }
 }
 
@@ -467,11 +470,11 @@ function settleAuction(
   const artistName = ARTIST_MAP[lotCards[0].artist].name;
   const lotDesc = lotCards.length > 1 ? `${lotCards.length}× ${artistName}` : artistName;
   if (price === 0) {
-    appendLog(state, `${winner.name} takes ${lotDesc} for free ($0).${note ? ` (${note})` : ''}`, 'WIN');
+    appendLog(state, `${tag(winner)} takes ${lotDesc} for free ($0).${note ? ` (${note})` : ''}`, 'WIN');
   } else if (paidToBank) {
-    appendLog(state, `${winner.name} buys own ${lotDesc} for $${price} (paid to Bank).${note ? ` (${note})` : ''}`, 'WIN');
+    appendLog(state, `${tag(winner)} buys own ${lotDesc} for $${price} (paid to Bank).${note ? ` (${note})` : ''}`, 'WIN');
   } else {
-    appendLog(state, `${winner.name} wins ${lotDesc} for $${price} (paid to ${auctioneer.name}).${note ? ` (${note})` : ''}`, 'WIN');
+    appendLog(state, `${tag(winner)} wins ${lotDesc} for $${price} (paid to ${tag(auctioneer)}).${note ? ` (${note})` : ''}`, 'WIN');
   }
 
   if (allHandsEmpty(state)) {
@@ -557,7 +560,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       const artist = ARTIST_MAP[card.artist];
       appendLog(
         state,
-        `${player.name} plays ${artist.name} [${AUCTION_LABELS[card.auctionType].short}] (${state.roundArtistCounts[card.artist]}/${state.config.fifthCardLimit}).`,
+        `${tag(player)} plays ${artist.name} [${AUCTION_LABELS[card.auctionType].short}] (${state.roundArtistCounts[card.artist]}/${state.config.fifthCardLimit}).`,
         'PLAY'
       );
 
@@ -576,7 +579,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
         setAnnouncement(state, {
           kind: 'AUCTION_STYLE',
           season: state.round,
-          kicker: `SEASON ${state.round} // ${player.name} PLAYED ${artist.name}`,
+          kicker: `SEASON ${state.round} // ${tag(player)} PLAYED ${artist.name}`,
           title: 'DOUBLE AUCTION!',
           subtitle: AUCTION_LABELS.DOUBLE.hint,
           auctionType: 'DOUBLE',
@@ -628,7 +631,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       const artist = ARTIST_MAP[secondCard.artist];
       appendLog(
         state,
-        `${player.name} pairs a 2nd ${artist.name} [${AUCTION_LABELS[secondCard.auctionType].short}] (${state.roundArtistCounts[secondCard.artist]}/${state.config.fifthCardLimit}) and takes over as Auctioneer!`,
+        `${tag(player)} pairs a 2nd ${artist.name} [${AUCTION_LABELS[secondCard.auctionType].short}] (${state.roundArtistCounts[secondCard.artist]}/${state.config.fifthCardLimit}) and takes over as Auctioneer!`,
         'PLAY'
       );
 
@@ -657,7 +660,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       if (!state.auction.askedPlayerIds.includes(player.id)) {
         state.auction.askedPlayerIds.push(player.id);
       }
-      appendLog(state, `${player.name} passes on pairing the Double Auction.`, 'INFO');
+      appendLog(state, `${tag(player)} passes on pairing the Double Auction.`, 'INFO');
       advanceDoubleOffer(state);
       return { ok: true, state };
     }
@@ -675,7 +678,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       state.auction.currentBid = action.amount;
       state.auction.highestBidderId = player.id;
       state.auction.passedPlayerIds = [];
-      appendLog(state, `${player.name} bids $${action.amount}.`, 'BID');
+      appendLog(state, `${tag(player)} bids $${action.amount}.`, 'BID');
       return { ok: true, state };
     }
 
@@ -688,7 +691,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       }
       if (!state.auction.passedPlayerIds.includes(player.id)) {
         state.auction.passedPlayerIds.push(player.id);
-        appendLog(state, `${player.name} passes.`, 'INFO');
+        appendLog(state, `${tag(player)} passes.`, 'INFO');
       }
 
       const n = state.players.length;
@@ -731,7 +734,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       state.auction.highestBidderId = player.id;
       state.auction.actions[player.id] = { type: 'BID', amount: action.amount };
       state.auction.queueIndex += 1;
-      appendLog(state, `${player.name} bids $${action.amount}.`, 'BID');
+      appendLog(state, `${tag(player)} bids $${action.amount}.`, 'BID');
 
       if (state.auction.queueIndex >= state.auction.turnQueue.length) {
         settleAuction(
@@ -756,7 +759,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       }
       state.auction.actions[player.id] = { type: 'PASS' };
       state.auction.queueIndex += 1;
-      appendLog(state, `${player.name} passes.`, 'INFO');
+      appendLog(state, `${tag(player)} passes.`, 'INFO');
 
       if (state.auction.queueIndex >= state.auction.turnQueue.length) {
         const winnerId = state.auction.highestBidderId ?? state.auction.auctioneerId;
@@ -786,7 +789,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       if (err) return { ok: false, error: err };
 
       state.auction.submittedBids[player.id] = action.amount;
-      appendLog(state, `${player.name} locked a secret bid.`, 'BID');
+      appendLog(state, `${tag(player)} locked a secret bid.`, 'BID');
 
       if (Object.keys(state.auction.submittedBids).length === state.players.length) {
         const bids = state.auction.submittedBids;
@@ -805,7 +808,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
         }
 
         const revealSummary = state.players
-          .map((p) => `${p.name}: $${bids[p.id]}`)
+          .map((p) => `${tag(p)}: $${bids[p.id]}`)
           .join(', ');
         appendLog(state, `Sealed bids revealed — ${revealSummary}.`, 'INFO');
 
@@ -839,7 +842,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
 
       state.auction.price = action.price;
       state.auction.substep = 'OFFER_AROUND';
-      appendLog(state, `${player.name} sets Fixed Price at $${action.price}.`, 'BID');
+      appendLog(state, `${tag(player)} sets Fixed Price at $${action.price}.`, 'BID');
       return { ok: true, state };
     }
 
@@ -881,7 +884,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       }
       state.auction.passedPlayerIds.push(player.id);
       state.auction.queueIndex += 1;
-      appendLog(state, `${player.name} passes on $${state.auction.price}.`, 'INFO');
+      appendLog(state, `${tag(player)} passes on $${state.auction.price}.`, 'INFO');
 
       if (state.auction.queueIndex >= state.auction.turnQueue.length) {
         settleAuction(
@@ -906,13 +909,15 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
         state.phase = 'GAME_OVER';
         const sorted = [...state.players].sort((a, b) => b.cash - a.cash);
         const topCash = sorted[0]?.cash ?? 0;
-        const winners = sorted.filter((p) => p.cash === topCash).map((p) => p.name);
-        appendLog(state, `Game Over! Winner: ${winners.join(' & ')} ($${topCash}).`, 'ROUND');
+        const winners = sorted.filter((p) => p.cash === topCash);
+        const winnerNames = winners.map((p) => p.name);
+        const winnerTags = winners.map((p) => tag(p));
+        appendLog(state, `Game Over! Winner: ${winnerTags.join(' & ')} ($${topCash}).`, 'ROUND');
         setAnnouncement(state, {
           kind: 'GAME_OVER',
           season: 4,
           kicker: 'END OF SEASON 4 // FINAL STANDINGS',
-          title: `${winners.join(' & ').toUpperCase()} WINS!`,
+          title: `${winnerNames.join(' & ').toUpperCase()} WINS!`,
           subtitle: `Winning wealth: $${topCash}.`,
         });
         return { ok: true, state };
@@ -942,7 +947,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       const starter = getPlayer(state, nextStarter)!;
       appendLog(
         state,
-        `Season ${state.round} begins (${dealt > 0 ? `+${dealt} cards dealt each` : 'no new cards dealt'}). ${starter.name} plays first.`,
+        `Season ${state.round} begins (${dealt > 0 ? `+${dealt} cards dealt each` : 'no new cards dealt'}). ${tag(starter)} plays first.`,
         'ROUND'
       );
       setAnnouncement(state, {
@@ -950,7 +955,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
         season: state.round,
         kicker: dealt > 0 ? `+${dealt} CARDS DEALT EACH` : 'FINAL SEASON — NO NEW CARDS',
         title: `SEASON ${state.round} BEGINS!`,
-        subtitle: `${starter.name} chooses the first painting.`,
+        subtitle: `${tag(starter)} chooses the first painting.`,
       });
       return { ok: true, state };
     }
@@ -976,6 +981,7 @@ export function sanitizeStateForViewer(
     return {
       id: p.id,
       name: p.name,
+      joinOrder: p.joinOrder,
       seatIndex: p.seatIndex,
       cash: showCash ? p.cash : null,
       hand: showHand ? p.hand : [],

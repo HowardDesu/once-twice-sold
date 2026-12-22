@@ -148,16 +148,24 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         )}
 
         {/* Roster */}
+        {room.players.length > 0 && (
+          <div
+            className="muted"
+            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', marginTop: 8 }}
+          >
+            PERMANENT JOIN ID [1..N]
+          </div>
+        )}
         <div className="roster-list">
           {room.players.length === 0 ? (
             <div className="roster-item muted" style={{ justifyContent: 'center' }}>
               No collectors seated yet.
             </div>
           ) : (
-            room.players.map((p, idx) => (
+            room.players.map((p) => (
               <div key={p.id} className="roster-item">
                 <div className="flex-row" style={{ gap: 6 }}>
-                  <span className="badge">#{idx + 1}</span>
+                  <span className="badge">[{p.joinOrder}]</span>
                   <strong>{p.name}</strong>
                   {p.id === playerId && <span className="badge badge-ink">YOU</span>}
                   {p.isHost && <span className="badge badge-accent">HOST</span>}

@@ -39,9 +39,37 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({ prompt }
       <div className="prompt-headline">{prompt.headline}</div>
       <div className="prompt-detail">{prompt.detail}</div>
 
+      {(prompt.pendingActors.length > 0 || prompt.hostOnly) && (
+        <div className="pending-strip">
+          <span className="pending-label">
+            {prompt.pendingActors.length > 0
+              ? `WAITING ON (${prompt.pendingActors.length})`
+              : 'WAITING ON'}
+          </span>
+          <div className="pending-chips">
+            {prompt.pendingActors.length > 0 ? (
+              prompt.pendingActors.map((a) => (
+                <span key={a.id} className={`pending-chip ${a.isViewer ? 'is-you' : ''}`}>
+                  <span className="pending-dot" />
+                  <span className="pending-chip-num">[{a.joinOrder}]</span> {a.name}
+                  {a.isViewer ? ' · YOU' : ''}
+                </span>
+              ))
+            ) : (
+              <span className="pending-chip">
+                <span className="pending-dot" />
+                [HOST]
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
       {!prompt.canViewerAct && prompt.lockReason && (
         <div className="prompt-lock-line">[LOCKED] {prompt.lockReason}</div>
       )}
+
+      {prompt.nextUp && <div className="next-up-strip">{prompt.nextUp}</div>}
     </section>
   );
 };

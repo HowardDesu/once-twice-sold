@@ -929,3 +929,210 @@ select:focus {
   padding: 12px;
   margin-bottom: 14px;
 }
+
+/* Auction Floor Panel */
+.auction-floor-panel {
+  border: 2.5px solid var(--ink);
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+.auction-floor-panel.is-your-action {
+  background: #fffdf0;
+}
+
+.auction-floor-bar {
+  margin: -12px -12px 10px;
+  padding: 7px 12px;
+  background: var(--ink);
+  color: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.auction-floor-bar .badge {
+  color: var(--ink);
+  border-color: var(--surface);
+}
+
+/* Pending Actors & Next-Up */
+.pending-strip {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(17, 17, 17, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pending-box {
+  margin-top: 12px;
+  padding: 8px 10px;
+  border: var(--border-thin);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pending-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.pending-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.pending-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px 2px 5px;
+  border: var(--border-thin);
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pending-chip-num {
+  display: inline-block;
+  padding: 0 4px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.4;
+}
+
+.pending-chip.is-you {
+  background: #fef3c7;
+  border-width: 1.5px;
+  border-color: #b45309;
+  font-weight: 900;
+}
+
+.pending-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  flex-shrink: 0;
+  animation: pendingPulse 1.6s ease-in-out infinite;
+}
+
+.pending-chip.is-you .pending-dot {
+  background: #b45309;
+}
+
+@keyframes pendingPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.75);
+  }
+}
+
+.next-up-strip {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.02em;
+}
+
+/* Picking Spotlight & Turn Order Rail */
+.picking-spotlight {
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.turn-rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: var(--border-thin);
+  background: var(--surface-alt);
+}
+
+.turn-rail-node {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 7px;
+  border: var(--border-thin);
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.turn-rail-node.is-now {
+  background: var(--ink);
+  color: var(--surface);
+  font-weight: 900;
+}
+
+.turn-rail-node.is-empty {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+.turn-rail-arrow {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--muted);
+}
+
+/* Market Compact Strip */
+.market-compact-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.market-compact-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border: var(--border-thin);
+  background: var(--bg);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.market-compact-pill.hot {
+  background: #fee2e2;
+  border-color: #991b1b;
+  color: #991b1b;
+  font-weight: 900;
+}

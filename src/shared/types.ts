@@ -63,6 +63,7 @@ export interface GameConfig {
 export interface PlayerState {
   id: string;
   name: string;
+  joinOrder: number;
   seatIndex: number;
   cash: number;
   hand: Card[];
@@ -75,6 +76,7 @@ export interface PlayerState {
 export interface SanitizedPlayerState {
   id: string;
   name: string;
+  joinOrder: number;
   seatIndex: number;
   cash: number | null; // null when hidden from viewer
   hand: Card[]; // empty when hidden from viewer
@@ -266,6 +268,7 @@ export type GameAction =
 export interface RoomPlayerMeta {
   id: string;
   name: string;
+  joinOrder: number;
   seatIndex: number;
   connected: boolean;
   isHost: boolean;

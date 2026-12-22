@@ -24,12 +24,13 @@ const SESSION_KEY = 'modern-art-session-token';
 
 interface OfflineState {
   game: GameState;
-  lobbyPlayers: Array<{ id: string; name: string; isTestPlayer: boolean }>;
+  lobbyPlayers: Array<{ id: string; name: string; joinOrder: number; isTestPlayer: boolean }>;
   customArt: CustomArtItem[];
   hotSeatEnabled: boolean;
   isHost: boolean;
   myPlayerId: string | null;
   testSeq: number;
+  nextJoinOrder: number;
   error: string | null;
   info: string | null;
 }
@@ -51,15 +52,16 @@ function createInitialOfflineState(): OfflineState {
   return {
     game: createLobbyState(),
     lobbyPlayers: [
-      { id: 'local_p1', name: 'Host', isTestPlayer: false },
-      { id: 'local_p2', name: 'Bot 1', isTestPlayer: true },
-      { id: 'local_p3', name: 'Bot 2', isTestPlayer: true },
+      { id: 'local_p1', name: 'Host', joinOrder: 1, isTestPlayer: false },
+      { id: 'local_p2', name: 'Bot 1', joinOrder: 2, isTestPlayer: true },
+      { id: 'local_p3', name: 'Bot 2', joinOrder: 3, isTestPlayer: true },
     ],
     customArt: [],
     hotSeatEnabled: true,
     isHost: true,
     myPlayerId: 'local_p1',
     testSeq: 3,
+    nextJoinOrder: 4,
     error: null,
     info: 'Offline sandbox ready (3-seat hot-seat).',
   };
@@ -106,9 +108,10 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
       return {
         ...state,
         testSeq: state.testSeq + 1,
+        nextJoinOrder: state.nextJoinOrder + 1,
         lobbyPlayers: [
           ...state.lobbyPlayers,
-          { id: `local_bot_${state.testSeq}`, name, isTestPlayer: true },
+          { id: `local_bot_${state.testSeq}`, name, joinOrder: state.nextJoinOrder, isTestPlayer: true },
         ],
         error: null,
       };
@@ -304,6 +307,7 @@ export function useGameRoom(): UseGameRoomResult {
         players: offline.lobbyPlayers.map((p, idx) => ({
           id: p.id,
           name: p.name,
+          joinOrder: p.joinOrder,
           seatIndex: idx,
           connected: true,
           isHost: p.id === offline.myPlayerId,
