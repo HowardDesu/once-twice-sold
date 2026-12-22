@@ -774,6 +774,16 @@
   color: #0f172a;
 }
 
+[data-theme='pixel'] .market-table {
+  min-width: 380px;
+}
+
+[data-theme='pixel'] .market-table th,
+[data-theme='pixel'] .market-table td {
+  padding: 5px 5px;
+  font-size: 11px;
+}
+
 [data-theme='pixel'] .log-entry {
   font-family: 'VT323', monospace;
   font-size: 16px;
@@ -1344,6 +1354,7 @@ select:focus {
   flex-direction: column;
   max-width: 1380px;
   margin: 0 auto;
+  overflow-x: clip;
 }
 
 /* Cardboard Game Board Panels */
@@ -1353,6 +1364,8 @@ select:focus {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
   padding: 14px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .panel-header {
@@ -2025,8 +2038,8 @@ select:focus {
 
 .market-compact-pill.hot {
   background: var(--surface-blush);
-  border-color: #c93b52;
-  color: #9b2242;
+  border-color: var(--danger-border);
+  color: var(--alert-ink);
 }
 
 .market-scroll {
@@ -2674,11 +2687,11 @@ select:focus {
 }
 
 .theme-popover {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 160;
-  width: 268px;
+  position: fixed;
+  top: 64px;
+  left: 12px;
+  z-index: 200;
+  width: min(272px, calc(100vw - 24px));
   max-height: min(72vh, 480px);
   overflow-y: auto;
   background: var(--surface);
