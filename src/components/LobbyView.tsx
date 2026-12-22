@@ -3,8 +3,11 @@ import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { ArtistId, GameConfig, RoomMeta } from '../shared/types';
 import { resizeImageToDataUrl } from '../hooks/imageResize';
 import { TransportMode } from '../hooks/useGameRoom';
+import { ActionPrompt } from '../shared/prompts';
+import { ActionPromptBanner } from './ActionPromptBanner';
 
 interface LobbyViewProps {
+  prompt: ActionPrompt;
   transport: TransportMode;
   onChangeTransport: (m: TransportMode) => void;
   connected: boolean;
@@ -22,6 +25,7 @@ interface LobbyViewProps {
 }
 
 export const LobbyView: React.FC<LobbyViewProps> = ({
+  prompt,
   transport,
   onChangeTransport,
   connected,
@@ -100,6 +104,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           {ARTISTS.map((a) => (
             <div key={a.id} className="lobby-strip-swatch" style={{ background: a.accentColor }} title={a.name} />
           ))}
+        </div>
+
+        <div style={{ marginBottom: 14 }}>
+          <ActionPromptBanner prompt={prompt} />
         </div>
 
         {/* Kahoot-style name entry */}

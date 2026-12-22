@@ -735,3 +735,197 @@ select:focus {
 .spacer {
   flex: 1;
 }
+
+/* Action Prompt Banner */
+.prompt-banner {
+  background: var(--surface);
+  border: 2px solid var(--ink);
+  border-left: 8px solid var(--ink);
+  box-shadow: var(--shadow);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.prompt-banner.action-yours {
+  background: #fffdf0;
+  box-shadow: var(--shadow-lg);
+}
+
+.prompt-banner.action-host {
+  background: #fefce8;
+}
+
+.prompt-banner.action-locked {
+  background: var(--surface-alt);
+}
+
+.prompt-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.prompt-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.prompt-headline {
+  font-size: 16px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.prompt-detail {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.prompt-lock-line {
+  margin-top: 4px;
+  padding: 5px 8px;
+  border: 1px dashed var(--ink);
+  background: var(--surface);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Loud Auction Style Banner */
+.loud-style-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: var(--surface-alt);
+  border: 2px solid var(--ink);
+  border-left: 8px solid var(--ink);
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.loud-style-title {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.1;
+}
+
+/* Lock Box */
+.lock-box {
+  padding: 8px 10px;
+  border: 1.5px dashed var(--ink);
+  background: var(--surface-alt);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* Announcement Stamp Overlay */
+.announcement-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.announcement-card {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 460px;
+  background: var(--surface);
+  border: 3px solid #111111;
+  box-shadow: 6px 6px 0 #111111;
+  padding: 0 18px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  animation: stampIn 180ms cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  text-transform: none;
+  letter-spacing: normal;
+  min-height: 0;
+}
+
+.announcement-card:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+.announcement-accent-bar {
+  width: calc(100% + 36px);
+  height: 10px;
+  border-bottom: 2px solid #111111;
+  margin: 0 -18px 10px;
+}
+
+.announcement-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.announcement-title {
+  font-size: 28px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.05;
+  color: var(--ink);
+}
+
+.announcement-subtitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  max-width: 100%;
+}
+
+.announcement-dismiss {
+  margin-top: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+@keyframes stampIn {
+  0% {
+    opacity: 0;
+    transform: scale(1.16) rotate(-1.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* Season End Hero */
+.season-end-hero {
+  background: var(--surface-alt);
+  border: 2px solid var(--ink);
+  padding: 12px;
+  margin-bottom: 14px;
+}

@@ -359,3 +359,214 @@ describe('End-of-Round Tiebreakers, Cumulative Values & Sanitization', () => {
     expect(view.players[1].cash).toBeNull();
   });
 });
+
+describe('Open Auction Self-Outbid Guard', () => {
+  it('rejects OPEN_BID when the current highest bidder attempts to outbid themselves', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('c1b', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s = mustApply(s, { type: 'OPEN_BID', playerId: 'p2', amount: 10 });
+
+    const selfOutbid = applyGameAction(s, { type: 'OPEN_BID', playerId: 'p2', amount: 15 });
+    expect(selfOutbid.ok).toBe(false);
+    expect(s.auction?.kind).toBe('OPEN');
+    if (s.auction?.kind === 'OPEN') {
+      expect(s.auction.currentBid).toBe(10);
+      expect(s.auction.highestBidderId).toBe('p2');
+    }
+
+    // Another player can outbid p2, after which p3 is locked from self-outbid and p2 may re-bid
+    s = mustApply(s, { type: 'OPEN_BID', playerId: 'p3', amount: 15 });
+    const p3SelfOutbid = applyGameAction(s, { type: 'OPEN_BID', playerId: 'p3', amount: 20 });
+    expect(p3SelfOutbid.ok).toBe(false);
+
+    s = mustApply(s, { type: 'OPEN_BID', playerId: 'p2', amount: 20 });
+    if (s.auction?.kind === 'OPEN') {
+      expect(s.auction.currentBid).toBe(20);
+      expect(s.auction.highestBidderId).toBe('p2');
+    }
+  });
+});
+
+describe('Loud Announcements', () => {
+  it('emits monotonically increasing announcements across start, auctions, double pairing, seasons, and game over', () => {
+    const extraDeck: Card[] = Array.from({ length: 36 }, (_, i) =>
+      makeCard(`extra-${i}`, 'lite_metal', 'OPEN')
+    );
+
+    let s = buildControlledGame(
+      {
+        p1: [
+          makeCard('c1', 'yoko', 'OPEN'),
+          makeCard('c4', 'lite_metal', 'FIXED_PRICE'),
+          makeCard('c8', 'lite_metal', 'OPEN'),
+        ],
+        p2: [
+          makeCard('c2', 'christin_p', 'HIDDEN'),
+          makeCard('c5', 'lite_metal', 'DOUBLE'),
+          makeCard('c6', 'lite_metal', 'OPEN'),
+        ],
+        p3: [
+          makeCard('c3', 'karl_gitter', 'ONCE_AROUND'),
+          makeCard('c7', 'lite_metal', 'OPEN'),
+        ],
+      },
+      extraDeck,
+      5
+    );
+
+    // 1. startNewGame -> SEASON_START (Season 1)
+    expect(s.announcement).not.toBeNull();
+    expect(s.announcement?.kind).toBe('SEASON_START');
+    expect(s.announcement?.season).toBe(1);
+    expect(s.announcement?.title).toBe('SEASON 1 BEGINS!');
+    expect(s.announcement?.seq).toBeGreaterThanOrEqual(1);
+    expect(sanitizeStateForViewer(s, 'p1').announcement).toEqual(s.announcement);
+    let prevSeq = s.announcement!.seq;
+
+    // 2. PLAY_CARD (OPEN) -> OPEN BID!
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    expect(s.announcement?.kind).toBe('AUCTION_STYLE');
+    expect(s.announcement?.title).toBe('OPEN BID!');
+    expect(s.announcement?.auctionType).toBe('OPEN');
+    expect(s.announcement?.artistId).toBe('yoko');
+    expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+    prevSeq = s.announcement!.seq;
+
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p1' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p2' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p3' });
+
+    // 3. PLAY_CARD (HIDDEN) -> BLIND BID!
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p2', cardId: 'c2' });
+    expect(s.announcement?.kind).toBe('AUCTION_STYLE');
+    expect(s.announcement?.title).toBe('BLIND BID!');
+    expect(s.announcement?.auctionType).toBe('HIDDEN');
+    expect(s.announcement?.artistId).toBe('christin_p');
+    expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+    prevSeq = s.announcement!.seq;
+
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 0 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 0 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 0 });
+
+    // 4. PLAY_CARD (ONCE_AROUND) -> ONCE AROUND!
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p3', cardId: 'c3' });
+    expect(s.announcement?.kind).toBe('AUCTION_STYLE');
+    expect(s.announcement?.title).toBe('ONCE AROUND!');
+    expect(s.announcement?.auctionType).toBe('ONCE_AROUND');
+    expect(s.announcement?.artistId).toBe('karl_gitter');
+    expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+    prevSeq = s.announcement!.seq;
+
+    s = mustApply(s, { type: 'ONCE_PASS', playerId: 'p1' });
+    s = mustApply(s, { type: 'ONCE_PASS', playerId: 'p2' });
+    s = mustApply(s, { type: 'ONCE_PASS', playerId: 'p3' });
+
+    // 5. PLAY_CARD (FIXED_PRICE) -> FIXED PRICE!
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c4' });
+    expect(s.announcement?.kind).toBe('AUCTION_STYLE');
+    expect(s.announcement?.title).toBe('FIXED PRICE!');
+    expect(s.announcement?.auctionType).toBe('FIXED_PRICE');
+    expect(s.announcement?.artistId).toBe('lite_metal');
+    expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+    prevSeq = s.announcement!.seq;
+
+    s = mustApply(s, { type: 'FIXED_SET_PRICE', playerId: 'p1', price: 1 });
+    s = mustApply(s, { type: 'FIXED_BUY', playerId: 'p2' });
+
+    // 6. PLAY_CARD (DOUBLE) -> DOUBLE AUCTION!
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p2', cardId: 'c5' });
+    expect(s.announcement?.kind).toBe('AUCTION_STYLE');
+    expect(s.announcement?.title).toBe('DOUBLE AUCTION!');
+    expect(s.announcement?.auctionType).toBe('DOUBLE');
+    expect(s.announcement?.artistId).toBe('lite_metal');
+    expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+    prevSeq = s.announcement!.seq;
+
+    // 7. OFFER_DOUBLE_SECOND (OPEN) -> DOUBLE · OPEN BID!
+    s = mustApply(s, { type: 'OFFER_DOUBLE_SECOND', playerId: 'p2', cardId: 'c6' });
+    expect(s.announcement?.kind).toBe('AUCTION_STYLE');
+    expect(s.announcement?.title).toBe('DOUBLE · OPEN BID!');
+    expect(s.announcement?.auctionType).toBe('OPEN');
+    expect(s.announcement?.artistId).toBe('lite_metal');
+    expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+    prevSeq = s.announcement!.seq;
+
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p1' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p2' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p3' });
+
+    // 4th lite_metal card
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p3', cardId: 'c7' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p1' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p2' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p3' });
+
+    // 8. 5th lite_metal card -> Season End (END OF SEASON 1!)
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c8' });
+    expect(s.phase).toBe('ROUND_SUMMARY');
+    expect(s.announcement?.kind).toBe('SEASON_END');
+    expect(s.announcement?.season).toBe(1);
+    expect(s.announcement?.title).toBe('END OF SEASON 1!');
+    expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+    prevSeq = s.announcement!.seq;
+
+    // 9. ADVANCE_ROUND -> SEASON 2 BEGINS!
+    s = mustApply(s, { type: 'ADVANCE_ROUND', playerId: 'p1' });
+    expect(s.phase).toBe('AWAITING_CARD_PLAY');
+    expect(s.round).toBe(2);
+    expect(s.announcement?.kind).toBe('SEASON_START');
+    expect(s.announcement?.season).toBe(2);
+    expect(s.announcement?.title).toBe('SEASON 2 BEGINS!');
+    expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+    prevSeq = s.announcement!.seq;
+
+    const playOpenSeasonToEnd = (current: GameState): GameState => {
+      let next = current;
+      while (next.phase === 'AWAITING_CARD_PLAY') {
+        const pid = next.currentTurnPlayerId!;
+        const card = next.players.find((p) => p.id === pid)!.hand[0];
+        next = mustApply(next, { type: 'PLAY_CARD', playerId: pid, cardId: card.id });
+        if (next.phase === 'AUCTION_OPEN') {
+          next = mustApply(next, { type: 'OPEN_PASS', playerId: 'p1' });
+          next = mustApply(next, { type: 'OPEN_PASS', playerId: 'p2' });
+          next = mustApply(next, { type: 'OPEN_PASS', playerId: 'p3' });
+        }
+      }
+      return next;
+    };
+
+    // Seasons 2 -> 3 -> 4 -> GAME_OVER
+    for (const season of [2, 3, 4]) {
+      s = playOpenSeasonToEnd(s);
+      expect(s.phase).toBe('ROUND_SUMMARY');
+      expect(s.announcement?.kind).toBe('SEASON_END');
+      expect(s.announcement?.season).toBe(season);
+      expect(s.announcement?.title).toBe(`END OF SEASON ${season}!`);
+      expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+      prevSeq = s.announcement!.seq;
+
+      s = mustApply(s, { type: 'ADVANCE_ROUND', playerId: 'p1' });
+      if (season < 4) {
+        expect(s.phase).toBe('AWAITING_CARD_PLAY');
+        expect(s.round).toBe(season + 1);
+        expect(s.announcement?.kind).toBe('SEASON_START');
+        expect(s.announcement?.season).toBe(season + 1);
+        expect(s.announcement?.title).toBe(`SEASON ${season + 1} BEGINS!`);
+        expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+        prevSeq = s.announcement!.seq;
+      }
+    }
+
+    // 10. Game Over after Season 4
+    expect(s.phase).toBe('GAME_OVER');
+    expect(s.announcement?.kind).toBe('GAME_OVER');
+    expect(s.announcement?.season).toBe(4);
+    expect(s.announcement?.seq).toBeGreaterThan(prevSeq);
+    expect((s.announcement?.title ?? '').trim().length).toBeGreaterThan(0);
+  });
+});

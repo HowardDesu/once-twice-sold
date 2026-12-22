@@ -185,6 +185,24 @@ export interface RoundSummary {
   playerPayouts: PlayerRoundPayout[];
 }
 
+export type AnnouncementKind =
+  | 'SEASON_START'
+  | 'AUCTION_STYLE'
+  | 'SEASON_END'
+  | 'GAME_OVER';
+
+export interface GameAnnouncement {
+  seq: number;
+  kind: AnnouncementKind;
+  season: number; // 1..4
+  kicker: string;
+  title: string;
+  subtitle: string;
+  auctionType?: AuctionType;
+  artistId?: ArtistId;
+  accentColor?: string;
+}
+
 export interface LogEntry {
   id: string;
   timestamp: number;
@@ -207,6 +225,8 @@ export interface GameState {
   auction: AuctionState | null;
   lastAuctionResult: AuctionResult | null;
   roundSummaries: RoundSummary[];
+  announcement: GameAnnouncement | null;
+  nextAnnouncementSeq: number;
   log: LogEntry[];
   nextLogSeq: number;
 }
@@ -225,6 +245,7 @@ export interface SanitizedGameState {
   auction: SanitizedAuctionState | null;
   lastAuctionResult: AuctionResult | null;
   roundSummaries: RoundSummary[];
+  announcement: GameAnnouncement | null;
   log: LogEntry[];
 }
 

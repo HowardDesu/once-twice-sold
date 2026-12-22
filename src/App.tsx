@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { ActionPromptBanner } from './components/ActionPromptBanner';
+import { AnnouncementOverlay } from './components/AnnouncementOverlay';
 import { AuctionArena } from './components/AuctionArena';
 import { HandPanel } from './components/HandPanel';
 import { HistoryLogPanel } from './components/HistoryLogPanel';
@@ -8,6 +10,7 @@ import { MarketBoard } from './components/MarketBoard';
 import { PlayerStatusPanel } from './components/PlayerStatusPanel';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
 import { useGameRoom } from './hooks/useGameRoom';
+import { deriveActionPrompt } from './shared/prompts';
 import { GameAction } from './shared/types';
 
 type MobileTab = 'HAND' | 'PLAYERS' | 'LOG';
@@ -15,6 +18,7 @@ type MobileTab = 'HAND' | 'PLAYERS' | 'LOG';
 export const App: React.FC = () => {
   const room = useGameRoom();
   const [cashHidden, setCashHidden] = useState(false);
+  const [sfxEnabled, setSfxEnabled] = useState(true);
   const [mobileTab, setMobileTab] = useState<MobileTab>('HAND');
 
   // Auto-dismiss info toast after 3.5s
@@ -27,6 +31,12 @@ export const App: React.FC = () => {
   const activePlayer = room.state.players.find((p) => p.id === room.activeSeatId);
   const showHotSeatBar =
     room.isHost && room.room.hotSeatEnabled && room.state.players.length > 0;
+  const prompt = deriveActionPrompt(
+    room.state,
+    room.room,
+    room.activeSeatId ?? room.playerId,
+    room.isHost
+  );
 
   const dispatchGameAction = (action: GameAction) => {
     const targetPlayerId = room.activeSeatId ?? room.playerId ?? action.playerId;
@@ -37,6 +47,7 @@ export const App: React.FC = () => {
     <div className="app-shell">
       {room.state.phase === 'LOBBY' ? (
         <LobbyView
+          prompt={prompt}
           transport={room.transport}
           onChangeTransport={room.setTransport}
           connected={room.connected}
@@ -57,11 +68,20 @@ export const App: React.FC = () => {
           <header className="top-bar">
             <div className="top-bar-group">
               <strong>MODERN ART</strong>
-              <span className="badge badge-ink">R{room.state.round}/4</span>
+              <span className="badge badge-ink">S{room.state.round}/4</span>
               <span className="badge">{room.state.config.mode}</span>
               {!room.connected && <span className="badge badge-alert">RECONNECTING</span>}
             </div>
             <div className="top-bar-group">
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => setSfxEnabled((v) => !v)}
+                aria-pressed={sfxEnabled}
+                title="Toggle lo-fi announcement chimes"
+              >
+                {sfxEnabled ? 'SFX ON' : 'SFX OFF'}
+              </button>
               {activePlayer && (
                 <button
                   type="button"
@@ -100,11 +120,14 @@ export const App: React.FC = () => {
           )}
 
           <main className="game-main">
+            <ActionPromptBanner prompt={prompt} />
+
             <MarketBoard state={room.state} />
 
             <AuctionArena
               state={room.state}
               activePlayer={activePlayer}
+              prompt={prompt}
               onAction={dispatchGameAction}
             />
 
@@ -112,6 +135,7 @@ export const App: React.FC = () => {
               <HandPanel
                 state={room.state}
                 activePlayer={activePlayer}
+                prompt={prompt}
                 hiddenOnMobile={mobileTab !== 'HAND'}
                 onAction={dispatchGameAction}
               />
@@ -154,7 +178,7 @@ export const App: React.FC = () => {
           <RoundSummaryModal
             state={room.state}
             isHost={room.isHost}
-            canAdvance={Boolean(room.playerId || room.isHost)}
+            canAdvance={room.isHost}
             onAdvance={() =>
               dispatchGameAction({
                 type: 'ADVANCE_ROUND',
@@ -165,6 +189,11 @@ export const App: React.FC = () => {
           />
         </>
       )}
+
+      <AnnouncementOverlay
+        announcement={room.state.announcement}
+        sfxEnabled={sfxEnabled}
+      />
 
       {(room.error || room.info) && (
         <div className={`toast-bar ${room.error ? 'error' : ''}`} role="status">

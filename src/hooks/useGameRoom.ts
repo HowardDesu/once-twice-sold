@@ -390,7 +390,11 @@ export function useGameRoom(): UseGameRoomResult {
       else sendWs({ type: 'HOST_RESET_TO_LOBBY' });
     },
     sendGameAction: (action: GameAction, actAsPlayerId?: string) => {
-      const targetId = actAsPlayerId ?? action.playerId;
+      const fallbackAdvanceId = effectivePlayerId ?? effectiveState.players[0]?.id ?? '';
+      const targetId =
+        action.type === 'ADVANCE_ROUND'
+          ? (actAsPlayerId ?? (action.playerId || fallbackAdvanceId))
+          : (actAsPlayerId ?? action.playerId);
       if (isOffline) {
         dispatchOffline({ type: 'GAME_ACTION', action: { ...action, playerId: targetId } });
       } else {

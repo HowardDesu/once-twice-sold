@@ -98,36 +98,44 @@ export const ARTIST_MAP: Record<ArtistId, ArtistDefinition> = ARTISTS.reduce(
 
 export const ARTIST_IDS: ArtistId[] = ARTISTS.map((a) => a.id);
 
-export const AUCTION_LABELS: Record<AuctionType, { name: string; short: string; symbol: string; hint: string }> = {
+export const AUCTION_LABELS: Record<
+  AuctionType,
+  { name: string; loudTitle: string; short: string; symbol: string; hint: string }
+> = {
   OPEN: {
-    name: 'Open Auction',
+    name: 'Open Bid',
+    loudTitle: 'OPEN BID',
     short: 'OPEN',
     symbol: '▲',
-    hint: 'Outbid freely in any order. Highest bidder pays auctioneer (or bank if self).',
+    hint: 'Anyone may outbid freely in any order. Highest bidder pays auctioneer (or bank if self).',
   },
   ONCE_AROUND: {
     name: 'Once Around',
+    loudTitle: 'ONCE AROUND',
     short: 'ONCE',
     symbol: '↻',
-    hint: 'Clockwise single bid or pass starting left of auctioneer. Auctioneer acts last.',
+    hint: 'One bid or pass clockwise starting left of auctioneer. Auctioneer acts last.',
   },
   HIDDEN: {
-    name: 'Sealed Bid',
-    short: 'SEAL',
+    name: 'Blind Bid',
+    loudTitle: 'BLIND BID',
+    short: 'BLIND',
     symbol: '■',
-    hint: 'Everyone submits a secret bid. Ties go to auctioneer or closest clockwise.',
+    hint: 'All collectors secretly lock a bid simultaneously. Ties go to auctioneer or closest clockwise.',
   },
   FIXED_PRICE: {
     name: 'Fixed Price',
+    loudTitle: 'FIXED PRICE',
     short: 'FIX$',
     symbol: '$',
-    hint: 'Auctioneer sets one price. First player clockwise to buy wins; else auctioneer buys.',
+    hint: 'Auctioneer sets one price. First collector clockwise to buy wins; else auctioneer buys from bank.',
   },
   DOUBLE: {
     name: 'Double Auction',
+    loudTitle: 'DOUBLE AUCTION',
     short: '2×',
     symbol: '⇄',
-    hint: 'Pair with a non-Double card of the same artist to sell both under its auction type.',
+    hint: 'Pair with a non-Double painting of the same artist to sell both under the 2nd card style.',
   },
 };
 

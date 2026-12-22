@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { ARTISTS, ARTIST_MAP } from '../shared/constants';
+import { ActionPrompt } from '../shared/prompts';
 import { ArtistId, GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
 
 interface HandPanelProps {
   state: SanitizedGameState;
   activePlayer: SanitizedPlayerState | undefined;
+  prompt: ActionPrompt;
   hiddenOnMobile?: boolean;
   onAction: (action: GameAction) => void;
 }
@@ -13,21 +15,31 @@ interface HandPanelProps {
 export const HandPanel: React.FC<HandPanelProps> = ({
   state,
   activePlayer,
+  prompt,
   hiddenOnMobile,
   onAction,
 }) => {
   const [filter, setFilter] = useState<'ALL' | ArtistId>('ALL');
 
   const isMyCardPlayTurn = Boolean(
-    activePlayer && state.phase === 'AWAITING_CARD_PLAY' && state.currentTurnPlayerId === activePlayer.id
+    prompt.canViewerAct &&
+      activePlayer &&
+      state.phase === 'AWAITING_CARD_PLAY' &&
+      state.currentTurnPlayerId === activePlayer.id
   );
+  const isLockedCardPlay = state.phase === 'AWAITING_CARD_PLAY' && !prompt.canViewerAct;
+
   const doubleAuction =
     state.phase === 'AUCTION_DOUBLE_OFFER' && state.auction?.kind === 'DOUBLE_OFFER'
       ? state.auction
       : null;
   const isMyDoubleOffer = Boolean(
-    activePlayer && doubleAuction && doubleAuction.offerTurnPlayerId === activePlayer.id
+    prompt.canViewerAct &&
+      activePlayer &&
+      doubleAuction &&
+      doubleAuction.offerTurnPlayerId === activePlayer.id
   );
+  const isWaitingDouble = state.phase === 'AUCTION_DOUBLE_OFFER' && !prompt.canViewerAct;
 
   const sortedHand = useMemo(() => {
     if (!activePlayer) return [];
@@ -58,8 +70,16 @@ export const HandPanel: React.FC<HandPanelProps> = ({
           Hand // {activePlayer.name} ({activePlayer.hand.length})
         </span>
         {isMyCardPlayTurn && <span className="badge badge-ink">TAP CARD TO SELL</span>}
+        {isLockedCardPlay && <span className="badge">[LOCKED]</span>}
         {isMyDoubleOffer && <span className="badge badge-accent">PAIR OR PASS</span>}
+        {isWaitingDouble && <span className="badge">[WAITING]</span>}
       </div>
+
+      {isLockedCardPlay && prompt.lockReason && (
+        <div className="prompt-lock-line" style={{ marginBottom: 8 }}>
+          [LOCKED] {prompt.lockReason}
+        </div>
+      )}
 
       <div className="filter-pills">
         <button
@@ -101,7 +121,8 @@ export const HandPanel: React.FC<HandPanelProps> = ({
                 card.auctionType !== 'DOUBLE'
             );
             const interactive = isMyCardPlayTurn || eligibleForDouble;
-            const dimmed = isMyDoubleOffer && !eligibleForDouble;
+            const dimmed =
+              isLockedCardPlay || isWaitingDouble || (isMyDoubleOffer && !eligibleForDouble);
             const handlePlay = () => {
               if (isMyCardPlayTurn) {
                 onAction({ type: 'PLAY_CARD', playerId: activePlayer.id, cardId: card.id });

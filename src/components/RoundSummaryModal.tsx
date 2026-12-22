@@ -1,11 +1,11 @@
 import React from 'react';
-import { ARTISTS } from '../shared/constants';
+import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
 
 interface RoundSummaryModalProps {
   state: SanitizedGameState;
   isHost: boolean;
-  canAdvance: boolean;
+  canAdvance?: boolean;
   onAdvance: () => void;
   onResetToLobby: () => void;
 }
@@ -13,7 +13,6 @@ interface RoundSummaryModalProps {
 export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   state,
   isHost,
-  canAdvance,
   onAdvance,
   onResetToLobby,
 }) => {
@@ -21,16 +20,41 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
     const summary = state.roundSummaries[state.roundSummaries.length - 1];
     if (!summary) return null;
 
+    const endReasonText =
+      summary.endedReason === 'LIMIT_REACHED'
+        ? `${state.config.fifthCardLimit}TH CARD HIT`
+        : 'HANDS EMPTY';
+
     return (
       <div className="modal-backdrop">
         <div className="modal-card">
-          <div className="panel-header">
-            <span>Round {summary.round} Valuation Complete</span>
-            <span className="badge badge-ink">
-              {summary.endedReason === 'LIMIT_REACHED'
-                ? `${state.config.fifthCardLimit}TH CARD HIT`
-                : 'HANDS EMPTY'}
-            </span>
+          <div className="season-end-hero">
+            <div className="flex-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+              <span className="badge badge-ink">SEASON {summary.round}/4 COMPLETE</span>
+              <span className="badge badge-alert">{endReasonText}</span>
+            </div>
+            <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 900, letterSpacing: '0.06em' }}>
+              END OF SEASON {summary.round}!
+            </h2>
+            <div className="status-pills">
+              {summary.rankings.length === 0 ? (
+                <span className="badge">NO ARTISTS RANKED</span>
+              ) : (
+                summary.rankings.map((artistId, idx) => {
+                  const artist = ARTIST_MAP[artistId];
+                  const tileVal = summary.roundTileValues[artistId];
+                  return (
+                    <span
+                      key={artistId}
+                      className="badge"
+                      style={{ borderLeft: `4px solid ${artist.accentColor}` }}
+                    >
+                      #{idx + 1} {artist.name} (+${tileVal})
+                    </span>
+                  );
+                })
+              )}
+            </div>
           </div>
 
           <div className="market-scroll" style={{ marginBottom: 14 }}>
@@ -39,7 +63,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 <tr>
                   <th>Artist</th>
                   <th>Count</th>
-                  <th>Round Tile</th>
+                  <th>Season Tile</th>
                   <th>Payout / Card</th>
                 </tr>
               </thead>
@@ -101,17 +125,21 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
 
           <div className="flex-row" style={{ justifyContent: 'space-between' }}>
             <span className="muted" style={{ fontSize: 11 }}>
-              {summary.round < 4
-                ? `Next: Round ${summary.round + 1} (${summary.round === 3 ? 'no new cards dealt' : 'fresh deal'}).`
-                : 'Ready to reveal final wealth standings!'}
+              {!isHost
+                ? summary.round < 4
+                  ? `WAITING FOR HOST TO START SEASON ${summary.round + 1}`
+                  : 'WAITING FOR HOST TO REVEAL RESULTS'
+                : summary.round < 4
+                  ? `Next: Season ${summary.round + 1} (${summary.round === 3 ? 'no new cards dealt' : 'fresh deal'}).`
+                  : 'Ready to reveal final wealth standings!'}
             </span>
             <button
               type="button"
               className="btn-primary"
-              disabled={!canAdvance}
+              disabled={!isHost}
               onClick={onAdvance}
             >
-              {summary.round < 4 ? `Start Round ${summary.round + 1}` : 'Show Final Results'}
+              {summary.round < 4 ? `Start Season ${summary.round + 1}` : 'Show Final Results'}
             </button>
           </div>
         </div>

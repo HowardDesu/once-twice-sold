@@ -1,15 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { ActionPrompt } from '../shared/prompts';
 import { GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
 
 interface AuctionArenaProps {
   state: SanitizedGameState;
   activePlayer: SanitizedPlayerState | undefined;
+  prompt: ActionPrompt;
   onAction: (action: GameAction) => void;
 }
 
-export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer, onAction }) => {
+export const AuctionArena: React.FC<AuctionArenaProps> = ({
+  state,
+  activePlayer,
+  prompt,
+  onAction,
+}) => {
   const [bidInput, setBidInput] = useState<string>('1');
   const [fixedInput, setFixedInput] = useState<string>('10');
   const [hiddenInput, setHiddenInput] = useState<string>('0');
@@ -56,7 +63,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
   ) : null;
 
   if (state.phase === 'AWAITING_CARD_PLAY') {
-    const isMyTurn = activePlayer && state.currentTurnPlayerId === activePlayer.id;
+    const isMyTurn = Boolean(
+      prompt.canViewerAct && activePlayer && state.currentTurnPlayerId === activePlayer.id
+    );
     return (
       <section className="panel">
         <div className="panel-header">
@@ -77,6 +86,11 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
             </>
           )}
         </p>
+        {!prompt.canViewerAct && prompt.lockReason && (
+          <div className="lock-box" style={{ marginTop: 10 }}>
+            [LOCKED] {prompt.lockReason}
+          </div>
+        )}
       </section>
     );
   }
@@ -84,8 +98,11 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
   if (!auction) return null;
 
   if (auction.kind === 'DOUBLE_OFFER') {
-    const isMyTurn = activePlayer && auction.offerTurnPlayerId === activePlayer.id;
+    const isMyTurn = Boolean(
+      prompt.canViewerAct && activePlayer && auction.offerTurnPlayerId === activePlayer.id
+    );
     const artist = ARTIST_MAP[auction.firstCard.artist];
+    const doubleInfo = AUCTION_LABELS.DOUBLE;
     const hasMatch = activePlayer
       ? activePlayer.hand.some(
           (c) => c.artist === auction.firstCard.artist && c.auctionType !== 'DOUBLE'
@@ -93,6 +110,12 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
       : false;
     return (
       <section className="panel">
+        <div className="loud-style-banner" style={{ borderLeftColor: artist.accentColor }}>
+          <div className="loud-style-title">
+            {doubleInfo.symbol} {doubleInfo.loudTitle}
+          </div>
+          <span className="badge badge-ink">DOUBLE LOT</span>
+        </div>
         <div className="panel-header">
           <span>Double Auction // Pairing Offer</span>
           <span className={`badge ${isMyTurn ? 'badge-ink' : ''}`}>
@@ -115,11 +138,12 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                 {state.roundArtistCounts[artist.id]}/{state.config.fifthCardLimit} ON TABLE
               </span>
             </div>
-            {isMyTurn && (
+            {activePlayer && (
               <div className="flex-row">
                 <button
                   type="button"
                   className="btn-primary"
+                  disabled={!prompt.canViewerAct || !isMyTurn}
                   onClick={() =>
                     onAction({ type: 'DECLINE_DOUBLE_SECOND', playerId: activePlayer.id })
                   }
@@ -133,6 +157,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                 </span>
               </div>
             )}
+            {!prompt.canViewerAct && prompt.lockReason && (
+              <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+            )}
           </div>
         </div>
       </section>
@@ -141,16 +168,27 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
 
   const auctionType = auction.kind;
   const info = AUCTION_LABELS[auctionType];
+  const lotArtist = ARTIST_MAP[auction.lotCards[0].artist];
+  const lotLabel = auction.lotCards.length > 1 ? 'DOUBLE LOT' : 'SINGLE LOT';
   const myCash = activePlayer?.cash ?? 0;
 
   return (
     <section className="panel">
+      <div className="loud-style-banner" style={{ borderLeftColor: lotArtist.accentColor }}>
+        <div className="loud-style-title">
+          {info.symbol} {info.loudTitle}
+        </div>
+        <span className="badge badge-ink">
+          {auction.lotCards.length > 1 ? `${lotLabel} (${auction.lotCards.length})` : lotLabel}
+        </span>
+      </div>
+
       <div className="panel-header">
         <span>
-          {info.symbol} {info.name} // Auctioneer: {playerName(auction.auctioneerId)}
+          {info.name} // Auctioneer: {playerName(auction.auctioneerId)}
         </span>
-        <span className="badge badge-ink">
-          {auction.lotCards.length > 1 ? `DOUBLE LOT (${auction.lotCards.length})` : 'SINGLE LOT'}
+        <span className={`badge ${prompt.canViewerAct ? 'badge-ink' : ''}`}>
+          {prompt.viewerBadge}
         </span>
       </div>
 
@@ -171,7 +209,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
             {info.hint}
           </div>
 
-          {auction.kind === 'OPEN' && activePlayer && (
+          {auction.kind === 'OPEN' && (
             <>
               <div className="status-pills">
                 <span className="badge badge-ink">HIGH BID: ${auction.currentBid}</span>
@@ -184,72 +222,95 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                 </span>
               </div>
 
-              <div className="quick-bids">
-                {[1, 2, 5, 10, 20].map((inc) => {
-                  const next = auction.currentBid + inc;
-                  return (
+              {activePlayer && auction.passedPlayerIds.includes(activePlayer.id) && (
+                <div className="badge badge-alert" style={{ alignSelf: 'flex-start', padding: '4px 8px' }}>
+                  YOU PASSED AT ${auction.currentBid}
+                </div>
+              )}
+
+              {activePlayer && (
+                <>
+                  <div className="quick-bids">
+                    {[1, 2, 5, 10, 20].map((inc) => {
+                      const next = auction.currentBid + inc;
+                      return (
+                        <button
+                          key={inc}
+                          type="button"
+                          className="btn-sm"
+                          disabled={
+                            !prompt.canViewerAct ||
+                            next > myCash ||
+                            auction.highestBidderId === activePlayer.id
+                          }
+                          onClick={() =>
+                            onAction({ type: 'OPEN_BID', playerId: activePlayer.id, amount: next })
+                          }
+                        >
+                          +${inc} (${next})
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="bid-row">
+                    <input
+                      type="number"
+                      min={auction.currentBid + 1}
+                      max={myCash}
+                      value={bidInput}
+                      onChange={(e) => setBidInput(e.target.value)}
+                      disabled={
+                        !prompt.canViewerAct || auction.highestBidderId === activePlayer.id
+                      }
+                    />
                     <button
-                      key={inc}
                       type="button"
-                      className="btn-sm"
-                      disabled={next > myCash || auction.highestBidderId === activePlayer.id}
+                      className="btn-primary"
+                      disabled={
+                        !prompt.canViewerAct ||
+                        auction.highestBidderId === activePlayer.id ||
+                        Number(bidInput) <= auction.currentBid ||
+                        Number(bidInput) > myCash
+                      }
                       onClick={() =>
-                        onAction({ type: 'OPEN_BID', playerId: activePlayer.id, amount: next })
+                        onAction({
+                          type: 'OPEN_BID',
+                          playerId: activePlayer.id,
+                          amount: Math.floor(Number(bidInput)),
+                        })
                       }
                     >
-                      +${inc} (${next})
+                      Bid
                     </button>
-                  );
-                })}
-              </div>
+                    <button
+                      type="button"
+                      disabled={
+                        !prompt.canViewerAct ||
+                        auction.highestBidderId === activePlayer.id ||
+                        auction.passedPlayerIds.includes(activePlayer.id)
+                      }
+                      onClick={() => onAction({ type: 'OPEN_PASS', playerId: activePlayer.id })}
+                    >
+                      {auction.passedPlayerIds.includes(activePlayer.id) ? 'Passed' : 'Pass'}
+                    </button>
+                  </div>
+                </>
+              )}
 
-              <div className="bid-row">
-                <input
-                  type="number"
-                  min={auction.currentBid + 1}
-                  max={myCash}
-                  value={bidInput}
-                  onChange={(e) => setBidInput(e.target.value)}
-                  disabled={auction.highestBidderId === activePlayer.id}
-                />
-                <button
-                  type="button"
-                  className="btn-primary"
-                  disabled={
-                    auction.highestBidderId === activePlayer.id ||
-                    Number(bidInput) <= auction.currentBid ||
-                    Number(bidInput) > myCash
-                  }
-                  onClick={() =>
-                    onAction({
-                      type: 'OPEN_BID',
-                      playerId: activePlayer.id,
-                      amount: Math.floor(Number(bidInput)),
-                    })
-                  }
-                >
-                  Bid
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    auction.highestBidderId === activePlayer.id ||
-                    auction.passedPlayerIds.includes(activePlayer.id)
-                  }
-                  onClick={() => onAction({ type: 'OPEN_PASS', playerId: activePlayer.id })}
-                >
-                  {auction.passedPlayerIds.includes(activePlayer.id) ? 'Passed' : 'Pass'}
-                </button>
-              </div>
               {auction.passedPlayerIds.length > 0 && (
                 <div className="muted" style={{ fontSize: 11 }}>
                   Passed: {auction.passedPlayerIds.map((pid) => playerName(pid)).join(', ')}
                 </div>
               )}
+
+              {!prompt.canViewerAct && prompt.lockReason && (
+                <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+              )}
             </>
           )}
 
-          {auction.kind === 'ONCE_AROUND' && activePlayer && (
+          {auction.kind === 'ONCE_AROUND' && (
             <>
               <div className="status-pills">
                 <span className="badge badge-ink">HIGH BID: ${auction.currentBid}</span>
@@ -272,7 +333,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                   );
                 })}
               </div>
-              {auction.turnQueue[auction.queueIndex] === activePlayer.id ? (
+              {activePlayer && (
                 <>
                   <div className="quick-bids">
                     {[1, 5, 10].map((inc) => {
@@ -282,7 +343,11 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                           key={inc}
                           type="button"
                           className="btn-sm"
-                          disabled={next > myCash}
+                          disabled={
+                            !prompt.canViewerAct ||
+                            auction.turnQueue[auction.queueIndex] !== activePlayer.id ||
+                            next > myCash
+                          }
                           onClick={() =>
                             onAction({ type: 'ONCE_BID', playerId: activePlayer.id, amount: next })
                           }
@@ -298,12 +363,21 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                       min={auction.currentBid + 1}
                       max={myCash}
                       value={bidInput}
+                      disabled={
+                        !prompt.canViewerAct ||
+                        auction.turnQueue[auction.queueIndex] !== activePlayer.id
+                      }
                       onChange={(e) => setBidInput(e.target.value)}
                     />
                     <button
                       type="button"
                       className="btn-primary"
-                      disabled={Number(bidInput) <= auction.currentBid || Number(bidInput) > myCash}
+                      disabled={
+                        !prompt.canViewerAct ||
+                        auction.turnQueue[auction.queueIndex] !== activePlayer.id ||
+                        Number(bidInput) <= auction.currentBid ||
+                        Number(bidInput) > myCash
+                      }
                       onClick={() =>
                         onAction({
                           type: 'ONCE_BID',
@@ -316,21 +390,24 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                     </button>
                     <button
                       type="button"
+                      disabled={
+                        !prompt.canViewerAct ||
+                        auction.turnQueue[auction.queueIndex] !== activePlayer.id
+                      }
                       onClick={() => onAction({ type: 'ONCE_PASS', playerId: activePlayer.id })}
                     >
                       Pass
                     </button>
                   </div>
                 </>
-              ) : (
-                <p className="muted" style={{ margin: 0, fontSize: 11 }}>
-                  Waiting for <strong>{playerName(auction.turnQueue[auction.queueIndex])}</strong>.
-                </p>
+              )}
+              {!prompt.canViewerAct && prompt.lockReason && (
+                <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
               )}
             </>
           )}
 
-          {auction.kind === 'HIDDEN' && activePlayer && (
+          {auction.kind === 'HIDDEN' && (
             <>
               <div className="status-pills">
                 {state.players.map((p) => {
@@ -342,9 +419,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                   );
                 })}
               </div>
-              {auction.submittedPlayerIds.includes(activePlayer.id) ? (
+              {activePlayer && auction.submittedPlayerIds.includes(activePlayer.id) ? (
                 <p style={{ margin: 0 }}>
-                  Your secret bid is locked
+                  Your blind bid is locked
                   {auction.mySubmittedBid !== null ? (
                     <>
                       {' '}
@@ -353,19 +430,24 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                   ) : null}
                   . Waiting for remaining collectors.
                 </p>
-              ) : (
+              ) : activePlayer ? (
                 <div className="bid-row">
                   <input
                     type="number"
                     min={0}
                     max={myCash}
                     value={hiddenInput}
+                    disabled={!prompt.canViewerAct}
                     onChange={(e) => setHiddenInput(e.target.value)}
                   />
                   <button
                     type="button"
                     className="btn-primary"
-                    disabled={Number(hiddenInput) < 0 || Number(hiddenInput) > myCash}
+                    disabled={
+                      !prompt.canViewerAct ||
+                      Number(hiddenInput) < 0 ||
+                      Number(hiddenInput) > myCash
+                    }
                     onClick={() =>
                       onAction({
                         type: 'HIDDEN_SUBMIT_BID',
@@ -374,54 +456,65 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                       })
                     }
                   >
-                    Lock Secret Bid
+                    Lock Blind Bid
                   </button>
                 </div>
+              ) : null}
+              {!prompt.canViewerAct && prompt.lockReason && (
+                <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
               )}
             </>
           )}
 
-          {auction.kind === 'FIXED_PRICE' && activePlayer && (
+          {auction.kind === 'FIXED_PRICE' && (
             <>
               {auction.substep === 'SET_PRICE' ? (
-                auction.auctioneerId === activePlayer.id ? (
-                  <>
-                    <div className="muted" style={{ fontSize: 11 }}>
-                      Set a Fixed Price between ${myCash > 0 ? 1 : 0} and ${myCash}. If all pass,
-                      you must buy from the Bank.
-                    </div>
-                    <div className="bid-row">
-                      <input
-                        type="number"
-                        min={myCash > 0 ? 1 : 0}
-                        max={myCash}
-                        value={fixedInput}
-                        onChange={(e) => setFixedInput(e.target.value)}
-                      />
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        disabled={
-                          Number(fixedInput) < (myCash > 0 ? 1 : 0) || Number(fixedInput) > myCash
-                        }
-                        onClick={() =>
-                          onAction({
-                            type: 'FIXED_SET_PRICE',
-                            playerId: activePlayer.id,
-                            price: Math.floor(Number(fixedInput)),
-                          })
-                        }
-                      >
-                        Set Price
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <p style={{ margin: 0 }}>
-                    Waiting for Auctioneer <strong>{playerName(auction.auctioneerId)}</strong> to
-                    set the price.
-                  </p>
-                )
+                <>
+                  {activePlayer && auction.auctioneerId === activePlayer.id ? (
+                    <>
+                      <div className="muted" style={{ fontSize: 11 }}>
+                        Set a Fixed Price between ${myCash > 0 ? 1 : 0} and ${myCash}. If all pass,
+                        you must buy from the Bank.
+                      </div>
+                      <div className="bid-row">
+                        <input
+                          type="number"
+                          min={myCash > 0 ? 1 : 0}
+                          max={myCash}
+                          value={fixedInput}
+                          disabled={!prompt.canViewerAct}
+                          onChange={(e) => setFixedInput(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={
+                            !prompt.canViewerAct ||
+                            Number(fixedInput) < (myCash > 0 ? 1 : 0) ||
+                            Number(fixedInput) > myCash
+                          }
+                          onClick={() =>
+                            onAction({
+                              type: 'FIXED_SET_PRICE',
+                              playerId: activePlayer.id,
+                              price: Math.floor(Number(fixedInput)),
+                            })
+                          }
+                        >
+                          Set Price
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <p style={{ margin: 0 }}>
+                      Waiting for Auctioneer <strong>{playerName(auction.auctioneerId)}</strong> to
+                      set the price.
+                    </p>
+                  )}
+                  {!prompt.canViewerAct && prompt.lockReason && (
+                    <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+                  )}
+                </>
               ) : (
                 <>
                   <div className="status-pills">
@@ -441,12 +534,17 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                       </span>
                     ))}
                   </div>
-                  {auction.turnQueue[auction.queueIndex] === activePlayer.id ? (
+                  {activePlayer && (
                     <div className="flex-row">
                       <button
                         type="button"
                         className="btn-primary"
-                        disabled={auction.price === null || myCash < auction.price}
+                        disabled={
+                          !prompt.canViewerAct ||
+                          auction.turnQueue[auction.queueIndex] !== activePlayer.id ||
+                          auction.price === null ||
+                          myCash < auction.price
+                        }
                         onClick={() =>
                           onAction({ type: 'FIXED_BUY', playerId: activePlayer.id })
                         }
@@ -455,6 +553,10 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                       </button>
                       <button
                         type="button"
+                        disabled={
+                          !prompt.canViewerAct ||
+                          auction.turnQueue[auction.queueIndex] !== activePlayer.id
+                        }
                         onClick={() =>
                           onAction({ type: 'FIXED_PASS', playerId: activePlayer.id })
                         }
@@ -462,11 +564,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({ state, activePlayer,
                         Pass
                       </button>
                     </div>
-                  ) : (
-                    <p className="muted" style={{ margin: 0, fontSize: 11 }}>
-                      Waiting for{' '}
-                      <strong>{playerName(auction.turnQueue[auction.queueIndex])}</strong>.
-                    </p>
+                  )}
+                  {!prompt.canViewerAct && prompt.lockReason && (
+                    <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
                   )}
                 </>
               )}

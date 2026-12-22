@@ -18,6 +18,7 @@ import {
   Card,
   CustomArtItem,
   GameAction,
+  GameAnnouncement,
   GameConfig,
   GameState,
   LogEntry,
@@ -58,6 +59,14 @@ function appendLog(
     kind,
   });
   state.nextLogSeq += 1;
+}
+
+function setAnnouncement(state: GameState, payload: Omit<GameAnnouncement, 'seq'>): void {
+  state.announcement = {
+    seq: state.nextAnnouncementSeq,
+    ...payload,
+  };
+  state.nextAnnouncementSeq += 1;
 }
 
 function getPlayer(state: GameState, playerId: string): PlayerState | undefined {
@@ -131,6 +140,8 @@ export function createLobbyState(config?: Partial<GameConfig>): GameState {
     auction: null,
     lastAuctionResult: null,
     roundSummaries: [],
+    announcement: null,
+    nextAnnouncementSeq: 1,
     log: [],
     nextLogSeq: 1,
   };
@@ -187,6 +198,8 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
     auction: null,
     lastAuctionResult: null,
     roundSummaries: [],
+    announcement: null,
+    nextAnnouncementSeq: 1,
     log: [],
     nextLogSeq: 1,
   };
@@ -197,7 +210,14 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
     `Auction opened (${state.config.mode}, ${players.length} collectors, $${state.config.startingCash} start, limit ${state.config.fifthCardLimit} cards).`,
     'ROUND'
   );
-  appendLog(state, `Round 1 begins. ${players[0].name} plays first.`, 'INFO');
+  appendLog(state, `Season 1 begins. ${players[0].name} plays first.`, 'INFO');
+  setAnnouncement(state, {
+    kind: 'SEASON_START',
+    season: 1,
+    kicker: 'AUCTION OPENED',
+    title: 'SEASON 1 BEGINS!',
+    subtitle: `${players[0].name} chooses the first painting.`,
+  });
   return { ok: true, state };
 }
 
@@ -317,7 +337,17 @@ function resolveEndOfRound(
           .map((id, i) => `${i + 1}. ${ARTIST_MAP[id].name} (+$${roundTileValues[id]} -> $${payoutPerCard[id]}/card)`)
           .join(' | ')
       : 'No paintings sold.';
-  appendLog(state, `Round ${state.round} ended! ${rankingText}`, 'ROUND');
+  appendLog(state, `Season ${state.round} ended! ${rankingText}`, 'ROUND');
+  setAnnouncement(state, {
+    kind: 'SEASON_END',
+    season: state.round,
+    kicker:
+      endedReason === 'LIMIT_REACHED'
+        ? `${state.config.fifthCardLimit}TH CARD HIT — SEASON OVER`
+        : 'ALL HANDS EMPTY — SEASON OVER',
+    title: `END OF SEASON ${state.round}!`,
+    subtitle: rankingText,
+  });
 }
 
 function startAuctionForType(
@@ -327,9 +357,24 @@ function startAuctionForType(
   auctioneerId: string
 ): void {
   const auctioneer = getPlayer(state, auctioneerId)!;
+  const artist = ARTIST_MAP[lotCards[0].artist];
   const lotLabel = lotCards.length === 2
-    ? `DOUBLE ${ARTIST_MAP[lotCards[0].artist].name}`
-    : ARTIST_MAP[lotCards[0].artist].name;
+    ? `DOUBLE ${artist.name}`
+    : artist.name;
+
+  setAnnouncement(state, {
+    kind: 'AUCTION_STYLE',
+    season: state.round,
+    kicker: `SEASON ${state.round} // ${auctioneer.name} · ${artist.name}`,
+    title:
+      lotCards.length > 1
+        ? `DOUBLE · ${AUCTION_LABELS[auctionType].loudTitle}!`
+        : `${AUCTION_LABELS[auctionType].loudTitle}!`,
+    subtitle: AUCTION_LABELS[auctionType].hint,
+    auctionType,
+    artistId: lotCards[0].artist,
+    accentColor: artist.accentColor,
+  });
 
   if (auctionType === 'OPEN') {
     state.phase = 'AUCTION_OPEN';
@@ -528,6 +573,16 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       }
 
       if (card.auctionType === 'DOUBLE') {
+        setAnnouncement(state, {
+          kind: 'AUCTION_STYLE',
+          season: state.round,
+          kicker: `SEASON ${state.round} // ${player.name} PLAYED ${artist.name}`,
+          title: 'DOUBLE AUCTION!',
+          subtitle: AUCTION_LABELS.DOUBLE.hint,
+          auctionType: 'DOUBLE',
+          artistId: card.artist,
+          accentColor: artist.accentColor,
+        });
         state.phase = 'AUCTION_DOUBLE_OFFER';
         state.auction = {
           kind: 'DOUBLE_OFFER',
@@ -610,6 +665,9 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
     case 'OPEN_BID': {
       if (state.phase !== 'AUCTION_OPEN' || state.auction?.kind !== 'OPEN') {
         return { ok: false, error: 'No Open Auction active.' };
+      }
+      if (state.auction.highestBidderId === player.id) {
+        return { ok: false, error: 'You already hold the highest bid.' };
       }
       const err = validateWholeDollar(action.amount, player.cash, state.auction.currentBid + 1);
       if (err) return { ok: false, error: err };
@@ -850,6 +908,13 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
         const topCash = sorted[0]?.cash ?? 0;
         const winners = sorted.filter((p) => p.cash === topCash).map((p) => p.name);
         appendLog(state, `Game Over! Winner: ${winners.join(' & ')} ($${topCash}).`, 'ROUND');
+        setAnnouncement(state, {
+          kind: 'GAME_OVER',
+          season: 4,
+          kicker: 'END OF SEASON 4 // FINAL STANDINGS',
+          title: `${winners.join(' & ').toUpperCase()} WINS!`,
+          subtitle: `Winning wealth: $${topCash}.`,
+        });
         return { ok: true, state };
       }
 
@@ -860,7 +925,7 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       const dealt = dealRoundCards(state, state.round);
 
       if (allHandsEmpty(state)) {
-        appendLog(state, `Round ${state.round} begins with no cards left in hands — scoring immediately.`, 'ROUND');
+        appendLog(state, `Season ${state.round} begins with no cards left in hands — scoring immediately.`, 'ROUND');
         resolveEndOfRound(state, state.lastRoundEndedByPlayerId, 'ALL_HANDS_EMPTY');
         return { ok: true, state };
       }
@@ -877,9 +942,16 @@ export function applyGameAction(current: GameState, action: GameAction): Transit
       const starter = getPlayer(state, nextStarter)!;
       appendLog(
         state,
-        `Round ${state.round} begins (${dealt > 0 ? `+${dealt} cards dealt each` : 'no new cards dealt'}). ${starter.name} plays first.`,
+        `Season ${state.round} begins (${dealt > 0 ? `+${dealt} cards dealt each` : 'no new cards dealt'}). ${starter.name} plays first.`,
         'ROUND'
       );
+      setAnnouncement(state, {
+        kind: 'SEASON_START',
+        season: state.round,
+        kicker: dealt > 0 ? `+${dealt} CARDS DEALT EACH` : 'FINAL SEASON — NO NEW CARDS',
+        title: `SEASON ${state.round} BEGINS!`,
+        subtitle: `${starter.name} chooses the first painting.`,
+      });
       return { ok: true, state };
     }
   }
@@ -950,6 +1022,7 @@ export function sanitizeStateForViewer(
     auction,
     lastAuctionResult: state.lastAuctionResult,
     roundSummaries: state.roundSummaries,
+    announcement: state.announcement,
     log: state.log.slice(-120),
   };
 }

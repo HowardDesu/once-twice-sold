@@ -267,6 +267,28 @@ export class RoomManager {
         return;
       }
       case 'GAME_ACTION': {
+        if (msg.action.type === 'ADVANCE_ROUND') {
+          if (!this.requireHost(session, socket)) return;
+          const actorPlayerId =
+            this.state.players.length > 0
+              ? (session.playerId ?? this.state.players[0].id)
+              : session.playerId;
+          if (!actorPlayerId) {
+            this.send(socket, { type: 'ERROR', message: 'No active players in room.' });
+            return;
+          }
+          const result = applyGameAction(this.state, {
+            ...msg.action,
+            playerId: actorPlayerId,
+          });
+          if (!result.ok) {
+            this.send(socket, { type: 'ERROR', message: result.error });
+            return;
+          }
+          this.state = result.state;
+          this.broadcast();
+          return;
+        }
         const isHost = this.isHost(session);
         const requestedPlayerId = msg.actAsPlayerId ?? session.playerId;
         if (!requestedPlayerId) {
