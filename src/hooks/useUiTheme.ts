@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
 
-export type UiThemeId = 'cozy' | 'woodland' | 'sakura' | 'toybox';
+export type UiThemeId =
+  | 'cozy'
+  | 'woodland'
+  | 'sakura'
+  | 'toybox'
+  | 'original'
+  | 'pixel'
+  | 'animated'
+  | 'deco';
 
 export interface UiThemeMeta {
   id: UiThemeId;
@@ -78,10 +86,75 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     qrLight: '#ffffff',
     pageTitle: '🎲 Modern Art — Retro Toybox',
   },
+  {
+    id: 'original',
+    label: 'Original Mono',
+    shortLabel: 'Mono',
+    tagline: 'Brutalist grid & monospace',
+    icon: '⬛',
+    swatchTable: '#f6f5f0',
+    swatchCard: '#ffffff',
+    swatchAccent: '#111111',
+    swatchInk: '#111111',
+    qrDark: '#111111',
+    qrLight: '#ffffff',
+    pageTitle: 'MODERN ART // GALLERY',
+  },
+  {
+    id: 'pixel',
+    label: '8-Bit Arcade',
+    shortLabel: 'Pixel',
+    tagline: 'CRT scanlines & pixel font',
+    icon: '👾',
+    swatchTable: '#16162e',
+    swatchCard: '#24244a',
+    swatchAccent: '#4ade80',
+    swatchInk: '#38bdf8',
+    qrDark: '#16162e',
+    qrLight: '#f8fafc',
+    pageTitle: '👾 MODERN ART — 8-BIT ARCADE',
+  },
+  {
+    id: 'animated',
+    label: 'Animated Pop',
+    shortLabel: 'Comic',
+    tagline: 'Motion, halftone & Bangers',
+    icon: '✨',
+    swatchTable: '#fef08a',
+    swatchCard: '#ffffff',
+    swatchAccent: '#f97316',
+    swatchInk: '#18181b',
+    qrDark: '#18181b',
+    qrLight: '#ffffff',
+    pageTitle: '✨ MODERN ART — ANIMATED POP!',
+  },
+  {
+    id: 'deco',
+    label: 'Art Deco Gala',
+    shortLabel: 'Deco',
+    tagline: 'Velvet dark, gold & serif',
+    icon: '🏛️',
+    swatchTable: '#11131a',
+    swatchCard: '#1c202c',
+    swatchAccent: '#d4af37',
+    swatchInk: '#d4af37',
+    qrDark: '#11131a',
+    qrLight: '#f4efe2',
+    pageTitle: '🏛️ Modern Art — Art Deco Gala',
+  },
 ] as const;
 
 export function isUiThemeId(value: string | null): value is UiThemeId {
-  return value === 'cozy' || value === 'woodland' || value === 'sakura' || value === 'toybox';
+  return (
+    value === 'cozy' ||
+    value === 'woodland' ||
+    value === 'sakura' ||
+    value === 'toybox' ||
+    value === 'original' ||
+    value === 'pixel' ||
+    value === 'animated' ||
+    value === 'deco'
+  );
 }
 
 export function getUiThemeMeta(id: UiThemeId): UiThemeMeta {
