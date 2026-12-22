@@ -26,7 +26,7 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({ joinUrl, compact = fal
     QRCode.toDataURL(joinUrl, {
       width: 180,
       margin: 1,
-      color: { dark: '#111111', light: '#FFFFFF' },
+      color: { dark: '#3d2b1f', light: '#fffdf7' },
     })
       .then((url) => {
         if (!cancelled) {
@@ -82,22 +82,24 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({ joinUrl, compact = fal
         alignItems: 'center',
         gap: compact ? 6 : 8,
         padding: compact ? 10 : 12,
-        background: 'var(--surface, #FFFFFF)',
-        border: '1.5px solid var(--ink, #111111)',
-        boxShadow: '2px 2px 0px #111111',
+        background: 'var(--surface, #fffdf7)',
+        border: '2.5px solid var(--ink, #3d2b1f)',
+        borderRadius: 18,
+        boxShadow: '0 4px 0 #d5c2a3',
         textAlign: 'center',
       }}
     >
       <div
         style={{
-          fontSize: 10,
+          fontFamily: "var(--font-display, 'Fredoka', sans-serif)",
+          fontSize: 11,
           fontWeight: 700,
-          letterSpacing: '0.1em',
+          letterSpacing: '0.08em',
           textTransform: 'uppercase',
-          color: 'var(--ink, #111111)',
+          color: 'var(--ink, #3d2b1f)',
         }}
       >
-        SCAN TO JOIN
+        Scan to Join
       </div>
 
       {dataUrl ? (
@@ -111,8 +113,9 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({ joinUrl, compact = fal
             display: 'block',
             width: imgSize,
             height: imgSize,
-            border: '1px solid #111111',
-            background: '#FFFFFF',
+            border: '2px solid var(--ink, #3d2b1f)',
+            borderRadius: 12,
+            background: '#fffdf7',
             imageRendering: 'pixelated',
           }}
         />
@@ -126,10 +129,11 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({ joinUrl, compact = fal
             justifyContent: 'center',
             width: imgSize,
             height: imgSize,
-            border: '1px dashed #111111',
-            background: 'var(--bg, #f6f5f0)',
-            fontSize: 10,
-            color: 'var(--muted, #555550)',
+            border: '2px dashed var(--ink, #3d2b1f)',
+            borderRadius: 12,
+            background: 'var(--bg, #fbf3e4)',
+            fontSize: 11,
+            color: 'var(--muted, #7c6652)',
             padding: 8,
           }}
         >
@@ -149,11 +153,11 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({ joinUrl, compact = fal
       >
         <code
           style={{
-            fontFamily: 'var(--font-mono, monospace)',
-            fontSize: compact ? 10 : 11,
-            fontWeight: 700,
+            fontFamily: "var(--font-display, 'Fredoka', sans-serif)",
+            fontSize: compact ? 11 : 12,
+            fontWeight: 600,
             wordBreak: 'break-all',
-            color: 'var(--ink, #111111)',
+            color: 'var(--ink, #3d2b1f)',
           }}
         >
           {joinUrl}

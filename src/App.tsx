@@ -119,7 +119,9 @@ export const App: React.FC = () => {
         <>
           <header className="top-bar">
             <div className="top-bar-group">
-              <strong>MODERN ART</strong>
+              <strong>
+                <span aria-hidden="true">🎨 </span>MODERN ART
+              </strong>
               <span className="badge badge-ink">S{room.state.round}/4</span>
               <span className="badge">{room.state.config.mode}</span>
               {!room.connected && <span className="badge badge-alert">RECONNECTING</span>}

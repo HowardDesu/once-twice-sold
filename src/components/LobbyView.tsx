@@ -127,9 +127,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       <div className="lobby-card">
         <div className="flex-row" style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
-            <h1 className="lobby-title">MODERN ART</h1>
+            <h1 className="lobby-title">
+              <span aria-hidden="true">🎨 </span>MODERN ART
+            </h1>
             <p className="lobby-subtitle">
-              {room.roomName} // AUCTION COMPANION
+              {room.roomName} · Cozy Gallery
             </p>
           </div>
           <div className="flex-row" style={{ gap: 6 }}>
@@ -400,7 +402,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </div>
 
             {/* Pre-game Custom Art Uploader */}
-            <div style={{ border: '1px solid #111', padding: 10, background: 'var(--bg)', marginBottom: 12 }}>
+            <div style={{ border: '2px solid var(--ink)', borderRadius: 14, padding: 12, background: 'var(--bg)', marginBottom: 12 }}>
               <div className="panel-header">
                 <span>Pre-Game Custom Art ({room.customArtCount}/70)</span>
                 {room.customArtCount > 0 && (

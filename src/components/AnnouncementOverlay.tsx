@@ -72,7 +72,7 @@ export const AnnouncementOverlay: React.FC<AnnouncementOverlayProps> = ({
       <div className="announcement-card">
         <div
           className="announcement-accent-bar"
-          style={{ background: announcement.accentColor ?? '#111111' }}
+          style={{ background: announcement.accentColor ?? '#3d2b1f' }}
         />
         <div className="announcement-kicker">
           SEASON {announcement.season}

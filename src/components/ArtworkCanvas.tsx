@@ -8,7 +8,7 @@ interface ArtworkCanvasProps {
 
 /**
  * Renders either the Host's uploaded image OR a deterministic colored
- * geometric Bauhaus/Rothko-style placeholder framed inside the lo-fi monochrome UI.
+ * geometric Bauhaus/Rothko-style placeholder framed like a cozy tabletop card.
  */
 export const ArtworkCanvas: React.FC<ArtworkCanvasProps> = ({ card }) => {
   if (card.customImageUrl) {
@@ -39,46 +39,46 @@ export const ArtworkCanvas: React.FC<ArtworkCanvasProps> = ({ card }) => {
       <rect width="120" height="160" fill={artist.secondaryColor} />
       {card.artist === 'lite_metal' && (
         <>
-          <rect x="0" y={18 + shiftC} width="120" height="44" fill={artist.accentColor} />
-          <circle cx={62 + shiftA} cy={88 + shiftB / 2} r={28 + (s % 8)} fill="#111111" />
-          <rect x={16 - shiftA / 3} y="12" width="14" height="136" fill="#FFFFFF" stroke="#111" strokeWidth="2" />
-          <line x1="0" y1="126" x2="120" y2={92 + shiftA} stroke="#111" strokeWidth="4" />
+          <rect x="0" y={18 + shiftC} width="120" height="44" rx="4" fill={artist.accentColor} />
+          <circle cx={62 + shiftA} cy={88 + shiftB / 2} r={28 + (s % 8)} fill="#3d2b1f" />
+          <rect x={16 - shiftA / 3} y="12" width="14" height="136" rx="6" fill="#fffdf7" stroke="#3d2b1f" strokeWidth="2.5" />
+          <line x1="0" y1="126" x2="120" y2={92 + shiftA} stroke="#3d2b1f" strokeWidth="4" strokeLinecap="round" />
         </>
       )}
       {card.artist === 'yoko' && (
         <>
-          <rect x="10" y="12" width="100" height={52 + (s % 16)} fill={artist.accentColor} opacity="0.92" />
-          <rect x="10" y={78 + shiftA / 4} width="100" height="42" fill="#92400E" />
-          <rect x="10" y="128" width="100" height="20" fill="#111111" />
-          <circle cx={60 + shiftB / 2} cy={42 + shiftC / 2} r="14" fill="#FEF3C7" stroke="#111" strokeWidth="2" />
+          <rect x="10" y="12" width="100" height={52 + (s % 16)} rx="8" fill={artist.accentColor} opacity="0.94" />
+          <rect x="10" y={78 + shiftA / 4} width="100" height="42" rx="8" fill="#a16207" />
+          <rect x="10" y="128" width="100" height="20" rx="6" fill="#3d2b1f" />
+          <circle cx={60 + shiftB / 2} cy={42 + shiftC / 2} r="14" fill="#fef3c7" stroke="#3d2b1f" strokeWidth="2.5" />
         </>
       )}
       {card.artist === 'christin_p' && (
         <>
-          <rect x="0" y="0" width="60" height={80 + shiftA} fill={artist.accentColor} />
-          <rect x="60" y="0" width="60" height="54" fill="#111111" />
-          <rect x="60" y="54" width="60" height="106" fill="#D1FAE5" stroke="#111" strokeWidth="2" />
-          <circle cx="30" cy={118 + shiftB / 3} r="22" fill="#FFFFFF" stroke="#111" strokeWidth="2.5" />
-          <rect x={72 + (s % 10)} y="80" width="28" height="56" fill={artist.accentColor} stroke="#111" strokeWidth="2" />
+          <rect x="0" y="0" width="60" height={80 + shiftA} rx="4" fill={artist.accentColor} />
+          <rect x="60" y="0" width="60" height="54" rx="4" fill="#3d2b1f" />
+          <rect x="60" y="54" width="60" height="106" rx="4" fill="#d1fae5" stroke="#3d2b1f" strokeWidth="2" />
+          <circle cx="30" cy={118 + shiftB / 3} r="22" fill="#fffdf7" stroke="#3d2b1f" strokeWidth="2.5" />
+          <rect x={72 + (s % 10)} y="80" width="28" height="56" rx="8" fill={artist.accentColor} stroke="#3d2b1f" strokeWidth="2" />
         </>
       )}
       {card.artist === 'karl_gitter' && (
         <>
           <polygon points={`0,160 ${120},${20 + shiftC} 120,160`} fill={artist.accentColor} />
-          <polygon points={`0,0 ${90 + shiftA},0 0,${110 + shiftB / 2}`} fill="#1E3A8A" opacity="0.88" />
-          <line x1="0" y1="30" x2="120" y2="140" stroke="#111" strokeWidth="5" />
-          <line x1={20 + shiftC} y1="0" x2={100 - shiftA / 2} y2="160" stroke="#FFFFFF" strokeWidth="4" />
-          <rect x={44 + shiftA / 3} y="62" width="32" height="32" fill="#FFFFFF" stroke="#111" strokeWidth="2.5" />
+          <polygon points={`0,0 ${90 + shiftA},0 0,${110 + shiftB / 2}`} fill="#1e3a8a" opacity="0.88" />
+          <line x1="0" y1="30" x2="120" y2="140" stroke="#3d2b1f" strokeWidth="5" strokeLinecap="round" />
+          <line x1={20 + shiftC} y1="0" x2={100 - shiftA / 2} y2="160" stroke="#fffdf7" strokeWidth="4" strokeLinecap="round" />
+          <rect x={44 + shiftA / 3} y="62" width="32" height="32" rx="7" fill="#fffdf7" stroke="#3d2b1f" strokeWidth="2.5" />
         </>
       )}
       {card.artist === 'krypto' && (
         <>
-          <rect x="0" y="0" width="120" height="160" fill="#EDE9FE" />
-          <circle cx="60" cy="80" r="54" fill={artist.accentColor} stroke="#111" strokeWidth="2" />
-          <circle cx={60 + shiftA / 2} cy={80 + shiftB / 3} r="34" fill="#111111" />
-          <circle cx={60 - shiftA / 3} cy={80 - shiftB / 4} r="16" fill="#FDE047" stroke="#111" strokeWidth="2" />
-          <rect x="14" y={18 + shiftC} width="92" height="8" fill="#111111" />
-          <rect x="14" y={134 - shiftC} width="92" height="8" fill="#FFFFFF" stroke="#111" strokeWidth="1.5" />
+          <rect x="0" y="0" width="120" height="160" fill="#ede9fe" />
+          <circle cx="60" cy="80" r="54" fill={artist.accentColor} stroke="#3d2b1f" strokeWidth="2.5" />
+          <circle cx={60 + shiftA / 2} cy={80 + shiftB / 3} r="34" fill="#3d2b1f" />
+          <circle cx={60 - shiftA / 3} cy={80 - shiftB / 4} r="16" fill="#fde047" stroke="#3d2b1f" strokeWidth="2.5" />
+          <rect x="14" y={18 + shiftC} width="92" height="8" rx="4" fill="#3d2b1f" />
+          <rect x="14" y={134 - shiftC} width="92" height="8" rx="4" fill="#fffdf7" stroke="#3d2b1f" strokeWidth="1.5" />
         </>
       )}
     </svg>
