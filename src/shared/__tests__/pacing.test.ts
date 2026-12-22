@@ -240,6 +240,7 @@ describe('Timed Pacing & Waiting Sequence', () => {
   it('enforces readable floors in FAST mode (0.5x multiplier)', () => {
     const fast = { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: true, timerSpeed: 'FAST' as const };
     expect(getBeatDurationMs('PLAYER_SEQUENCE', fast)).toBeGreaterThanOrEqual(1200);
+    expect(getBeatDurationMs('BID_WINNER', fast)).toBeGreaterThanOrEqual(2000);
     expect(getBeatDurationMs('SEASON_END', fast)).toBeGreaterThanOrEqual(1400);
     expect(getBeatDurationMs('GAME_OVER', fast)).toBeGreaterThanOrEqual(1800);
     expect(getBeatDurationMs('NEXT_PLAYER', fast)).toBeGreaterThanOrEqual(500);

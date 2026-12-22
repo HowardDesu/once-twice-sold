@@ -49,7 +49,9 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
   const headline = isBeat && announcement ? announcement.title : prompt.headline;
   const accentColor = isBeat && announcement?.accentColor ? announcement.accentColor : prompt.accentColor;
   const showBeatSubtitle = Boolean(
-    isBeat && announcement?.kind === 'PLAYER_SEQUENCE' && announcement.subtitle
+    isBeat &&
+      announcement?.subtitle &&
+      (announcement.kind === 'PLAYER_SEQUENCE' || announcement.kind === 'BID_WINNER')
   );
   const showTimer = Boolean(activeTimer && activeTimer.kind !== 'SEASON_SUMMARY');
 

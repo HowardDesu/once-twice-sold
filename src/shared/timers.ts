@@ -5,7 +5,7 @@ export const BASE_BEAT_DURATIONS_MS: Record<AnnouncementKind, number> = {
   PLAYER_SEQUENCE: 2200,
   CURRENT_PLAYER: 1000,
   AUCTION_STYLE: 1400,
-  BID_WINNER: 1600,
+  BID_WINNER: 3600,
   NEXT_PLAYER: 900,
   SEASON_END_TRIGGER: 1800,
   SEASON_END: 2400,
@@ -25,6 +25,7 @@ export const BASE_PHASE_DURATIONS_MS: Record<Exclude<TimerKind, 'BEAT'>, number>
 
 const READABLE_BEAT_MIN_MS: Partial<Record<AnnouncementKind, number>> = {
   PLAYER_SEQUENCE: 1200,
+  BID_WINNER: 2000,
   SEASON_END: 1400,
   GAME_OVER: 1800,
 };

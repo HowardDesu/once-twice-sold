@@ -4,6 +4,7 @@ import { AuctionArena } from './components/AuctionArena';
 import { HandPanel } from './components/HandPanel';
 import { HistoryLogPanel } from './components/HistoryLogPanel';
 import { HotSeatBar } from './components/HotSeatBar';
+import { LastSaleCard } from './components/LastSaleCard';
 import { LobbyView } from './components/LobbyView';
 import { MarketBoard } from './components/MarketBoard';
 import { PlayerStatusPanel } from './components/PlayerStatusPanel';
@@ -206,6 +207,8 @@ export const App: React.FC = () => {
               prompt={prompt}
               onAction={dispatchGameAction}
             />
+
+            <LastSaleCard state={room.state} viewerPlayerId={viewerPlayerId} />
 
             <MarketBoard state={room.state} />
 

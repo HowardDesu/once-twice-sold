@@ -2718,6 +2718,134 @@ select:focus {
   margin-bottom: 10px;
 }
 
+/* Last Auction Winner Plaque */
+.last-sale-card {
+  border-left: 10px solid var(--accent-gold);
+  background: var(--surface);
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.last-sale-card.is-you-won {
+  background: var(--surface-mint);
+}
+
+.last-sale-card.is-no-sale {
+  background: var(--surface-alt);
+}
+
+.last-sale-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.last-sale-meta {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.last-sale-price {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--accent-gold-soft);
+  border: 2px solid var(--ink);
+  border-radius: var(--badge-radius);
+  padding: 2px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.last-sale-card.is-you-won .last-sale-price {
+  color: var(--ink);
+}
+
+.last-sale-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.last-sale-winner {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.last-sale-verb,
+.last-sale-dest {
+  color: var(--ink-soft);
+  font-weight: 700;
+}
+
+.last-sale-lot {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+}
+
+.last-sale-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.last-sale-bids {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1.5px dashed var(--divider);
+}
+
+.last-sale-bids-label {
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.last-sale-bid-chip {
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border: 1.5px solid var(--divider-strong);
+  border-radius: var(--badge-radius);
+  background: var(--surface-alt);
+  color: var(--ink-soft);
+}
+
+.last-sale-bid-chip.is-winner {
+  background: var(--accent-gold-soft);
+  border-color: var(--ink);
+  color: var(--accent-ink);
+}
+
+[data-theme='pixel'] .last-sale-price,
+[data-theme='deco'] .last-sale-price {
+  color: var(--accent-ink);
+}
+
+[data-theme='pixel'] .last-sale-winner,
+[data-theme='pixel'] .last-sale-lot,
+[data-theme='deco'] .last-sale-winner,
+[data-theme='deco'] .last-sale-lot {
+  color: #f4efe2;
+}
+
 /* Cute QR Card */
 .lobby-qr-box {
   border-radius: 18px !important;

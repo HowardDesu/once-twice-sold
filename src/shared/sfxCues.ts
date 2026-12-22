@@ -269,8 +269,10 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     scope: 'ROOM',
     cooldownMs: 600,
     tones: [
-      { freq: 349.2, offsetMs: 0, durationMs: 75, wave: 'triangle', peakGain: 0.09 },
-      { freq: 261.6, offsetMs: 95, durationMs: 130, wave: 'triangle', peakGain: 0.09 },
+      { freq: 329.6, offsetMs: 0, durationMs: 70, wave: 'triangle', peakGain: 0.12 },
+      { freq: 440.0, offsetMs: 85, durationMs: 80, wave: 'triangle', peakGain: 0.12 },
+      { freq: 587.3, offsetMs: 180, durationMs: 190, wave: 'triangle', peakGain: 0.13 },
+      { freq: 587.3, offsetMs: 180, durationMs: 180, wave: 'sine', peakGain: 0.03 },
     ],
   },
   NO_SALE: {
