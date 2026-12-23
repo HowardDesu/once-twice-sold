@@ -137,7 +137,7 @@ export const App: React.FC = () => {
           <header className="top-bar">
             <div className="top-bar-group top-bar-brand">
               <strong>
-                <span aria-hidden="true">{uiTheme.themeMeta.icon} </span>MODERN ART
+                <span aria-hidden="true">{uiTheme.themeMeta.icon} </span>ONCE, TWICE, SOLD!
               </strong>
               <span className="badge badge-ink">S{room.state.round}/4</span>
               <span className="badge">{room.state.config.mode}</span>

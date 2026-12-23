@@ -46,7 +46,7 @@ export function modernArtWsPlugin(): Plugin {
   };
 
   return {
-    name: 'modern-art-ws-plugin',
+    name: 'once-twice-sold-ws-plugin',
     configureServer(server) {
       detectedPort = server.config.server.port ?? 5173;
       attachLanEndpoint(server.middlewares);
@@ -55,9 +55,9 @@ export function modernArtWsPlugin(): Plugin {
         const addr = server.httpServer?.address();
         if (addr && typeof addr === 'object') detectedPort = addr.port;
         const lanUrl = getLanJoinUrl(detectedPort);
-        console.log(`\n  [MODERN ART] Private Room WebSocket ready at /ws`);
-        if (lanUrl) console.log(`  [MODERN ART] Mobile Join URL: ${lanUrl}`);
-        console.log(`  [MODERN ART] Host PIN: ${room.getHostPin()} (override via HOST_PIN env)\n`);
+        console.log(`\n  [ONCE, TWICE, SOLD!] Private Room WebSocket ready at /ws`);
+        if (lanUrl) console.log(`  [ONCE, TWICE, SOLD!] Mobile Join URL: ${lanUrl}`);
+        console.log(`  [ONCE, TWICE, SOLD!] Host PIN: ${room.getHostPin()} (override via HOST_PIN env)\n`);
       });
     },
     configurePreviewServer(server) {

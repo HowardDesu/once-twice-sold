@@ -41,7 +41,7 @@ const server = http.createServer((req, res) => {
   const reqPath = (req.url || '/').split('?')[0];
   if (reqPath === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, service: 'modern-art-private-room' }));
+    res.end(JSON.stringify({ ok: true, service: 'once-twice-sold-room' }));
     return;
   }
   if (reqPath === '/api/lan-url') {
@@ -84,6 +84,6 @@ server.on('upgrade', (req, socket, head) => {
 });
 
 server.listen(PORT, '0.0.0.0', () => {
-  console.log(`[MODERN ART] Server listening on http://0.0.0.0:${PORT}`);
-  console.log(`[MODERN ART] Host PIN: ${HOST_PIN}`);
+  console.log(`[ONCE, TWICE, SOLD!] Server listening on http://0.0.0.0:${PORT}`);
+  console.log(`[ONCE, TWICE, SOLD!] Host PIN: ${HOST_PIN}`);
 });

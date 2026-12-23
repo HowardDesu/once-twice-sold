@@ -42,7 +42,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     swatchInk: '#3d2b1f',
     qrDark: '#3d2b1f',
     qrLight: '#fffdf7',
-    pageTitle: '🎨 Modern Art — Cozy Gallery',
+    pageTitle: '🎨 Once, Twice, Sold! — Cozy Gallery',
   },
   {
     id: 'woodland',
@@ -56,7 +56,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     swatchInk: '#382214',
     qrDark: '#382214',
     qrLight: '#fbf5e4',
-    pageTitle: '🌲 Modern Art — Woodland Table',
+    pageTitle: '🌲 Once, Twice, Sold! — Woodland Table',
   },
   {
     id: 'sakura',
@@ -70,7 +70,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     swatchInk: '#592542',
     qrDark: '#592542',
     qrLight: '#fffafd',
-    pageTitle: '🌸 Modern Art — Sakura Café',
+    pageTitle: '🌸 Once, Twice, Sold! — Sakura Café',
   },
   {
     id: 'toybox',
@@ -84,7 +84,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     swatchInk: '#173153',
     qrDark: '#173153',
     qrLight: '#ffffff',
-    pageTitle: '🎲 Modern Art — Retro Toybox',
+    pageTitle: '🎲 Once, Twice, Sold! — Retro Toybox',
   },
   {
     id: 'original',
@@ -98,7 +98,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     swatchInk: '#111111',
     qrDark: '#111111',
     qrLight: '#ffffff',
-    pageTitle: 'MODERN ART // GALLERY',
+    pageTitle: 'ONCE, TWICE, SOLD! // GALLERY',
   },
   {
     id: 'pixel',
@@ -112,7 +112,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     swatchInk: '#38bdf8',
     qrDark: '#16162e',
     qrLight: '#f8fafc',
-    pageTitle: '👾 MODERN ART — 8-BIT ARCADE',
+    pageTitle: '👾 ONCE, TWICE, SOLD! — 8-BIT ARCADE',
   },
   {
     id: 'animated',
@@ -126,7 +126,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     swatchInk: '#18181b',
     qrDark: '#18181b',
     qrLight: '#ffffff',
-    pageTitle: '✨ MODERN ART — ANIMATED POP!',
+    pageTitle: '✨ ONCE, TWICE, SOLD! — ANIMATED POP!',
   },
   {
     id: 'deco',
@@ -140,7 +140,7 @@ export const UI_THEMES: readonly UiThemeMeta[] = [
     swatchInk: '#d4af37',
     qrDark: '#11131a',
     qrLight: '#f4efe2',
-    pageTitle: '🏛️ Modern Art — Art Deco Gala',
+    pageTitle: '🏛️ Once, Twice, Sold! — Art Deco Gala',
   },
 ] as const;
 

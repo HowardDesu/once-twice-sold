@@ -19,15 +19,15 @@ export const ART_PACKS: ReadonlyArray<{ id: ArtPackId; label: string; descriptio
 ];
 
 /**
- * Classic Modern Art artists in strict left-to-right board order.
+ * Five original fictional gallery artists in strict left-to-right board order.
  * Lower boardOrder (0 -> 4) wins all end-of-round popularity ties.
  * Total cards = 12 + 13 + 14 + 15 + 16 = 70.
  */
 export const ARTISTS: ArtistDefinition[] = [
   {
     id: 'lite_metal',
-    name: 'Lite Metal',
-    shortName: 'LITE',
+    name: 'Crimson Vale',
+    shortName: 'VALE',
     boardOrder: 0,
     baseCount: 12,
     accentColor: '#DC2626',
@@ -42,8 +42,8 @@ export const ARTISTS: ArtistDefinition[] = [
   },
   {
     id: 'yoko',
-    name: 'Yoko',
-    shortName: 'YOKO',
+    name: 'Sora Ren',
+    shortName: 'SORA',
     boardOrder: 1,
     baseCount: 13,
     accentColor: '#D97706',
@@ -58,8 +58,8 @@ export const ARTISTS: ArtistDefinition[] = [
   },
   {
     id: 'christin_p',
-    name: 'Christin P.',
-    shortName: 'CHRS',
+    name: 'Mina Verde',
+    shortName: 'MINA',
     boardOrder: 2,
     baseCount: 14,
     accentColor: '#059669',
@@ -74,8 +74,8 @@ export const ARTISTS: ArtistDefinition[] = [
   },
   {
     id: 'karl_gitter',
-    name: 'Karl Gitter',
-    shortName: 'KARL',
+    name: 'Otis Vance',
+    shortName: 'OTIS',
     boardOrder: 3,
     baseCount: 15,
     accentColor: '#2563EB',
@@ -90,8 +90,8 @@ export const ARTISTS: ArtistDefinition[] = [
   },
   {
     id: 'krypto',
-    name: 'Krypto',
-    shortName: 'KRYP',
+    name: 'Nyx Moreau',
+    shortName: 'NYX',
     boardOrder: 4,
     baseCount: 16,
     accentColor: '#7C3AED',

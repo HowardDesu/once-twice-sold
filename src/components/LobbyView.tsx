@@ -140,7 +140,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         <div className="lobby-head">
           <div className="lobby-head-title">
             <h1 className="lobby-title">
-              <span aria-hidden="true">{themeMeta.icon} </span>MODERN ART
+              <span aria-hidden="true">{themeMeta.icon} </span>ONCE, TWICE, SOLD!
             </h1>
             <p className="lobby-subtitle">
               {room.roomName} · {themeMeta.label}
@@ -549,7 +549,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </select>
               </div>
               <div className="muted" style={{ fontSize: 10, marginBottom: 8 }}>
-                12 Lite Metal · 13 Yoko · 14 Christin P. · 15 Karl Gitter · 16 Krypto = 70 cards (Expansion uses 2× copies)
+                12 Crimson Vale · 13 Sora Ren · 14 Mina Verde · 15 Otis Vance · 16 Nyx Moreau = 70 cards (Expansion uses 2× copies)
               </div>
               <div className="config-grid">
                 <div>
