@@ -2369,6 +2369,29 @@ select:focus {
   color: #ffe4e6;
 }
 
+.hand-confirm-warn {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--accent-deep);
+  background: var(--accent-gold-soft);
+  color: var(--ink);
+}
+
+[data-theme='pixel'] .hand-confirm-warn {
+  background: #422006;
+  border-color: #facc15;
+  color: #fef08a;
+}
+
+[data-theme='deco'] .hand-confirm-warn {
+  background: #2e2108;
+  border-color: #f5b942;
+  color: #fef3c7;
+}
+
 .roster-order-btns {
   display: inline-flex;
   align-items: center;

@@ -9,6 +9,7 @@ interface HandPanelProps {
   state: SanitizedGameState;
   activePlayer: SanitizedPlayerState | undefined;
   prompt: ActionPrompt;
+  cashHidden?: boolean;
   hiddenOnMobile?: boolean;
   onAction: (action: GameAction) => void;
 }
@@ -17,6 +18,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
   state,
   activePlayer,
   prompt,
+  cashHidden = false,
   hiddenOnMobile,
   onAction,
 }) => {
@@ -88,6 +90,13 @@ export const HandPanel: React.FC<HandPanelProps> = ({
     : 0;
   const limit = state.config.fifthCardLimit;
   const isSeasonEnding = Boolean(selectedCard && selectedArtistCount >= limit - 1);
+  const isLowCashFixedPrice = Boolean(
+    selectedCard &&
+      selectedCard.auctionType === 'FIXED_PRICE' &&
+      !isSeasonEnding &&
+      activePlayer.cash !== null &&
+      activePlayer.cash < 15
+  );
 
   const handleConfirmPlay = () => {
     if (!selectedCard) return;
@@ -169,6 +178,15 @@ export const HandPanel: React.FC<HandPanelProps> = ({
             )}
           </div>
           <div style={{ fontSize: 12 }}>{selectedAuction.hint}</div>
+          {isLowCashFixedPrice && (
+            <div className="hand-confirm-warn" role="alert">
+              {cashHidden
+                ? '⚠ Low cash — your Fixed Price will be capped at your current cash (you must buy from the Bank if all pass).'
+                : activePlayer.cash === 0
+                  ? '⚠ You have $0 — your Fixed Price will be capped at $0 (next player can take it free!).'
+                  : `⚠ You only have $${activePlayer.cash} — your Fixed Price will be capped at $${activePlayer.cash} (you must buy from the Bank if all pass).`}
+            </div>
+          )}
           <div className="muted" style={{ fontSize: 11 }}>
             {selectedArtistCount}/{limit} on table · Current value ${selectedArtistValue}/card
             {isSeasonEnding && isMyDoubleOffer ? ' · Neither Double card will be sold!' : ''}

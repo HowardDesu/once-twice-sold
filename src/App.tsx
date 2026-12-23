@@ -261,6 +261,7 @@ export const App: React.FC = () => {
                 state={room.state}
                 activePlayer={activePlayer}
                 prompt={prompt}
+                cashHidden={cashHidden}
                 hiddenOnMobile={mobileTab !== 'HAND'}
                 onAction={dispatchGameAction}
               />
