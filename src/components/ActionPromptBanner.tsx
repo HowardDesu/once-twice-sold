@@ -1,10 +1,12 @@
 import React from 'react';
-import { ActionPrompt, formatPlayerTag } from '../shared/prompts';
+import { ActionPrompt } from '../shared/prompts';
 import { ActiveTimer, GameAnnouncement } from '../shared/types';
+import { PlayerSup, RichPlayerText } from './PlayerChip';
 import { TimerBar } from './TimerBar';
 
 interface ActionPromptBannerProps {
   prompt: ActionPrompt;
+  players?: Array<{ joinOrder: number; name: string }>;
   announcement?: GameAnnouncement | null;
   activeTimer?: ActiveTimer | null;
   canSkipTimer?: boolean;
@@ -13,6 +15,7 @@ interface ActionPromptBannerProps {
 
 export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
   prompt,
+  players,
   announcement,
   activeTimer,
   canSkipTimer,
@@ -36,15 +39,24 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
         ? 'prompt-status-badge badge badge-accent'
         : 'prompt-status-badge badge';
 
-  const statusLabel = isBeat && announcement
-    ? `SEASON ${announcement.season}`
-    : prompt.viewerBadge === 'YOUR ACTION'
-      ? 'YOUR ACTION'
-      : prompt.viewerBadge === 'HOST ACTION'
-        ? 'HOST ACTION'
-        : prompt.pendingActors.length === 1
-          ? `PENDING ${formatPlayerTag(prompt.pendingActors[0])}`
-          : 'WAITING';
+  const statusContent: React.ReactNode =
+    isBeat && announcement
+      ? `SEASON ${announcement.season}`
+      : prompt.viewerBadge === 'YOUR ACTION'
+        ? 'YOUR ACTION'
+        : prompt.viewerBadge === 'HOST ACTION'
+          ? 'HOST ACTION'
+          : prompt.pendingActors.length === 1
+            ? (
+                <>
+                  PENDING{' '}
+                  <PlayerSup
+                    joinOrder={prompt.pendingActors[0].joinOrder}
+                    name={prompt.pendingActors[0].name}
+                  />
+                </>
+              )
+            : 'WAITING';
 
   const headline = isBeat && announcement ? announcement.title : prompt.headline;
   const accentColor = isBeat && announcement?.accentColor ? announcement.accentColor : prompt.accentColor;
@@ -62,12 +74,16 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
       aria-live={isBeat ? 'assertive' : 'polite'}
     >
       <div className="prompt-top-min">
-        <div className="prompt-headline">{headline}</div>
-        <span className={badgeClass}>{statusLabel}</span>
+        <div className="prompt-headline">
+          <RichPlayerText text={headline} players={players} />
+        </div>
+        <span className={badgeClass}>{statusContent}</span>
       </div>
 
       {showBeatSubtitle && announcement?.subtitle && (
-        <div className="prompt-detail">{announcement.subtitle}</div>
+        <div className="prompt-detail">
+          <RichPlayerText text={announcement.subtitle} players={players} />
+        </div>
       )}
 
       {showTimer && activeTimer && (

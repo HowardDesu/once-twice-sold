@@ -10,6 +10,7 @@ import { ActionPrompt } from '../shared/prompts';
 import { formatSfxModeLabel, getSfxModeTitle, SfxMode } from '../shared/sfxCues';
 import { ActionPromptBanner } from './ActionPromptBanner';
 import { LobbyQrCard } from './LobbyQrCard';
+import { PlayerCard } from './PlayerChip';
 import { ThemePicker } from './ThemePicker';
 
 interface LobbyViewProps {
@@ -167,7 +168,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
 
         <div style={{ marginBottom: 14 }}>
-          <ActionPromptBanner prompt={prompt} />
+          <ActionPromptBanner prompt={prompt} players={room.players} />
         </div>
 
         {/* Kahoot-style name entry */}
@@ -213,7 +214,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             className="muted"
             style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', marginTop: 8 }}
           >
-            PERMANENT JOIN ID [1..N]
+            PLAYER TAGS (P1..PN)
           </div>
         )}
         <div className="roster-list">
@@ -225,8 +226,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             room.players.map((p) => (
               <div key={p.id} className="roster-item">
                 <div className="flex-row" style={{ gap: 6 }}>
-                  <span className="badge">[{p.joinOrder}]</span>
-                  <strong>{p.name}</strong>
+                  <PlayerCard joinOrder={p.joinOrder} name={p.name} />
                   {p.id === playerId && <span className="badge badge-ink">YOU</span>}
                   {p.isHost && <span className="badge badge-accent">HOST</span>}
                   {p.isTestPlayer && <span className="badge">BOT</span>}

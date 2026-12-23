@@ -7,6 +7,7 @@ import { HotSeatBar } from './components/HotSeatBar';
 import { LastSaleCard } from './components/LastSaleCard';
 import { LobbyView } from './components/LobbyView';
 import { MarketBoard } from './components/MarketBoard';
+import { PlayerCard } from './components/PlayerChip';
 import { PlayerStatusPanel } from './components/PlayerStatusPanel';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
 import { ThemePicker } from './components/ThemePicker';
@@ -151,7 +152,8 @@ export const App: React.FC = () => {
                   onClick={() => setCashHidden((v) => !v)}
                   title="Tap to hide/show cash for couch play"
                 >
-                  <span>[{activePlayer.joinOrder}] {activePlayer.name}:</span>
+                  <PlayerCard joinOrder={activePlayer.joinOrder} name={activePlayer.name} bare />
+                  <span>:</span>
                   <span>
                     {cashHidden ? '$•••' : activePlayer.cash !== null ? `$${activePlayer.cash}` : '—'}
                   </span>
@@ -195,6 +197,7 @@ export const App: React.FC = () => {
           <main className="game-main">
             <ActionPromptBanner
               prompt={prompt}
+              players={room.state.players}
               announcement={room.state.announcement}
               activeTimer={room.state.activeTimer}
               canSkipTimer={room.isHost && Boolean(room.state.activeTimer)}
@@ -229,6 +232,7 @@ export const App: React.FC = () => {
               />
               <HistoryLogPanel
                 log={room.state.log}
+                players={room.state.players}
                 hiddenOnMobile={mobileTab !== 'LOG'}
               />
             </div>

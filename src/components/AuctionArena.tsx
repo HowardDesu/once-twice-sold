@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
-import { ActionPrompt, formatPlayerTag, sortPlayersAlphabetically } from '../shared/prompts';
+import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
 import { GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
+import { PlayerCard, PlayerSup, RichPlayerText } from './PlayerChip';
 
-const PendingRosterBox: React.FC<{ prompt: ActionPrompt }> = ({ prompt }) => (
+const PendingRosterBox: React.FC<{
+  prompt: ActionPrompt;
+  players: Array<{ joinOrder: number; name: string }>;
+}> = ({ prompt, players }) => (
   <div className="pending-box">
     <div className="pending-label">WAITING ON ({prompt.pendingActors.length}) — A→Z</div>
     <div className="pending-chips">
@@ -12,7 +16,7 @@ const PendingRosterBox: React.FC<{ prompt: ActionPrompt }> = ({ prompt }) => (
         prompt.pendingActors.map((a) => (
           <span key={a.id} className={`pending-chip ${a.isViewer ? 'is-you' : ''}`}>
             <span className="pending-dot" />
-            <span className="pending-chip-num">[{a.joinOrder}]</span> {a.name}
+            <span className="pending-chip-num">P{a.joinOrder}</span> {a.name}
             {a.isViewer ? ' · YOU' : ''}
           </span>
         ))
@@ -27,7 +31,11 @@ const PendingRosterBox: React.FC<{ prompt: ActionPrompt }> = ({ prompt }) => (
         </span>
       )}
     </div>
-    {prompt.nextUp && <div className="next-up-strip">{prompt.nextUp}</div>}
+    {prompt.nextUp && (
+      <div className="next-up-strip">
+        <RichPlayerText text={prompt.nextUp} players={players} />
+      </div>
+    )}
   </div>
 );
 
@@ -70,9 +78,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
     }
   }, [auction?.kind, activePlayer?.id]);
 
-  const playerTag = (id: string | null | undefined): string => {
+  const renderSup = (id: string | null | undefined): React.ReactNode => {
     const p = state.players.find((pl) => pl.id === id);
-    return p ? formatPlayerTag(p) : '—';
+    return p ? <PlayerSup joinOrder={p.joinOrder} name={p.name} /> : '—';
   };
 
   const floorClass = `panel auction-floor-panel ${prompt.canViewerAct ? 'is-your-action' : ''}`;
@@ -115,8 +123,12 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                 <span
                   className={`turn-rail-node ${isNow ? 'is-now' : ''} ${isEmpty ? 'is-empty' : ''}`}
                 >
-                  [{p.joinOrder}] {p.name}
-                  {isNow ? ' (NOW)' : isNext ? ' (NEXT)' : ''}
+                  <PlayerCard
+                    joinOrder={p.joinOrder}
+                    name={p.name}
+                    bare
+                    suffix={isNow ? '(NOW)' : isNext ? '(NEXT)' : undefined}
+                  />
                 </span>
               </React.Fragment>
             );
@@ -151,7 +163,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
         <div className="panel-header">
           <span>Double Auction // Pairing Offer</span>
           <span className={`badge ${isMyTurn ? 'badge-ink' : ''}`}>
-            {isMyTurn ? 'YOUR RESPONSE' : `ASKING: ${playerTag(auction.offerTurnPlayerId)}`}
+            {isMyTurn ? 'YOUR RESPONSE' : <>ASKING: {renderSup(auction.offerTurnPlayerId)}</>}
           </span>
         </div>
         <div className="arena-grid">
@@ -160,7 +172,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
           </div>
           <div className="bid-controls">
             <p style={{ margin: 0 }}>
-              <strong>{playerTag(auction.initiatorId)}</strong> played a Double Auction of{' '}
+              <strong>{renderSup(auction.initiatorId)}</strong> played a Double Auction of{' '}
               <strong>{artist.name}</strong>. Play a non-Double <strong>{artist.name}</strong> card
               from your hand to take over as Auctioneer (keep all proceeds!), or pass.
             </p>
@@ -206,11 +218,13 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
               </div>
             )}
             {!prompt.canViewerAct && prompt.lockReason && (
-              <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+              <div className="lock-box">
+                [LOCKED] <RichPlayerText text={prompt.lockReason} players={state.players} />
+              </div>
             )}
           </div>
         </div>
-        <PendingRosterBox prompt={prompt} />
+        <PendingRosterBox prompt={prompt} players={state.players} />
       </section>
     );
   }
@@ -235,7 +249,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
 
       <div className="panel-header">
         <span>
-          {info.name} // Auctioneer: {playerTag(auction.auctioneerId)}
+          {info.name} // Auctioneer: {renderSup(auction.auctioneerId)}
         </span>
         <span className={`badge ${prompt.canViewerAct ? 'badge-ink' : ''}`}>
           {prompt.viewerBadge}
@@ -264,7 +278,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
               <div className="status-pills">
                 <span className="badge badge-ink">HIGH BID: ${auction.currentBid}</span>
                 <span className="badge">
-                  LEADER: {auction.highestBidderId ? playerTag(auction.highestBidderId) : 'NONE'}
+                  LEADER: {auction.highestBidderId ? renderSup(auction.highestBidderId) : 'NONE'}
                 </span>
                 <span className="badge">
                   PASSED: {auction.passedPlayerIds.length}/
@@ -350,12 +364,20 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
 
               {auction.passedPlayerIds.length > 0 && (
                 <div className="muted" style={{ fontSize: 11 }}>
-                  Passed: {auction.passedPlayerIds.map((pid) => playerTag(pid)).join(', ')}
+                  Passed:{' '}
+                  {auction.passedPlayerIds.map((pid, idx) => (
+                    <React.Fragment key={pid}>
+                      {idx > 0 && ', '}
+                      {renderSup(pid)}
+                    </React.Fragment>
+                  ))}
                 </div>
               )}
 
               {!prompt.canViewerAct && prompt.lockReason && (
-                <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+                <div className="lock-box">
+                [LOCKED] <RichPlayerText text={prompt.lockReason} players={state.players} />
+              </div>
               )}
             </>
           )}
@@ -365,10 +387,10 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
               <div className="status-pills">
                 <span className="badge badge-ink">HIGH BID: ${auction.currentBid}</span>
                 <span className="badge">
-                  LEADER: {auction.highestBidderId ? playerTag(auction.highestBidderId) : 'NONE'}
+                  LEADER: {auction.highestBidderId ? renderSup(auction.highestBidderId) : 'NONE'}
                 </span>
                 <span className="badge badge-accent">
-                  TURN: {playerTag(auction.turnQueue[auction.queueIndex])}
+                  TURN: {renderSup(auction.turnQueue[auction.queueIndex])}
                 </span>
               </div>
               <div className="status-pills">
@@ -377,7 +399,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                   const isCurr = idx === auction.queueIndex;
                   return (
                     <span key={pid} className={`badge ${isCurr ? 'badge-ink' : ''}`}>
-                      {idx + 1}. {playerTag(pid)}
+                      {idx + 1}. {renderSup(pid)}
                       {act ? (act.type === 'BID' ? ` ($${act.amount})` : ' (PASS)') : ''}
                     </span>
                   );
@@ -452,7 +474,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                 </>
               )}
               {!prompt.canViewerAct && prompt.lockReason && (
-                <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+                <div className="lock-box">
+                [LOCKED] <RichPlayerText text={prompt.lockReason} players={state.players} />
+              </div>
               )}
             </>
           )}
@@ -470,7 +494,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                     {rebid.highestBidderId ? `HIGH: $${rebid.currentBid}` : `TIED AT $${rebid.baseBid}`}
                   </span>
                   <span className="badge">
-                    LEADER: {rebid.highestBidderId ? playerTag(rebid.highestBidderId) : 'NONE'}
+                    LEADER: {rebid.highestBidderId ? renderSup(rebid.highestBidderId) : 'NONE'}
                   </span>
                 </div>
                 {auction.revealedBids && (
@@ -479,7 +503,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                       const inTie = rebid.tiedPlayerIds.includes(p.id);
                       return (
                         <span key={p.id} className={`badge ${inTie ? 'badge-ink' : ''}`}>
-                          {formatPlayerTag(p)}: ${auction.revealedBids?.[p.id] ?? 0}
+                          <PlayerSup joinOrder={p.joinOrder} name={p.name} />: ${auction.revealedBids?.[p.id] ?? 0}
                           {rebid.passedPlayerIds.includes(p.id) ? ' (PASS)' : ''}
                         </span>
                       );
@@ -547,7 +571,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                   </>
                 )}
                 {!prompt.canViewerAct && prompt.lockReason && (
-                  <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+                  <div className="lock-box">
+                [LOCKED] <RichPlayerText text={prompt.lockReason} players={state.players} />
+              </div>
                 )}
               </>
             );
@@ -560,7 +586,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                   const locked = auction.submittedPlayerIds.includes(p.id);
                   return (
                     <span key={p.id} className={`badge ${locked ? 'badge-ink' : ''}`}>
-                      {formatPlayerTag(p)}: {locked ? 'LOCKED' : '...'}
+                      <PlayerSup joinOrder={p.joinOrder} name={p.name} />: {locked ? 'LOCKED' : '...'}
                     </span>
                   );
                 })}
@@ -607,7 +633,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                 </div>
               ) : null}
               {!prompt.canViewerAct && prompt.lockReason && (
-                <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+                <div className="lock-box">
+                [LOCKED] <RichPlayerText text={prompt.lockReason} players={state.players} />
+              </div>
               )}
             </>
           )}
@@ -653,12 +681,14 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                     </>
                   ) : (
                     <p style={{ margin: 0 }}>
-                      Waiting for Auctioneer <strong>{playerTag(auction.auctioneerId)}</strong> to
+                      Waiting for Auctioneer <strong>{renderSup(auction.auctioneerId)}</strong> to
                       set the price.
                     </p>
                   )}
                   {!prompt.canViewerAct && prompt.lockReason && (
-                    <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+                    <div className="lock-box">
+                [LOCKED] <RichPlayerText text={prompt.lockReason} players={state.players} />
+              </div>
                   )}
                 </>
               ) : (
@@ -666,7 +696,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                   <div className="status-pills">
                     <span className="badge badge-ink">FIXED PRICE: ${auction.price}</span>
                     <span className="badge badge-accent">
-                      OFFERED TO: {playerTag(auction.turnQueue[auction.queueIndex])}
+                      OFFERED TO: {renderSup(auction.turnQueue[auction.queueIndex])}
                     </span>
                   </div>
                   <div className="status-pills">
@@ -675,7 +705,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                         key={pid}
                         className={`badge ${idx === auction.queueIndex ? 'badge-ink' : ''}`}
                       >
-                        {playerTag(pid)}
+                        {renderSup(pid)}
                         {auction.passedPlayerIds.includes(pid) ? ' (PASS)' : ''}
                       </span>
                     ))}
@@ -712,7 +742,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                     </div>
                   )}
                   {!prompt.canViewerAct && prompt.lockReason && (
-                    <div className="lock-box">[LOCKED] {prompt.lockReason}</div>
+                    <div className="lock-box">
+                [LOCKED] <RichPlayerText text={prompt.lockReason} players={state.players} />
+              </div>
                   )}
                 </>
               )}
@@ -720,7 +752,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
           )}
         </div>
       </div>
-      <PendingRosterBox prompt={prompt} />
+      <PendingRosterBox prompt={prompt} players={state.players} />
     </section>
   );
 };

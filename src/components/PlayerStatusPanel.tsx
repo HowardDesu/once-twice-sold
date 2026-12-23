@@ -1,6 +1,7 @@
 import React from 'react';
 import { ARTISTS } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
+import { PlayerCard } from './PlayerChip';
 
 interface PlayerStatusPanelProps {
   state: SanitizedGameState;
@@ -40,8 +41,7 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
           <div key={p.id} className={`player-card ${isTurn ? 'active-turn' : ''}`}>
             <div className="player-card-head">
               <div className="flex-row" style={{ gap: 6 }}>
-                <span className="badge">[{p.joinOrder}]</span>
-                <span className="collector-name">{p.name}</span>
+                <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isTurn} />
                 {isMe && <span className="badge badge-ink">VIEW</span>}
                 {isTurn && <span className="badge badge-accent">TURN</span>}
                 {isAuctioneer && <span className="badge badge-accent">AUCT</span>}

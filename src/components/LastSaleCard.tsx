@@ -1,7 +1,7 @@
 import React from 'react';
 import { ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
-import { formatPlayerTag } from '../shared/prompts';
 import { SanitizedGameState } from '../shared/types';
+import { PlayerCard, PlayerSup } from './PlayerChip';
 
 interface LastSaleCardProps {
   state: SanitizedGameState;
@@ -19,8 +19,6 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
   const winner = state.players.find((p) => p.id === result.winnerId);
   const seller = state.players.find((p) => p.id === result.auctioneerId);
 
-  const winnerTag = winner ? formatPlayerTag(winner) : '—';
-  const sellerTag = seller ? formatPlayerTag(seller) : '—';
   const isViewerWinner = Boolean(viewerPlayerId && result.winnerId === viewerPlayerId && result.price > 0);
   const isNoSale = result.price === 0;
   const lotLabel =
@@ -54,7 +52,9 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
       </div>
 
       <div className="last-sale-body">
-        <span className="last-sale-winner">{winnerTag}</span>
+        <span className="last-sale-winner">
+          {winner ? <PlayerSup joinOrder={winner.joinOrder} name={winner.name} /> : '—'}
+        </span>
         <span className="last-sale-verb">
           {isNoSale ? 'took' : result.paidToBank ? 'bought own' : 'won'}
         </span>
@@ -64,7 +64,12 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
         </span>
         {!isNoSale && (
           <span className="last-sale-dest">
-            → {result.paidToBank ? 'Bank' : sellerTag}
+            →{' '}
+            {result.paidToBank
+              ? 'Bank'
+              : seller
+                ? <PlayerSup joinOrder={seller.joinOrder} name={seller.name} />
+                : '—'}
           </span>
         )}
       </div>
@@ -83,12 +88,13 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
             const bid = result.hiddenBidsRevealed?.[p.id] ?? 0;
             const won = p.id === result.winnerId;
             return (
-              <span
+              <PlayerCard
                 key={p.id}
-                className={`last-sale-bid-chip ${won ? 'is-winner' : ''}`}
-              >
-                [{p.joinOrder}] {p.name}: ${bid}
-              </span>
+                joinOrder={p.joinOrder}
+                name={p.name}
+                active={won}
+                suffix={`: $${bid}`}
+              />
             );
           })}
         </div>

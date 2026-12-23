@@ -1,6 +1,7 @@
 import React from 'react';
 import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
+import { PlayerCard, PlayerSup } from './PlayerChip';
 import { TimerBar } from './TimerBar';
 
 interface RoundSummaryModalProps {
@@ -112,10 +113,15 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               <tbody>
                 {summary.playerPayouts.map((pp) => {
                   const player = state.players.find((p) => p.id === pp.playerId);
-                  const collectorLabel = player ? `[${player.joinOrder}] ${player.name}` : pp.playerName;
                   return (
                     <tr key={pp.playerId}>
-                      <td style={{ fontWeight: 800, textAlign: 'left' }}>{collectorLabel}</td>
+                      <td style={{ fontWeight: 800, textAlign: 'left' }}>
+                        {player ? (
+                          <PlayerSup joinOrder={player.joinOrder} name={player.name} />
+                        ) : (
+                          pp.playerName
+                        )}
+                      </td>
                       {ARTISTS.map((a) => (
                         <td key={a.id}>{pp.paintingsByArtist[a.id] || '—'}</td>
                       ))}
@@ -188,8 +194,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                   style={isWinner ? { background: 'var(--surface-butter)', borderWidth: 2 } : undefined}
                 >
                   <div className="flex-row">
-                    <span className={`badge ${isWinner ? 'badge-ink' : ''}`}>[{p.joinOrder}]</span>
-                    <strong>{p.name}</strong>
+                    <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isWinner} />
                     {isWinner && <span className="badge badge-accent">WINNER</span>}
                     <span className="muted" style={{ fontSize: 11 }}>
                       ({p.totalPaintingsSold} paintings sold)

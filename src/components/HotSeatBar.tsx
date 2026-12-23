@@ -1,5 +1,6 @@
 import React from 'react';
 import { SanitizedGameState } from '../shared/types';
+import { PlayerCard } from './PlayerChip';
 
 interface HotSeatBarProps {
   state: SanitizedGameState;
@@ -45,8 +46,12 @@ export const HotSeatBar: React.FC<HotSeatBarProps> = ({ state, activeSeatId, onS
             onClick={() => onSelectSeat(p.id)}
           >
             {needs ? '* ' : ''}
-            [{p.joinOrder}] {p.name}
-            {p.cash !== null ? ` ($${p.cash})` : ''}
+            <PlayerCard
+              joinOrder={p.joinOrder}
+              name={p.name}
+              bare
+              suffix={p.cash !== null ? `($${p.cash})` : undefined}
+            />
           </button>
         );
       })}

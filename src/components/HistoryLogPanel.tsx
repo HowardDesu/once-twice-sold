@@ -1,12 +1,18 @@
 import React from 'react';
 import { LogEntry } from '../shared/types';
+import { RichPlayerText } from './PlayerChip';
 
 interface HistoryLogPanelProps {
   log: LogEntry[];
+  players?: Array<{ joinOrder: number; name: string }>;
   hiddenOnMobile?: boolean;
 }
 
-export const HistoryLogPanel: React.FC<HistoryLogPanelProps> = ({ log, hiddenOnMobile }) => {
+export const HistoryLogPanel: React.FC<HistoryLogPanelProps> = ({
+  log,
+  players,
+  hiddenOnMobile,
+}) => {
   const reversed = [...log].reverse();
 
   return (
@@ -26,7 +32,8 @@ export const HistoryLogPanel: React.FC<HistoryLogPanelProps> = ({ log, hiddenOnM
         ) : (
           reversed.map((entry) => (
             <div key={entry.id} className={`log-entry ${entry.kind}`}>
-              <span className="muted">[R{entry.round}]</span> {entry.text}
+              <span className="muted">[R{entry.round}]</span>{' '}
+              <RichPlayerText text={entry.text} players={players} />
             </div>
           ))
         )}
