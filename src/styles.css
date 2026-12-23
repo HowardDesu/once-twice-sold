@@ -826,13 +826,25 @@
 [data-theme='pixel'] .badge-ink,
 [data-theme='pixel'] .pending-chip-num,
 [data-theme='pixel'] .collector-art-count,
-[data-theme='pixel'] .card-auction-tag,
-[data-theme='pixel'] .hotseat-btn.active {
+[data-theme='pixel'] .card-auction-tag {
   color: #0f172a;
 }
 
-[data-theme='pixel'] .pending-chip.is-you,
-[data-theme='pixel'] .hotseat-btn.needs-action {
+[data-theme='pixel'] button.hotseat-btn.needs-action {
+  background: #3f3611;
+  color: #fde047;
+  border-color: #fde047;
+}
+
+[data-theme='pixel'] button.hotseat-btn.active,
+[data-theme='pixel'] button.hotseat-btn.active:hover:not(:disabled),
+[data-theme='pixel'] button.hotseat-btn.active.needs-action,
+[data-theme='pixel'] button.hotseat-btn.active.needs-action:hover:not(:disabled) {
+  background: var(--ink);
+  color: #0f172a;
+}
+
+[data-theme='pixel'] .pending-chip.is-you {
   color: #fde047;
   border-color: #fde047;
 }
@@ -1180,8 +1192,15 @@
 [data-theme='deco'] .pending-chip-num,
 [data-theme='deco'] .collector-art-count,
 [data-theme='deco'] .card-auction-tag,
-[data-theme='deco'] .hotseat-btn.active,
 [data-theme='deco'] .market-val-active {
+  color: #11131a;
+}
+
+[data-theme='deco'] button.hotseat-btn.active,
+[data-theme='deco'] button.hotseat-btn.active:hover:not(:disabled),
+[data-theme='deco'] button.hotseat-btn.active.needs-action,
+[data-theme='deco'] button.hotseat-btn.active.needs-action:hover:not(:disabled) {
+  background: var(--ink);
   color: #11131a;
 }
 
@@ -1700,14 +1719,25 @@ select:focus {
   box-shadow: 0 2px 0 var(--ink);
 }
 
-.hotseat-btn.active {
+.hotseat-btn.needs-action,
+button.hotseat-btn.needs-action:hover:not(:disabled) {
+  background: var(--accent-gold-soft);
+  color: var(--ink);
+  border-color: #b86b00;
+}
+
+.hotseat-btn.active,
+button.hotseat-btn.active:hover:not(:disabled) {
   background: var(--ink);
   color: var(--on-ink);
 }
 
-.hotseat-btn.needs-action {
-  background: var(--accent-gold-soft);
-  border-color: #b86b00;
+.hotseat-btn.active.needs-action,
+button.hotseat-btn.active.needs-action:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--on-ink);
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 0 2px var(--accent-gold), 0 2px 0 var(--ink);
 }
 
 /* Game Workspace */
@@ -2306,7 +2336,8 @@ select:focus {
   background: transparent;
 }
 
-.mobile-tabs button.active {
+.mobile-tabs button.active,
+.mobile-tabs button.active:hover:not(:disabled) {
   background: var(--btn-primary-bg);
   color: var(--btn-primary-ink);
   border-color: var(--ink);
