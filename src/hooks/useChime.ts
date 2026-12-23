@@ -1,17 +1,19 @@
 import {
   computeEffectiveGain,
+  MAX_SAFE_GAIN,
   resolveAnnouncementCue,
   resolveUrgentTickCue,
   SFX_CUES,
   SfxCueId,
   SfxCueSpec,
+  SfxFoleyKind,
   SfxFoleyLayer,
   SfxMode,
   shouldPlayCue,
 } from '../shared/sfxCues';
 import { AnnouncementKind, AuctionType } from '../shared/types';
 
-export type { SfxCueId, SfxMode };
+export type { SfxCueId, SfxFoleyKind, SfxMode };
 
 let sharedAudioCtx: AudioContext | null = null;
 let sharedNoiseBuffer: AudioBuffer | null = null;
@@ -304,6 +306,27 @@ export function playAnnouncementChime(
     typeof enabledOrMode === 'boolean' ? (enabledOrMode ? 'ALL' : 'OFF') : enabledOrMode;
   const cue = resolveAnnouncementCue(kind, auctionType);
   return playCueSpec(cue, mode);
+}
+
+export function playFoleyPreview(kind: SfxFoleyKind, peakGain = 0.2): boolean {
+  try {
+    unlockAudio();
+    const ctx = getAudioContext(true);
+    if (!ctx) return false;
+
+    const state = ctx.state as string;
+    if (state === 'suspended' || state === 'interrupted') {
+      void ctx.resume().catch(() => {});
+    }
+
+    const clamped = Math.max(0, Math.min(MAX_SAFE_GAIN, peakGain));
+    if (clamped <= 0.0001) return false;
+
+    scheduleFoley(ctx, { kind, offsetMs: 0, peakGain: clamped }, clamped);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export function playModeConfirmPing(mode: SfxMode): void {

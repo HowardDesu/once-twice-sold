@@ -11,6 +11,7 @@ import { MarketBoard } from './components/MarketBoard';
 import { PlayerCard } from './components/PlayerChip';
 import { PlayerStatusPanel } from './components/PlayerStatusPanel';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
+import { SoundboardModal } from './components/SoundboardModal';
 import { ThemePicker } from './components/ThemePicker';
 import { playModeConfirmPing, unlockAudio } from './hooks/useChime';
 import { useGameAudio } from './hooks/useGameAudio';
@@ -48,6 +49,7 @@ export const App: React.FC = () => {
   const [cashHidden, setCashHidden] = useState(false);
   const [userSfxMode, setUserSfxMode] = useState<SfxMode | null>(() => readStoredSfxMode());
   const [mobileTab, setMobileTab] = useState<MobileTab>('HAND');
+  const [soundboardOpen, setSoundboardOpen] = useState(false);
 
   const sfxMode: SfxMode =
     userSfxMode ?? getDefaultSfxMode(room.isHost, room.transport === 'OFFLINE');
@@ -111,6 +113,7 @@ export const App: React.FC = () => {
           room={room.room}
           sfxMode={sfxMode}
           onCycleSfxMode={handleCycleSfxMode}
+          onOpenSoundboard={() => setSoundboardOpen(true)}
           theme={uiTheme.theme}
           onSelectTheme={uiTheme.setTheme}
           onJoin={room.joinRoom}
@@ -146,6 +149,17 @@ export const App: React.FC = () => {
                 title={getSfxModeTitle(sfxMode)}
               >
                 {formatSfxModeLabel(sfxMode)}
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => {
+                  unlockAudio();
+                  setSoundboardOpen(true);
+                }}
+                title="Open SFX Soundboard"
+              >
+                🔊 Test
               </button>
               {activePlayer && (
                 <button
@@ -303,6 +317,13 @@ export const App: React.FC = () => {
           <BlindRevealModal state={room.state} viewerPlayerId={viewerPlayerId} />
         </>
       )}
+
+      <SoundboardModal
+        open={soundboardOpen}
+        onClose={() => setSoundboardOpen(false)}
+        sfxMode={sfxMode}
+        onCycleSfxMode={handleCycleSfxMode}
+      />
 
       {(room.error || room.info) && (
         <div className={`toast-bar ${room.error ? 'error' : ''}`} role="status">
