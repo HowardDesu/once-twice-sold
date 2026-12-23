@@ -117,6 +117,7 @@ export const App: React.FC = () => {
           onUpdateConfig={room.updateConfig}
           onAddTestPlayer={room.addTestPlayer}
           onRemovePlayer={room.removePlayer}
+          onReorderPlayers={room.reorderPlayers}
           onUploadArt={room.uploadArt}
           onClearArt={room.clearArt}
           onStartGame={room.startGame}
@@ -159,6 +160,16 @@ export const App: React.FC = () => {
                   </span>
                 </button>
               )}
+              {room.isHost && room.room.canUndo && (
+                <button
+                  type="button"
+                  className="btn-sm"
+                  onClick={room.undoLastAction}
+                  title="Undo last action (Host)"
+                >
+                  Undo
+                </button>
+              )}
               {room.isHost && room.state.activeTimer && (
                 <button
                   type="button"
@@ -190,6 +201,7 @@ export const App: React.FC = () => {
             <HotSeatBar
               state={room.state}
               activeSeatId={room.activeSeatId}
+              cashHidden={cashHidden}
               onSelectSeat={(id) => room.setActiveSeatId(id)}
             />
           )}
@@ -208,6 +220,7 @@ export const App: React.FC = () => {
               state={room.state}
               activePlayer={activePlayer}
               prompt={prompt}
+              cashHidden={cashHidden}
               onAction={dispatchGameAction}
             />
 
@@ -226,6 +239,7 @@ export const App: React.FC = () => {
               <PlayerStatusPanel
                 state={room.state}
                 activeSeatId={room.activeSeatId}
+                cashHidden={cashHidden}
                 isHost={room.isHost}
                 onSetAutoPilot={room.setPlayerAutoPilot}
                 hiddenOnMobile={mobileTab !== 'PLAYERS'}

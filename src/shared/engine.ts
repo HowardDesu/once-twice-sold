@@ -1627,13 +1627,18 @@ export function advanceTimer(
       clearTimer(state);
       if (!auctioneer) return { ok: true, state };
       const artistId = state.auction.lotCards[0].artist;
+      const lotCount = state.auction.lotCards.length;
       const artistMarketValue = getCumulativeArtistValue(state.marketValues, artistId, state.round);
       const minPrice = auctioneer.cash > 0 ? 1 : 0;
-      const targetAuto = 10 + Math.floor(artistMarketValue / 2);
+      const targetAuto = (10 + Math.floor(artistMarketValue / 2)) * lotCount;
       const autoPrice = Math.min(auctioneer.cash, Math.max(minPrice, targetAuto));
+      const formulaText =
+        lotCount > 1
+          ? `(10 + ½ of $${artistMarketValue}) × ${lotCount}`
+          : `10 + ½ of $${artistMarketValue}`;
       appendLog(
         state,
-        `${tag(auctioneer)} timed out — auto-set Fixed Price $${autoPrice} (10 + ½ of $${artistMarketValue}).`,
+        `${tag(auctioneer)} timed out — auto-set Fixed Price $${autoPrice} (${formulaText}).`,
         'INFO'
       );
       return applyGameAction(

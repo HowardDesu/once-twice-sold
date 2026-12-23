@@ -66,6 +66,15 @@ export class RoomManager {
   private nextJoinOrder = 1;
   private timerHandle: ReturnType<typeof setTimeout> | null = null;
   private autoActHandle: ReturnType<typeof setTimeout> | null = null;
+  private undoStack: GameState[] = [];
+  private static readonly MAX_UNDO_STEPS = 5;
+
+  private pushUndoSnapshot(): void {
+    this.undoStack.push(structuredClone(this.state));
+    if (this.undoStack.length > RoomManager.MAX_UNDO_STEPS) {
+      this.undoStack.splice(0, this.undoStack.length - RoomManager.MAX_UNDO_STEPS);
+    }
+  }
 
   constructor(options: { hostPin?: string; roomName?: string } = {}) {
     this.hostPin = options.hostPin?.trim() || '1234';
@@ -226,6 +235,60 @@ export class RoomManager {
         this.broadcast();
         return;
       }
+      case 'HOST_REORDER_PLAYERS': {
+        if (!this.requireHost(session, socket)) return;
+        if (this.state.phase !== 'LOBBY') {
+          this.send(socket, { type: 'ERROR', message: 'Can only reorder seats in the lobby.' });
+          return;
+        }
+        if (
+          !Array.isArray(msg.playerIds) ||
+          msg.playerIds.length !== this.lobbyPlayers.length ||
+          new Set(msg.playerIds).size !== this.lobbyPlayers.length
+        ) {
+          this.send(socket, { type: 'ERROR', message: 'Invalid player order.' });
+          return;
+        }
+        const byId = new Map(this.lobbyPlayers.map((p) => [p.id, p]));
+        const reordered = msg.playerIds.map((id) => byId.get(id));
+        if (reordered.some((p) => p === undefined)) {
+          this.send(socket, { type: 'ERROR', message: 'Invalid player order.' });
+          return;
+        }
+        this.lobbyPlayers = reordered as typeof this.lobbyPlayers;
+        this.broadcast();
+        return;
+      }
+      case 'HOST_UNDO': {
+        if (!this.requireHost(session, socket)) return;
+        if (this.state.phase === 'LOBBY' || this.undoStack.length === 0) {
+          this.send(socket, { type: 'ERROR', message: 'Nothing to undo.' });
+          return;
+        }
+        this.clearActiveTimer();
+        const prev = this.undoStack.pop()!;
+        const now = Date.now();
+        if (prev.activeTimer && !prev.activeTimer.paused) {
+          prev.activeTimer = {
+            ...prev.activeTimer,
+            id: prev.nextTimerId++,
+            startedAt: now,
+            endsAt: now + prev.activeTimer.durationMs,
+          };
+        }
+        prev.log.push({
+          id: `log_${prev.nextLogSeq++}`,
+          timestamp: now,
+          round: prev.round,
+          text: 'Host undid the last action.',
+          kind: 'SYSTEM',
+        });
+        this.state = prev;
+        this.scheduleActiveTimer();
+        this.send(socket, { type: 'INFO', message: 'Undid last action.' });
+        this.broadcast();
+        return;
+      }
       case 'HOST_UPLOAD_ART': {
         if (!this.requireHost(session, socket)) return;
         let added = 0;
@@ -269,6 +332,7 @@ export class RoomManager {
           this.send(socket, { type: 'ERROR', message: result.error });
           return;
         }
+        this.undoStack = [];
         this.state = result.state;
         this.scheduleActiveTimer();
         this.broadcast();
@@ -277,6 +341,7 @@ export class RoomManager {
       case 'HOST_RESET_TO_LOBBY': {
         if (!this.requireHost(session, socket)) return;
         this.clearActiveTimer();
+        this.undoStack = [];
         this.state = createLobbyState(this.state.config);
         this.broadcast();
         return;
@@ -346,6 +411,7 @@ export class RoomManager {
             this.send(socket, { type: 'ERROR', message: result.error });
             return;
           }
+          this.pushUndoSnapshot();
           this.state = result.state;
           this.scheduleActiveTimer();
           this.broadcast();
@@ -376,6 +442,7 @@ export class RoomManager {
           this.send(socket, { type: 'ERROR', message: result.error });
           return;
         }
+        this.pushUndoSnapshot();
         this.state = result.state;
         this.scheduleActiveTimer();
         this.broadcast();
@@ -492,6 +559,7 @@ export class RoomManager {
       customArtCount: this.customArt.length,
       minPlayers: bounds.minPlayers,
       maxPlayers: bounds.maxPlayers,
+      canUndo: this.state.phase !== 'LOBBY' && this.undoStack.length > 0,
     };
   }
 
@@ -644,6 +712,7 @@ export class RoomManager {
       if (!fresh) return;
       const res = applyGameAction(this.state, fresh);
       if (res.ok) {
+        this.pushUndoSnapshot();
         this.state = res.state;
         this.scheduleActiveTimer();
         this.broadcast();

@@ -34,9 +34,12 @@ interface OfflineState {
   myPlayerId: string | null;
   testSeq: number;
   nextJoinOrder: number;
+  undoStack: GameState[];
   error: string | null;
   info: string | null;
 }
+
+const MAX_UNDO_STEPS = 5;
 
 type OfflineAction =
   | { type: 'JOIN'; name: string }
@@ -44,6 +47,7 @@ type OfflineAction =
   | { type: 'UPDATE_CONFIG'; patch?: Partial<GameConfig>; hotSeatEnabled?: boolean }
   | { type: 'ADD_TEST_PLAYER'; name?: string }
   | { type: 'REMOVE_PLAYER'; playerId: string }
+  | { type: 'REORDER_PLAYERS'; playerIds: string[] }
   | { type: 'UPLOAD_ART'; artistId?: ArtistId; images: Array<{ id: string; title: string; dataUrl: string }> }
   | { type: 'CLEAR_ART' }
   | { type: 'START_GAME' }
@@ -51,6 +55,7 @@ type OfflineAction =
   | { type: 'TIMER_EXPIRED'; timerId: number }
   | { type: 'SKIP_TIMER' }
   | { type: 'TOGGLE_PAUSE' }
+  | { type: 'UNDO' }
   | { type: 'GAME_ACTION'; action: GameAction }
   | { type: 'CLEAR_NOTICE' };
 
@@ -68,6 +73,7 @@ function createInitialOfflineState(): OfflineState {
     myPlayerId: 'local_p1',
     testSeq: 3,
     nextJoinOrder: 4,
+    undoStack: [],
     error: null,
     info: 'Offline sandbox ready (3-seat hot-seat).',
   };
@@ -129,6 +135,27 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
         lobbyPlayers: state.lobbyPlayers.filter((p) => p.id !== action.playerId),
       };
     }
+    case 'REORDER_PLAYERS': {
+      if (state.game.phase !== 'LOBBY') {
+        return { ...state, error: 'Can only reorder seats in the lobby.' };
+      }
+      if (
+        action.playerIds.length !== state.lobbyPlayers.length ||
+        new Set(action.playerIds).size !== state.lobbyPlayers.length
+      ) {
+        return { ...state, error: 'Invalid player order.' };
+      }
+      const byId = new Map(state.lobbyPlayers.map((p) => [p.id, p]));
+      const reordered = action.playerIds.map((id) => byId.get(id));
+      if (reordered.some((p) => p === undefined)) {
+        return { ...state, error: 'Invalid player order.' };
+      }
+      return {
+        ...state,
+        lobbyPlayers: reordered as OfflineState['lobbyPlayers'],
+        error: null,
+      };
+    }
     case 'UPLOAD_ART': {
       const additions: CustomArtItem[] = action.images.map((img) => ({
         ...img,
@@ -150,10 +177,10 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
         customArt: state.customArt,
       });
       if (!res.ok) return { ...state, error: res.error };
-      return { ...state, game: res.state, error: null, info: null };
+      return { ...state, game: res.state, undoStack: [], error: null, info: null };
     }
     case 'RESET_LOBBY':
-      return { ...state, game: createLobbyState(state.game.config), error: null };
+      return { ...state, game: createLobbyState(state.game.config), undoStack: [], error: null };
     case 'TIMER_EXPIRED': {
       if (state.game.activeTimer?.id !== action.timerId) return state;
       const res = advanceTimer(state.game, Date.now());
@@ -172,10 +199,35 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
       if (!res.ok) return { ...state, error: res.error };
       return { ...state, game: res.state, error: null };
     }
+    case 'UNDO': {
+      if (state.game.phase === 'LOBBY' || state.undoStack.length === 0) {
+        return { ...state, error: 'Nothing to undo.' };
+      }
+      const nextStack = state.undoStack.slice(0, -1);
+      const prev = structuredClone(state.undoStack[state.undoStack.length - 1]);
+      const now = Date.now();
+      if (prev.activeTimer && !prev.activeTimer.paused) {
+        prev.activeTimer = {
+          ...prev.activeTimer,
+          id: prev.nextTimerId++,
+          startedAt: now,
+          endsAt: now + prev.activeTimer.durationMs,
+        };
+      }
+      prev.log.push({
+        id: `log_${prev.nextLogSeq++}`,
+        timestamp: now,
+        round: prev.round,
+        text: 'Host undid the last action.',
+        kind: 'SYSTEM',
+      });
+      return { ...state, game: prev, undoStack: nextStack, info: 'Undid last action.', error: null };
+    }
     case 'GAME_ACTION': {
       const res = applyGameAction(state.game, action.action);
       if (!res.ok) return { ...state, error: res.error };
-      return { ...state, game: res.state, error: null };
+      const nextStack = [...state.undoStack, structuredClone(state.game)].slice(-MAX_UNDO_STEPS);
+      return { ...state, game: res.state, undoStack: nextStack, error: null };
     }
   }
 }
@@ -198,12 +250,14 @@ export interface UseGameRoomResult {
   updateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => void;
   addTestPlayer: (name?: string) => void;
   removePlayer: (playerId: string) => void;
+  reorderPlayers: (playerIds: string[]) => void;
   uploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
   clearArt: () => void;
   startGame: () => void;
   resetToLobby: () => void;
   skipTimer: () => void;
   togglePauseTimer: () => void;
+  undoLastAction: () => void;
   setPlayerAutoPilot: (playerId: string, enabled: boolean) => void;
   sendGameAction: (action: GameAction, actAsPlayerId?: string) => void;
 }
@@ -344,6 +398,7 @@ export function useGameRoom(): UseGameRoomResult {
         customArtCount: offline.customArt.length,
         minPlayers: getPlayerBounds(offline.game.config.mode).minPlayers,
         maxPlayers: getPlayerBounds(offline.game.config.mode).maxPlayers,
+        canUndo: offline.game.phase !== 'LOBBY' && offline.undoStack.length > 0,
       }
     : wsRoom;
 
@@ -439,6 +494,10 @@ export function useGameRoom(): UseGameRoomResult {
       if (isOffline) dispatchOffline({ type: 'REMOVE_PLAYER', playerId: pid });
       else sendWs({ type: 'HOST_REMOVE_PLAYER', playerId: pid });
     },
+    reorderPlayers: (playerIds: string[]) => {
+      if (isOffline) dispatchOffline({ type: 'REORDER_PLAYERS', playerIds });
+      else sendWs({ type: 'HOST_REORDER_PLAYERS', playerIds });
+    },
     uploadArt: (artistId, images) => {
       if (isOffline) dispatchOffline({ type: 'UPLOAD_ART', artistId, images });
       else sendWs({ type: 'HOST_UPLOAD_ART', artistId, images });
@@ -462,6 +521,10 @@ export function useGameRoom(): UseGameRoomResult {
     togglePauseTimer: () => {
       if (isOffline) dispatchOffline({ type: 'TOGGLE_PAUSE' });
       else sendWs({ type: 'HOST_TOGGLE_PAUSE' });
+    },
+    undoLastAction: () => {
+      if (isOffline) dispatchOffline({ type: 'UNDO' });
+      else sendWs({ type: 'HOST_UNDO' });
     },
     setPlayerAutoPilot: (pid: string, enabled: boolean) => {
       if (!isOffline) sendWs({ type: 'HOST_SET_AUTOPILOT', playerId: pid, enabled });

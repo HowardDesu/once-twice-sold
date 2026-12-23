@@ -6,6 +6,7 @@ import { PlayerCard } from './PlayerChip';
 interface PlayerStatusPanelProps {
   state: SanitizedGameState;
   activeSeatId: string | null;
+  cashHidden?: boolean;
   isHost?: boolean;
   onSetAutoPilot?: (playerId: string, enabled: boolean) => void;
   hiddenOnMobile?: boolean;
@@ -14,6 +15,7 @@ interface PlayerStatusPanelProps {
 export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
   state,
   activeSeatId,
+  cashHidden = false,
   isHost,
   onSetAutoPilot,
   hiddenOnMobile,
@@ -60,7 +62,7 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
                   </button>
                 )}
                 <span className="badge collector-cash">
-                  {p.cash !== null ? `$${p.cash}` : 'HIDDEN'}
+                  {isMe && cashHidden ? '$•••' : p.cash !== null ? `$${p.cash}` : 'HIDDEN'}
                 </span>
               </div>
             </div>

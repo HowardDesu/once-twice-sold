@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { ARTISTS, ARTIST_MAP } from '../shared/constants';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ARTISTS, ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { getCumulativeArtistValue } from '../shared/engine';
 import { ActionPrompt } from '../shared/prompts';
 import { ArtistId, GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
@@ -20,6 +21,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
   onAction,
 }) => {
   const [filter, setFilter] = useState<'ALL' | ArtistId>('ALL');
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
   const isMyCardPlayTurn = Boolean(
     prompt.canViewerAct &&
@@ -52,6 +54,18 @@ export const HandPanel: React.FC<HandPanelProps> = ({
     return base.filter((c) => c.artist === filter);
   }, [activePlayer, filter]);
 
+  useEffect(() => {
+    if (!selectedCardId) return;
+    if (!isMyCardPlayTurn && !isMyDoubleOffer) {
+      setSelectedCardId(null);
+      return;
+    }
+    const stillVisible = sortedHand.some((c) => c.id === selectedCardId);
+    if (!stillVisible) {
+      setSelectedCardId(null);
+    }
+  }, [selectedCardId, isMyCardPlayTurn, isMyDoubleOffer, state.phase, activePlayer?.id, sortedHand]);
+
   if (!activePlayer) {
     return (
       <section className={`panel ${hiddenOnMobile ? 'tab-hidden-mobile' : ''}`}>
@@ -63,13 +77,39 @@ export const HandPanel: React.FC<HandPanelProps> = ({
     );
   }
 
+  const selectedCard = selectedCardId
+    ? sortedHand.find((c) => c.id === selectedCardId) ?? null
+    : null;
+  const selectedArtist = selectedCard ? ARTIST_MAP[selectedCard.artist] : null;
+  const selectedAuction = selectedCard ? AUCTION_LABELS[selectedCard.auctionType] : null;
+  const selectedArtistCount = selectedCard ? state.roundArtistCounts[selectedCard.artist] : 0;
+  const selectedArtistValue = selectedCard
+    ? getCumulativeArtistValue(state.marketValues, selectedCard.artist, state.round)
+    : 0;
+  const limit = state.config.fifthCardLimit;
+  const isSeasonEnding = Boolean(selectedCard && selectedArtistCount >= limit - 1);
+
+  const handleConfirmPlay = () => {
+    if (!selectedCard) return;
+    if (isMyCardPlayTurn) {
+      onAction({ type: 'PLAY_CARD', playerId: activePlayer.id, cardId: selectedCard.id });
+    } else if (isMyDoubleOffer) {
+      onAction({
+        type: 'OFFER_DOUBLE_SECOND',
+        playerId: activePlayer.id,
+        cardId: selectedCard.id,
+      });
+    }
+    setSelectedCardId(null);
+  };
+
   return (
     <section className={`panel ${hiddenOnMobile ? 'tab-hidden-mobile' : ''}`} aria-label="Player hand">
       <div className="panel-header">
         <span>
           Hand // {activePlayer.name} ({activePlayer.hand.length})
         </span>
-        {isMyCardPlayTurn && <span className="badge badge-ink">TAP CARD TO SELL</span>}
+        {isMyCardPlayTurn && <span className="badge badge-ink">SELECT CARD TO SELL</span>}
         {isLockedCardPlay && <span className="badge">[LOCKED]</span>}
         {isMyDoubleOffer && <span className="badge badge-accent">PAIR OR PASS</span>}
         {isWaitingDouble && <span className="badge">[WAITING]</span>}
@@ -107,6 +147,55 @@ export const HandPanel: React.FC<HandPanelProps> = ({
         })}
       </div>
 
+      {selectedCard && selectedArtist && selectedAuction && (
+        <div
+          className={`hand-confirm-bar ${isSeasonEnding ? 'is-danger' : ''}`}
+          role="region"
+          aria-label="Confirm selected card"
+        >
+          <div className="flex-row" style={{ justifyContent: 'space-between', gap: 6 }}>
+            <div className="flex-row" style={{ gap: 6 }}>
+              <span className="color-pip" style={{ background: selectedArtist.accentColor }} />
+              <strong>{selectedArtist.name}</strong>
+              <span className="muted" style={{ fontSize: 12 }}>
+                {selectedCard.title}
+              </span>
+              <span className="badge badge-ink">
+                {selectedAuction.symbol} {selectedAuction.name}
+              </span>
+            </div>
+            {isSeasonEnding && (
+              <span className="badge badge-alert">⚠ ENDS SEASON — NO AUCTION</span>
+            )}
+          </div>
+          <div style={{ fontSize: 12 }}>{selectedAuction.hint}</div>
+          <div className="muted" style={{ fontSize: 11 }}>
+            {selectedArtistCount}/{limit} on table · Current value ${selectedArtistValue}/card
+            {isSeasonEnding && isMyDoubleOffer ? ' · Neither Double card will be sold!' : ''}
+          </div>
+          <div className="flex-row" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className={isSeasonEnding ? 'btn-sm btn-danger' : 'btn-sm btn-primary'}
+              onClick={handleConfirmPlay}
+            >
+              {isMyDoubleOffer
+                ? 'Pair & Take Over'
+                : isSeasonEnding
+                  ? 'End Season (No Auction)'
+                  : 'Play Card'}
+            </button>
+            <button
+              type="button"
+              className="btn-sm"
+              onClick={() => setSelectedCardId(null)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       {sortedHand.length === 0 ? (
         <div className="muted" style={{ padding: '14px 4px' }}>
           No cards in hand.
@@ -123,24 +212,16 @@ export const HandPanel: React.FC<HandPanelProps> = ({
             const interactive = isMyCardPlayTurn || eligibleForDouble;
             const dimmed =
               isLockedCardPlay || isWaitingDouble || (isMyDoubleOffer && !eligibleForDouble);
-            const handlePlay = () => {
-              if (isMyCardPlayTurn) {
-                onAction({ type: 'PLAY_CARD', playerId: activePlayer.id, cardId: card.id });
-              } else if (eligibleForDouble) {
-                onAction({
-                  type: 'OFFER_DOUBLE_SECOND',
-                  playerId: activePlayer.id,
-                  cardId: card.id,
-                });
-              }
+            const handleSelect = () => {
+              setSelectedCardId((prev) => (prev === card.id ? null : card.id));
             };
             return (
               <PaintingCard
                 key={card.id}
                 card={card}
-                onClick={interactive ? handlePlay : undefined}
+                onClick={interactive ? handleSelect : undefined}
                 dimmed={dimmed}
-                highlighted={eligibleForDouble}
+                highlighted={eligibleForDouble || card.id === selectedCardId}
               />
             );
           })}

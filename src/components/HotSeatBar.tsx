@@ -5,6 +5,7 @@ import { PlayerCard } from './PlayerChip';
 interface HotSeatBarProps {
   state: SanitizedGameState;
   activeSeatId: string | null;
+  cashHidden?: boolean;
   onSelectSeat: (id: string) => void;
 }
 
@@ -31,7 +32,12 @@ function seatNeedsAction(state: SanitizedGameState, playerId: string): boolean {
   return false;
 }
 
-export const HotSeatBar: React.FC<HotSeatBarProps> = ({ state, activeSeatId, onSelectSeat }) => {
+export const HotSeatBar: React.FC<HotSeatBarProps> = ({
+  state,
+  activeSeatId,
+  cashHidden = false,
+  onSelectSeat,
+}) => {
   return (
     <div className="hotseat-bar" aria-label="Hot-seat controller">
       <span className="badge badge-accent">SEAT</span>
@@ -50,7 +56,7 @@ export const HotSeatBar: React.FC<HotSeatBarProps> = ({ state, activeSeatId, onS
               joinOrder={p.joinOrder}
               name={p.name}
               bare
-              suffix={p.cash !== null ? `($${p.cash})` : undefined}
+              suffix={!cashHidden && p.cash !== null ? `($${p.cash})` : undefined}
             />
           </button>
         );

@@ -43,6 +43,7 @@ interface AuctionArenaProps {
   state: SanitizedGameState;
   activePlayer: SanitizedPlayerState | undefined;
   prompt: ActionPrompt;
+  cashHidden?: boolean;
   onAction: (action: GameAction) => void;
 }
 
@@ -50,11 +51,13 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
   state,
   activePlayer,
   prompt,
+  cashHidden = false,
   onAction,
 }) => {
   const [bidInput, setBidInput] = useState<string>('1');
-  const [fixedInput, setFixedInput] = useState<string>('10');
-  const [hiddenInput, setHiddenInput] = useState<string>('0');
+  const [fixedInput, setFixedInput] = useState<string>('');
+  const [hiddenInput, setHiddenInput] = useState<string>('');
+  const [peekBlindBid, setPeekBlindBid] = useState(false);
 
   const auction = state.auction;
   const currentBid =
@@ -69,14 +72,14 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
   }, [currentBid, state.phase, activePlayer?.id]);
 
   useEffect(() => {
+    setPeekBlindBid(false);
     if (auction?.kind === 'HIDDEN') {
-      setHiddenInput('0');
+      setHiddenInput('');
     }
     if (auction?.kind === 'FIXED_PRICE' && auction.substep === 'SET_PRICE') {
-      const cap = activePlayer?.cash ?? 0;
-      setFixedInput(String(Math.min(cap, Math.max(cap > 0 ? 1 : 0, 10))));
+      setFixedInput('');
     }
-  }, [auction?.kind, activePlayer?.id]);
+  }, [auction?.kind, state.phase, activePlayer?.id]);
 
   const renderSup = (id: string | null | undefined): React.ReactNode => {
     const p = state.players.find((pl) => pl.id === id);
@@ -592,45 +595,115 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                 })}
               </div>
               {activePlayer && auction.submittedPlayerIds.includes(activePlayer.id) ? (
-                <p style={{ margin: 0 }}>
-                  Your blind bid is locked
-                  {auction.mySubmittedBid !== null ? (
-                    <>
-                      {' '}
-                      at <strong>${auction.mySubmittedBid}</strong>
-                    </>
-                  ) : null}
-                  . Waiting for remaining collectors.
-                </p>
-              ) : activePlayer ? (
-                <div className="bid-row">
-                  <input
-                    type="number"
-                    min={0}
-                    max={myCash}
-                    value={hiddenInput}
-                    disabled={!prompt.canViewerAct}
-                    onChange={(e) => setHiddenInput(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    disabled={
-                      !prompt.canViewerAct ||
-                      Number(hiddenInput) < 0 ||
-                      Number(hiddenInput) > myCash
-                    }
-                    onClick={() =>
-                      onAction({
-                        type: 'HIDDEN_SUBMIT_BID',
-                        playerId: activePlayer.id,
-                        amount: Math.floor(Number(hiddenInput)),
-                      })
-                    }
-                  >
-                    Lock Blind Bid
-                  </button>
+                <div className="flex-row" style={{ gap: 8, alignItems: 'center' }}>
+                  <span>
+                    Your blind bid is locked
+                    {auction.mySubmittedBid !== null && peekBlindBid ? (
+                      <>
+                        {' '}
+                        at <strong>${auction.mySubmittedBid}</strong>
+                      </>
+                    ) : null}
+                    . Waiting for remaining collectors.
+                  </span>
+                  {auction.mySubmittedBid !== null && (
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      style={{ minHeight: 28, padding: '2px 8px', fontSize: 11 }}
+                      onClick={() => setPeekBlindBid((v) => !v)}
+                    >
+                      {peekBlindBid ? 'Hide' : 'Peek'}
+                    </button>
+                  )}
                 </div>
+              ) : activePlayer ? (
+                (() => {
+                  const trimmed = hiddenInput.trim();
+                  const parsed = Number(trimmed);
+                  const canLock =
+                    prompt.canViewerAct &&
+                    trimmed !== '' &&
+                    !Number.isNaN(parsed) &&
+                    parsed >= 0 &&
+                    parsed <= myCash;
+                  const nudgeHidden = (delta: number) => {
+                    const base = trimmed === '' || Number.isNaN(parsed) ? 0 : parsed;
+                    const next = Math.max(0, Math.min(myCash, base + delta));
+                    setHiddenInput(String(next));
+                  };
+                  return (
+                    <>
+                      <div className="quick-bids">
+                        {[5, 10, 20, 30, 50].map((amt) => (
+                          <button
+                            key={amt}
+                            type="button"
+                            className="btn-sm"
+                            disabled={!prompt.canViewerAct || amt > myCash}
+                            onClick={() => setHiddenInput(String(amt))}
+                          >
+                            ${amt}
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="btn-sm"
+                          disabled={!prompt.canViewerAct}
+                          onClick={() => nudgeHidden(-5)}
+                        >
+                          -$5
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-sm"
+                          disabled={!prompt.canViewerAct}
+                          onClick={() => nudgeHidden(5)}
+                        >
+                          +$5
+                        </button>
+                      </div>
+                      <div className="bid-row">
+                        <input
+                          type="number"
+                          placeholder="$ amount"
+                          min={0}
+                          max={myCash}
+                          value={hiddenInput}
+                          disabled={!prompt.canViewerAct}
+                          onChange={(e) => setHiddenInput(e.target.value)}
+                        />
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={!canLock}
+                          onClick={() =>
+                            onAction({
+                              type: 'HIDDEN_SUBMIT_BID',
+                              playerId: activePlayer.id,
+                              amount: Math.floor(parsed),
+                            })
+                          }
+                        >
+                          Lock Blind Bid
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!prompt.canViewerAct}
+                          onClick={() =>
+                            onAction({
+                              type: 'HIDDEN_SUBMIT_BID',
+                              playerId: activePlayer.id,
+                              amount: 0,
+                            })
+                          }
+                        >
+                          Pass ($0)
+                        </button>
+                      </div>
+                    </>
+                  );
+                })()
               ) : null}
               {!prompt.canViewerAct && prompt.lockReason && (
                 <div className="lock-box">
@@ -645,40 +718,89 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
               {auction.substep === 'SET_PRICE' ? (
                 <>
                   {activePlayer && auction.auctioneerId === activePlayer.id ? (
-                    <>
-                      <div className="muted" style={{ fontSize: 11 }}>
-                        Set a Fixed Price between ${myCash > 0 ? 1 : 0} and ${myCash}. If all pass,
-                        you must buy from the Bank.
-                      </div>
-                      <div className="bid-row">
-                        <input
-                          type="number"
-                          min={myCash > 0 ? 1 : 0}
-                          max={myCash}
-                          value={fixedInput}
-                          disabled={!prompt.canViewerAct}
-                          onChange={(e) => setFixedInput(e.target.value)}
-                        />
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          disabled={
-                            !prompt.canViewerAct ||
-                            Number(fixedInput) < (myCash > 0 ? 1 : 0) ||
-                            Number(fixedInput) > myCash
-                          }
-                          onClick={() =>
-                            onAction({
-                              type: 'FIXED_SET_PRICE',
-                              playerId: activePlayer.id,
-                              price: Math.floor(Number(fixedInput)),
-                            })
-                          }
-                        >
-                          Set Price
-                        </button>
-                      </div>
-                    </>
+                    (() => {
+                      const minFixed = myCash > 0 ? 1 : 0;
+                      const lotScale = auction.lotCards.length > 1 ? 2 : 1;
+                      const trimmed = fixedInput.trim();
+                      const parsed = Number(trimmed);
+                      const canSet =
+                        prompt.canViewerAct &&
+                        trimmed !== '' &&
+                        !Number.isNaN(parsed) &&
+                        parsed >= minFixed &&
+                        parsed <= myCash;
+                      const nudgeFixed = (delta: number) => {
+                        const base = trimmed === '' || Number.isNaN(parsed) ? 0 : parsed;
+                        const next = Math.max(minFixed, Math.min(myCash, base + delta));
+                        setFixedInput(String(next));
+                      };
+                      return (
+                        <>
+                          <div className="muted" style={{ fontSize: 11 }}>
+                            {cashHidden
+                              ? 'Set a Fixed Price within your cash limit. If all pass, you must buy from the Bank.'
+                              : `Set a Fixed Price between $${minFixed} and $${myCash}. If all pass, you must buy from the Bank.`}
+                          </div>
+                          <div className="quick-bids">
+                            {[10, 20, 30, 40, 50].map((v) => {
+                              const amt = v * lotScale;
+                              return (
+                                <button
+                                  key={amt}
+                                  type="button"
+                                  className="btn-sm"
+                                  disabled={!prompt.canViewerAct || amt > myCash}
+                                  onClick={() => setFixedInput(String(amt))}
+                                >
+                                  ${amt}
+                                </button>
+                              );
+                            })}
+                            <button
+                              type="button"
+                              className="btn-sm"
+                              disabled={!prompt.canViewerAct}
+                              onClick={() => nudgeFixed(-5)}
+                            >
+                              -$5
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-sm"
+                              disabled={!prompt.canViewerAct}
+                              onClick={() => nudgeFixed(5)}
+                            >
+                              +$5
+                            </button>
+                          </div>
+                          <div className="bid-row">
+                            <input
+                              type="number"
+                              placeholder="$ price"
+                              min={minFixed}
+                              max={myCash}
+                              value={fixedInput}
+                              disabled={!prompt.canViewerAct}
+                              onChange={(e) => setFixedInput(e.target.value)}
+                            />
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              disabled={!canSet}
+                              onClick={() =>
+                                onAction({
+                                  type: 'FIXED_SET_PRICE',
+                                  playerId: activePlayer.id,
+                                  price: Math.floor(parsed),
+                                })
+                              }
+                            >
+                              Set Price
+                            </button>
+                          </div>
+                        </>
+                      );
+                    })()
                   ) : (
                     <p style={{ margin: 0 }}>
                       Waiting for Auctioneer <strong>{renderSup(auction.auctioneerId)}</strong> to

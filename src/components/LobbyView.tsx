@@ -30,6 +30,7 @@ interface LobbyViewProps {
   onUpdateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => void;
   onAddTestPlayer: (name?: string) => void;
   onRemovePlayer: (playerId: string) => void;
+  onReorderPlayers: (playerIds: string[]) => void;
   onUploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
   onClearArt: () => void;
   onStartGame: () => void;
@@ -52,6 +53,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onUpdateConfig,
   onAddTestPlayer,
   onRemovePlayer,
+  onReorderPlayers,
   onUploadArt,
   onClearArt,
   onStartGame,
@@ -211,10 +213,32 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         {/* Roster */}
         {room.players.length > 0 && (
           <div
-            className="muted"
-            style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', marginTop: 8 }}
+            className="flex-row"
+            style={{ justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}
           >
-            PLAYER TAGS (P1..PN)
+            <span
+              className="muted"
+              style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em' }}
+            >
+              PLAYER TAGS (P1..PN)
+            </span>
+            {isHost && room.players.length >= 2 && (
+              <button
+                type="button"
+                className="btn-sm"
+                style={{ minHeight: 28, padding: '2px 8px', fontSize: 11 }}
+                onClick={() => {
+                  const ids = room.players.map((p) => p.id);
+                  for (let i = ids.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [ids[i], ids[j]] = [ids[j], ids[i]];
+                  }
+                  onReorderPlayers(ids);
+                }}
+              >
+                🎲 Randomize Order
+              </button>
+            )}
           </div>
         )}
         <div className="roster-list">
@@ -223,26 +247,67 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               No collectors seated yet.
             </div>
           ) : (
-            room.players.map((p) => (
-              <div key={p.id} className="roster-item">
-                <div className="flex-row" style={{ gap: 6 }}>
-                  <PlayerCard joinOrder={p.joinOrder} name={p.name} />
-                  {p.id === playerId && <span className="badge badge-ink">YOU</span>}
-                  {p.isHost && <span className="badge badge-accent">HOST</span>}
-                  {p.isTestPlayer && <span className="badge">BOT</span>}
-                  {!p.connected && <span className="badge badge-alert">OFFLINE</span>}
+            room.players.map((p, idx) => {
+              const swapWith = (targetIdx: number) => {
+                if (targetIdx < 0 || targetIdx >= room.players.length) return;
+                const ids = room.players.map((pl) => pl.id);
+                [ids[idx], ids[targetIdx]] = [ids[targetIdx], ids[idx]];
+                onReorderPlayers(ids);
+              };
+              return (
+                <div key={p.id} className="roster-item">
+                  <div className="flex-row" style={{ gap: 6 }}>
+                    {idx === 0 && (
+                      <span className="badge badge-accent" title="Opens Season 1">
+                        1ST
+                      </span>
+                    )}
+                    <PlayerCard joinOrder={p.joinOrder} name={p.name} />
+                    {p.id === playerId && <span className="badge badge-ink">YOU</span>}
+                    {p.isHost && <span className="badge badge-accent">HOST</span>}
+                    {p.isTestPlayer && <span className="badge">BOT</span>}
+                    {!p.connected && <span className="badge badge-alert">OFFLINE</span>}
+                  </div>
+                  {isHost && (
+                    <div className="roster-order-btns">
+                      {room.players.length >= 2 && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-sm"
+                            style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
+                            disabled={idx === 0}
+                            title="Move earlier in clockwise seat order"
+                            aria-label={`Move ${p.name} up`}
+                            onClick={() => swapWith(idx - 1)}
+                          >
+                            ▲
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-sm"
+                            style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
+                            disabled={idx === room.players.length - 1}
+                            title="Move later in clockwise seat order"
+                            aria-label={`Move ${p.name} down`}
+                            onClick={() => swapWith(idx + 1)}
+                          >
+                            ▼
+                          </button>
+                        </>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-sm btn-danger"
+                        onClick={() => onRemovePlayer(p.id)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
                 </div>
-                {isHost && (
-                  <button
-                    type="button"
-                    className="btn-sm btn-danger"
-                    onClick={() => onRemovePlayer(p.id)}
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 

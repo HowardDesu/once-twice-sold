@@ -412,4 +412,32 @@ describe('Timed Pacing & Waiting Sequence', () => {
     const allowed = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' }, { now: 9500 });
     expect(allowed.ok).toBe(true);
   });
+
+  it('scales Fixed Price auto-timeout by lot count for Double lots', () => {
+    let s = startTimedGame({
+      p1: [makeCard('d1', 'yoko', 'DOUBLE'), makeCard('f1', 'yoko', 'FIXED_PRICE')],
+      p2: [makeCard('x2', 'lite_metal', 'OPEN')],
+      p3: [makeCard('x3', 'krypto', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+    s.round = 3;
+    s.marketValues.yoko = [20, 20, 0, 0]; // cumulative value = $40 -> single = 10 + 20 = $30, double = $60
+
+    const play = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'd1' }, { now: 5000 });
+    if (!play.ok) throw new Error(play.error);
+    s = tick(play.state, 7000);
+    const pair = applyGameAction(s, { type: 'OFFER_DOUBLE_SECOND', playerId: 'p1', cardId: 'f1' }, { now: 8000 });
+    if (!pair.ok) throw new Error(pair.error);
+    s = tick(pair.state, 10_000);
+    expect(s.activeTimer?.kind).toBe('FIXED_SET_PRICE');
+
+    s = tick(s, 26_000);
+    expect(s.auction?.kind).toBe('FIXED_PRICE');
+    if (s.auction?.kind === 'FIXED_PRICE') {
+      expect(s.auction.substep).toBe('OFFER_AROUND');
+      expect(s.auction.price).toBe(60);
+    }
+  });
 });
