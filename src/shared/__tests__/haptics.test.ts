@@ -6,7 +6,13 @@ import {
   triggerHaptic,
 } from '../../hooks/useHaptics';
 
-const ALL_HAPTIC_KINDS: HapticKind[] = ['YOUR_TURN', 'OUTBID', 'YOU_WON'];
+const ALL_HAPTIC_KINDS: HapticKind[] = [
+  'YOUR_TURN',
+  'OUTBID',
+  'YOU_WON',
+  'TICK_URGENT',
+  'TIMEOUT',
+];
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -39,6 +45,8 @@ describe('HAPTIC_PATTERNS', () => {
     expect(HAPTIC_PATTERNS.YOUR_TURN).toEqual([60, 40, 80]);
     expect(HAPTIC_PATTERNS.OUTBID).toEqual([45, 35, 45]);
     expect(HAPTIC_PATTERNS.YOU_WON).toEqual([40, 30, 40, 30, 120]);
+    expect(HAPTIC_PATTERNS.TICK_URGENT).toEqual([25]);
+    expect(HAPTIC_PATTERNS.TIMEOUT).toEqual([90, 40, 90]);
   });
 });
 

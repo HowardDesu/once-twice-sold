@@ -281,6 +281,7 @@ export const App: React.FC = () => {
                 playerId: room.activeSeatId ?? room.playerId ?? '',
               })
             }
+            onTogglePause={room.togglePauseTimer}
             onResetToLobby={room.resetToLobby}
           />
         </>

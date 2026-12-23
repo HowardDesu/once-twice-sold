@@ -737,3 +737,47 @@ describe('Permanent Join Order & Tagged Announcements/Logs', () => {
     expect(logTexts.some((text) => text.includes('[4] '))).toBe(false);
   });
 });
+
+describe('Batch A Rules & Privacy Fixes', () => {
+  it('awards an all-$0 Blind Bid back to the Auctioneer (not left neighbor)', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('c1', 'christin_p', 'HIDDEN'), makeCard('x1', 'krypto', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'yoko', 'OPEN')],
+    });
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 0 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 0 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 0 });
+
+    expect(s.lastAuctionResult?.winnerId).toBe('p1');
+    expect(s.lastAuctionResult?.price).toBe(0);
+    expect(s.lastAuctionResult?.paidToBank).toBe(true);
+    expect(s.players[0].roundPaintings.map((c) => c.id)).toEqual(['c1']);
+    expect(s.players[1].roundPaintings).toEqual([]);
+  });
+
+  it('masks other players endingCash in roundSummaries until GAME_OVER when publicCash is false', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'krypto', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'yoko', 'OPEN')],
+    });
+    s.round = 4;
+    s.roundArtistCounts.lite_metal = 4;
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'end1' });
+    expect(s.phase).toBe('ROUND_SUMMARY');
+
+    const p2View = sanitizeStateForViewer(s, 'p2');
+    const summary = p2View.roundSummaries[0];
+    expect(summary.playerPayouts.find((pp) => pp.playerId === 'p1')?.endingCash).toBeNull();
+    expect(summary.playerPayouts.find((pp) => pp.playerId === 'p2')?.endingCash).toBe(100);
+    expect(summary.playerPayouts.find((pp) => pp.playerId === 'p3')?.endingCash).toBeNull();
+
+    // After GAME_OVER, all endingCash values are revealed
+    s = mustApply(s, { type: 'ADVANCE_ROUND', playerId: 'p1' });
+    expect(s.phase).toBe('GAME_OVER');
+    const gameOverView = sanitizeStateForViewer(s, 'p2');
+    expect(gameOverView.roundSummaries[0].playerPayouts.every((pp) => typeof pp.endingCash === 'number')).toBe(true);
+  });
+});

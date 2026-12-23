@@ -1,6 +1,7 @@
 import React from 'react';
 import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
+import { PaintingCard } from './PaintingCard';
 import { PlayerCard, PlayerSup } from './PlayerChip';
 import { TimerBar } from './TimerBar';
 
@@ -9,6 +10,7 @@ interface RoundSummaryModalProps {
   isHost: boolean;
   canAdvance?: boolean;
   onAdvance: () => void;
+  onTogglePause?: () => void;
   onResetToLobby: () => void;
 }
 
@@ -16,9 +18,13 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   state,
   isHost,
   onAdvance,
+  onTogglePause,
   onResetToLobby,
 }) => {
   if (state.phase === 'ROUND_SUMMARY') {
+    // Let SEASON_END_TRIGGER / SEASON_END beats finish playing before covering the table.
+    if (state.activeTimer?.kind === 'BEAT') return null;
+
     const summary = state.roundSummaries[state.roundSummaries.length - 1];
     if (!summary) return null;
 
@@ -26,6 +32,9 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
       summary.endedReason === 'LIMIT_REACHED'
         ? `${state.config.fifthCardLimit}TH CARD HIT`
         : 'HANDS EMPTY';
+    const endedByPlayer = state.lastRoundEndedByPlayerId
+      ? state.players.find((p) => p.id === state.lastRoundEndedByPlayerId)
+      : undefined;
 
     return (
       <div className="modal-backdrop">
@@ -57,6 +66,37 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 })
               )}
             </div>
+            {state.unauctionedRoundEndCards.length > 0 && (
+              <div className="cliffhanger-strip" aria-label="Season-ending unauctioned cards">
+                <div className="cliffhanger-cards">
+                  {state.unauctionedRoundEndCards.map((c) => (
+                    <PaintingCard
+                      key={c.id}
+                      card={c}
+                      size="compact"
+                      badgeText="NOT AUCTIONED"
+                    />
+                  ))}
+                </div>
+                <div className="cliffhanger-copy">
+                  <span className="badge badge-alert">NOT AUCTIONED</span>
+                  <div style={{ fontSize: 12, marginTop: 4 }}>
+                    {endedByPlayer ? (
+                      <>
+                        <PlayerSup
+                          joinOrder={endedByPlayer.joinOrder}
+                          name={endedByPlayer.name}
+                        />{' '}
+                        triggered the season end —{' '}
+                      </>
+                    ) : null}
+                    {state.unauctionedRoundEndCards.length > 1
+                      ? 'these final paintings are not sold.'
+                      : 'this final painting is not sold.'}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="market-scroll" style={{ marginBottom: 14 }}>
@@ -126,7 +166,11 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                         <td key={a.id}>{pp.paintingsByArtist[a.id] || '—'}</td>
                       ))}
                       <td style={{ fontWeight: 800 }}>+${pp.earned}</td>
-                      <td>{state.config.publicCash || state.round === 4 ? `$${pp.endingCash}` : '•••'}</td>
+                      <td>
+                        {state.config.publicCash && pp.endingCash !== null
+                          ? `$${pp.endingCash}`
+                          : '•••'}
+                      </td>
                     </tr>
                   );
                 })}
@@ -158,14 +202,25 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                   ? `Next: Season ${summary.round + 1} (${summary.round === 3 ? 'no new cards dealt' : 'fresh deal'}).`
                   : 'Ready to reveal final wealth standings!'}
             </span>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={!isHost}
-              onClick={onAdvance}
-            >
-              {summary.round < 4 ? `Start Season ${summary.round + 1}` : 'Show Final Results'}
-            </button>
+            <div className="flex-row" style={{ gap: 8 }}>
+              {isHost && state.activeTimer?.kind === 'SEASON_SUMMARY' && onTogglePause && (
+                <button
+                  type="button"
+                  className={state.activeTimer.paused ? 'btn-primary' : ''}
+                  onClick={onTogglePause}
+                >
+                  {state.activeTimer.paused ? 'Resume' : 'Pause'}
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={!isHost}
+                onClick={onAdvance}
+              >
+                {summary.round < 4 ? `Start Season ${summary.round + 1}` : 'Show Final Results'}
+              </button>
+            </div>
           </div>
         </div>
       </div>

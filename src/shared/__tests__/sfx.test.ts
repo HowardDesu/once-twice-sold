@@ -7,6 +7,7 @@ import {
   buildAuctionResultKey,
   computeEffectiveGain,
   cycleSfxMode,
+  FOLEY_CUE_IDS,
   formatSfxModeLabel,
   GAMEPLAY_CUE_IDS,
   getDefaultSfxMode,
@@ -166,7 +167,31 @@ describe('SFX Cue Catalog & Safety', () => {
         expect(['sine', 'triangle']).toContain(tone.wave);
       }
       expect(maxSimultaneousGain(cue)).toBeLessThanOrEqual(MAX_SAFE_GAIN);
+      if (cue.foley) {
+        for (const layer of cue.foley) {
+          expect(layer.offsetMs).toBeGreaterThanOrEqual(0);
+          expect(layer.peakGain).toBeGreaterThan(0);
+          expect(layer.peakGain).toBeLessThanOrEqual(MAX_SAFE_GAIN);
+        }
+      }
     }
+  });
+
+  it('defines tabletop foley cues and layers safely', () => {
+    expect(FOLEY_CUE_IDS).toEqual(['CARD_PLAYED', 'BLIND_REVEAL']);
+    for (const cueId of FOLEY_CUE_IDS) {
+      const cue = SFX_CUES[cueId];
+      expect(cue.scope).toBe('ROOM');
+      expect(shouldPlayCue(cue, 'MINE')).toBe(false);
+      expect(shouldPlayCue(cue, 'ALL')).toBe(true);
+      expect(cue.foley && cue.foley.length > 0).toBe(true);
+    }
+    expect(SFX_CUES.BID_WINNER.foley?.map((f) => f.kind)).toContain('GAVEL_BANG');
+    expect(SFX_CUES.YOU_WON.foley?.map((f) => f.kind)).toContain('GAVEL_BANG');
+    expect(SFX_CUES.OTHER_WON.foley?.map((f) => f.kind)).toContain('GAVEL_BANG');
+    expect(SFX_CUES.CARD_PLAYED.foley?.map((f) => f.kind)).toContain('CARD_SNAP');
+    expect(SFX_CUES.SEASON_END.foley?.map((f) => f.kind)).toContain('COIN_CLINK');
+    expect(SFX_CUES.BLIND_REVEAL.foley?.map((f) => f.kind)).toContain('BLIND_COUNTDOWN');
   });
 
   it('keeps rapid beat and auction-style cues within FAST mode 500ms floor', () => {

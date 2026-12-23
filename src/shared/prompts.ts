@@ -130,6 +130,31 @@ export function deriveActionPrompt(
     };
   }
 
+  if (
+    state.activeTimer?.paused &&
+    state.phase !== 'LOBBY' &&
+    state.phase !== 'GAME_OVER'
+  ) {
+    return {
+      stage: state.phase === 'ROUND_SUMMARY' ? 'SEASON_END' : 'ANNOUNCING',
+      season: state.round,
+      kicker: `SEASON ${state.round} OF 4 // PAUSED`,
+      headline: 'GAME PAUSED BY HOST',
+      detail: isHost
+        ? 'Tap Resume to continue the table clock.'
+        : 'Waiting for the Host to resume play.',
+      actorPlayerIds: [],
+      actorNames: [],
+      pendingActors: [],
+      nextUp: '',
+      hostOnly: false,
+      canViewerAct: false,
+      viewerBadge: isHost ? 'HOST ACTION' : 'WAITING',
+      lockReason: 'Game is paused by Host.',
+      loudStyleLabel: null,
+    };
+  }
+
   switch (state.phase) {
     case 'LOBBY': {
       const needsMore = room.players.length < room.minPlayers;

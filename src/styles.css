@@ -2705,6 +2705,29 @@ select:focus {
   margin-bottom: 14px;
 }
 
+.cliffhanger-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  margin-top: 10px;
+  border: 2px dashed var(--divider-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.cliffhanger-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cliffhanger-copy {
+  flex: 1;
+  min-width: 160px;
+}
+
 .last-result-bar {
   display: flex;
   flex-wrap: wrap;

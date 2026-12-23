@@ -350,6 +350,25 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </div>
             </div>
 
+            <div className="flex-row" style={{ marginBottom: 8 }}>
+              <button
+                type="button"
+                className={`btn-sm ${!room.config.timersEnabled ? 'btn-primary' : ''}`}
+                onClick={() =>
+                  onUpdateConfig({ timersEnabled: false, autoAdvanceSeasonSummary: false })
+                }
+              >
+                Relaxed Table (Untimed)
+              </button>
+              <button
+                type="button"
+                className={`btn-sm ${room.config.timersEnabled ? 'btn-primary' : ''}`}
+                onClick={() => onUpdateConfig({ timersEnabled: true })}
+              >
+                Timed Party
+              </button>
+            </div>
+
             <div className="flex-row" style={{ margin: '10px 0' }}>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
                 <input
@@ -386,7 +405,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </div>
 
             {room.config.timersEnabled && (
-              <div className="config-grid" style={{ marginTop: 4 }}>
+              <div className="config-grid" style={{ marginTop: 4, marginBottom: 8 }}>
                 <div>
                   <label className="field-label">Timer Speed</label>
                   <select
@@ -399,6 +418,16 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     <option value="FAST">Fast Test (15s pick / 5–12.5s bid / 7s summary)</option>
                   </select>
                 </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer', alignSelf: 'end', minHeight: 44 }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(room.config.autoAdvanceSeasonSummary)}
+                    onChange={(e) =>
+                      onUpdateConfig({ autoAdvanceSeasonSummary: e.target.checked })
+                    }
+                  />
+                  Auto-Advance Season Summary (14s)
+                </label>
               </div>
             )}
 

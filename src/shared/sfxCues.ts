@@ -6,6 +6,14 @@ export type SfxScope = 'ROOM' | 'PERSONAL';
 
 export type SfxWave = 'sine' | 'triangle';
 
+export type SfxFoleyKind = 'GAVEL_BANG' | 'CARD_SNAP' | 'COIN_CLINK' | 'BLIND_COUNTDOWN';
+
+export interface SfxFoleyLayer {
+  kind: SfxFoleyKind;
+  offsetMs: number;
+  peakGain: number;
+}
+
 export interface SfxTone {
   freq: number;
   offsetMs: number;
@@ -32,6 +40,8 @@ export type SfxCueId =
   | 'BLIND_LOCKED'
   | 'TICK_URGENT'
   | 'TIMEOUT'
+  | 'CARD_PLAYED'
+  | 'BLIND_REVEAL'
   | 'MODE_CONFIRM';
 
 export interface SfxCueSpec {
@@ -40,6 +50,7 @@ export interface SfxCueSpec {
   scope: SfxScope;
   cooldownMs: number;
   tones: readonly SfxTone[];
+  foley?: readonly SfxFoleyLayer[];
 }
 
 export const MAX_SAFE_GAIN = 0.25;
@@ -76,6 +87,11 @@ export const GAMEPLAY_CUE_IDS: readonly SfxCueId[] = [
   'BLIND_LOCKED',
   'TICK_URGENT',
   'TIMEOUT',
+];
+
+export const FOLEY_CUE_IDS: readonly SfxCueId[] = [
+  'CARD_PLAYED',
+  'BLIND_REVEAL',
 ];
 
 export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
@@ -131,6 +147,7 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
       { freq: 392.0, offsetMs: 0, durationMs: 80, wave: 'triangle', peakGain: 0.11 },
       { freq: 293.7, offsetMs: 95, durationMs: 140, wave: 'triangle', peakGain: 0.12 },
     ],
+    foley: [{ kind: 'GAVEL_BANG', offsetMs: 0, peakGain: 0.20 }],
   },
   NEXT_PLAYER: {
     id: 'NEXT_PLAYER',
@@ -164,6 +181,7 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
       { freq: 493.9, offsetMs: 200, durationMs: 110, wave: 'triangle', peakGain: 0.14 },
       { freq: 659.3, offsetMs: 300, durationMs: 280, wave: 'triangle', peakGain: 0.15 },
     ],
+    foley: [{ kind: 'COIN_CLINK', offsetMs: 120, peakGain: 0.12 }],
   },
   GAME_OVER: {
     id: 'GAME_OVER',
@@ -262,6 +280,7 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
       { freq: 1046.5, offsetMs: 225, durationMs: 260, wave: 'triangle', peakGain: 0.15 },
       { freq: 1046.5, offsetMs: 225, durationMs: 240, wave: 'sine', peakGain: 0.03 },
     ],
+    foley: [{ kind: 'GAVEL_BANG', offsetMs: 0, peakGain: 0.20 }],
   },
   OTHER_WON: {
     id: 'OTHER_WON',
@@ -274,6 +293,7 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
       { freq: 587.3, offsetMs: 180, durationMs: 190, wave: 'triangle', peakGain: 0.13 },
       { freq: 587.3, offsetMs: 180, durationMs: 180, wave: 'sine', peakGain: 0.03 },
     ],
+    foley: [{ kind: 'GAVEL_BANG', offsetMs: 0, peakGain: 0.20 }],
   },
   NO_SALE: {
     id: 'NO_SALE',
@@ -342,6 +362,30 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
       { freq: 349.2, offsetMs: 0, durationMs: 110, wave: 'triangle', peakGain: 0.12 },
       { freq: 293.7, offsetMs: 120, durationMs: 200, wave: 'triangle', peakGain: 0.12 },
     ],
+  },
+
+  // --- Tabletop foley cues (room-wide) ---
+  CARD_PLAYED: {
+    id: 'CARD_PLAYED',
+    label: 'Card Snap',
+    scope: 'ROOM',
+    cooldownMs: 250,
+    tones: [
+      { freq: 293.7, offsetMs: 0, durationMs: 45, wave: 'triangle', peakGain: 0.06 },
+    ],
+    foley: [{ kind: 'CARD_SNAP', offsetMs: 0, peakGain: 0.16 }],
+  },
+  BLIND_REVEAL: {
+    id: 'BLIND_REVEAL',
+    label: 'Blind Reveal Countdown',
+    scope: 'ROOM',
+    cooldownMs: 700,
+    tones: [
+      { freq: 440.0, offsetMs: 0, durationMs: 45, wave: 'triangle', peakGain: 0.10 },
+      { freq: 523.3, offsetMs: 110, durationMs: 45, wave: 'triangle', peakGain: 0.11 },
+      { freq: 659.3, offsetMs: 220, durationMs: 65, wave: 'triangle', peakGain: 0.12 },
+    ],
+    foley: [{ kind: 'BLIND_COUNTDOWN', offsetMs: 0, peakGain: 0.14 }],
   },
 
   // --- UI confirmation ping ---

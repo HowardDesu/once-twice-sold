@@ -5,6 +5,7 @@ import {
   SFX_CUES,
   SfxCueId,
   SfxCueSpec,
+  SfxFoleyLayer,
   SfxMode,
   shouldPlayCue,
 } from '../shared/sfxCues';
@@ -13,6 +14,7 @@ import { AnnouncementKind, AuctionType } from '../shared/types';
 export type { SfxCueId, SfxMode };
 
 let sharedAudioCtx: AudioContext | null = null;
+let sharedNoiseBuffer: AudioBuffer | null = null;
 let silentPrimed = false;
 const lastPlayedAt = new Map<SfxCueId, number>();
 
@@ -25,9 +27,140 @@ function getAudioContext(createIfMissing = true): AudioContext | null {
   if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
     if (!createIfMissing) return null;
     sharedAudioCtx = new Ctor();
+    sharedNoiseBuffer = null;
     silentPrimed = false;
   }
   return sharedAudioCtx;
+}
+
+function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (sharedNoiseBuffer && sharedNoiseBuffer.sampleRate === ctx.sampleRate) {
+    return sharedNoiseBuffer;
+  }
+  const length = Math.max(1, Math.floor(ctx.sampleRate * 0.25));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    data[i] = Math.random() * 2 - 1;
+  }
+  sharedNoiseBuffer = buffer;
+  return buffer;
+}
+
+function scheduleNoiseBurst(
+  ctx: AudioContext,
+  startSec: number,
+  durationSec: number,
+  filterFreq: number,
+  filterQ: number,
+  peakGain: number
+): void {
+  if (peakGain <= 0.0001) return;
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.frequency.setValueAtTime(filterFreq, startSec);
+  filter.Q.setValueAtTime(filterQ, startSec);
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, startSec);
+  gain.gain.exponentialRampToValueAtTime(peakGain, startSec + 0.003);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startSec + durationSec);
+
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+
+  src.start(startSec);
+  src.stop(startSec + durationSec + 0.01);
+}
+
+function schedulePitchDrop(
+  ctx: AudioContext,
+  startSec: number,
+  durationSec: number,
+  startFreq: number,
+  endFreq: number,
+  peakGain: number,
+  wave: OscillatorType = 'triangle'
+): void {
+  if (peakGain <= 0.0001) return;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = wave;
+  osc.frequency.setValueAtTime(startFreq, startSec);
+  osc.frequency.exponentialRampToValueAtTime(endFreq, startSec + durationSec);
+
+  gain.gain.setValueAtTime(0.0001, startSec);
+  gain.gain.exponentialRampToValueAtTime(peakGain, startSec + 0.004);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startSec + durationSec);
+
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start(startSec);
+  osc.stop(startSec + durationSec + 0.01);
+}
+
+function scheduleFoley(
+  ctx: AudioContext,
+  layer: SfxFoleyLayer,
+  effectiveGain: number
+): void {
+  if (effectiveGain <= 0.0001) return;
+  const base = ctx.currentTime + layer.offsetMs / 1000;
+
+  switch (layer.kind) {
+    case 'GAVEL_BANG': {
+      // Soft knock + heavy crisp wooden strike
+      scheduleNoiseBurst(ctx, base, 0.026, 1050, 2.4, effectiveGain * 0.65);
+      schedulePitchDrop(ctx, base, 0.05, 290, 115, effectiveGain * 0.55);
+
+      const strike = base + 0.095;
+      scheduleNoiseBurst(ctx, strike, 0.032, 1050, 2.4, effectiveGain);
+      schedulePitchDrop(ctx, strike, 0.058, 310, 110, effectiveGain * 0.9);
+      return;
+    }
+    case 'CARD_SNAP': {
+      scheduleNoiseBurst(ctx, base, 0.024, 2400, 1.4, effectiveGain);
+      schedulePitchDrop(ctx, base, 0.028, 190, 95, effectiveGain * 0.45);
+      return;
+    }
+    case 'COIN_CLINK': {
+      const partials: Array<[number, number, number]> = [
+        [2630, 0, 0.12],
+        [3870, 0.055, 0.10],
+        [4950, 0.125, 0.13],
+        [3120, 0.21, 0.14],
+      ];
+      const coinGain = effectiveGain * 0.55;
+      for (const [freq, delay, dur] of partials) {
+        const start = base + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(coinGain, start + 0.003);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + dur + 0.015);
+      }
+      return;
+    }
+    case 'BLIND_COUNTDOWN': {
+      // Three dry wood-tick clicks + quick paper reveal snap
+      scheduleNoiseBurst(ctx, base, 0.018, 1800, 4.0, effectiveGain * 0.78);
+      scheduleNoiseBurst(ctx, base + 0.11, 0.018, 1800, 4.0, effectiveGain * 0.88);
+      scheduleNoiseBurst(ctx, base + 0.22, 0.018, 1800, 4.0, effectiveGain);
+      scheduleNoiseBurst(ctx, base + 0.33, 0.024, 2400, 1.4, effectiveGain * 0.85);
+      return;
+    }
+  }
 }
 
 /**
@@ -135,6 +268,12 @@ export function playCueSpec(
         effectiveGain,
         tone.attackMs
       );
+    }
+    if (cue.foley) {
+      for (const layer of cue.foley) {
+        const effectiveGain = computeEffectiveGain(cue, layer.peakGain, mode, options);
+        scheduleFoley(ctx, layer, effectiveGain);
+      }
     }
     lastPlayedAt.set(cue.id, now);
     return true;

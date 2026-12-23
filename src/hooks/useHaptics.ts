@@ -1,9 +1,11 @@
-export type HapticKind = 'YOUR_TURN' | 'OUTBID' | 'YOU_WON';
+export type HapticKind = 'YOUR_TURN' | 'OUTBID' | 'YOU_WON' | 'TICK_URGENT' | 'TIMEOUT';
 
 export const HAPTIC_PATTERNS: Record<HapticKind, number[]> = {
   YOUR_TURN: [60, 40, 80],
   OUTBID: [45, 35, 45],
   YOU_WON: [40, 30, 40, 30, 120],
+  TICK_URGENT: [25],
+  TIMEOUT: [90, 40, 90],
 };
 
 export function isHapticsSupported(): boolean {

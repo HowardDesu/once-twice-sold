@@ -158,8 +158,9 @@ export const DEFAULT_CONFIG_FOR_MODE: Record<GameMode, GameConfig> = {
     fifthCardLimit: 5,
     deckMultiplier: 1,
     publicCash: false,
-    timersEnabled: true,
+    timersEnabled: false,
     timerSpeed: 'NORMAL',
+    autoAdvanceSeasonSummary: false,
     botAutoPlay: false,
   },
   EXPANSION: {
@@ -168,8 +169,9 @@ export const DEFAULT_CONFIG_FOR_MODE: Record<GameMode, GameConfig> = {
     fifthCardLimit: 7,
     deckMultiplier: 2,
     publicCash: false,
-    timersEnabled: true,
+    timersEnabled: false,
     timerSpeed: 'NORMAL',
+    autoAdvanceSeasonSummary: false,
     botAutoPlay: false,
   },
 };

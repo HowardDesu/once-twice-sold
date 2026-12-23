@@ -62,6 +62,7 @@ export interface GameConfig {
   publicCash: boolean;
   timersEnabled: boolean;
   timerSpeed: TimerSpeed;
+  autoAdvanceSeasonSummary?: boolean;
   botAutoPlay?: boolean;
 }
 
@@ -191,7 +192,7 @@ export interface PlayerRoundPayout {
   playerName: string;
   paintingsByArtist: Record<ArtistId, number>;
   earned: number;
-  endingCash: number;
+  endingCash: number | null;
 }
 
 export interface RoundSummary {

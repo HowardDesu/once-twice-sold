@@ -27,6 +27,10 @@ interface AuctionSnapshot {
   submittedPlayerIds: string[];
   fixedSubstep: string | null;
   auctioneerId: string | null;
+  hasRebid: boolean;
+  rebidCurrentBid: number;
+  rebidHighestBidderId: string | null;
+  rebidPassedPlayerIds: string[];
 }
 
 function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
@@ -47,6 +51,10 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         submittedPlayerIds: [],
         fixedSubstep: null,
         auctioneerId: auction.auctioneerId,
+        hasRebid: false,
+        rebidCurrentBid: 0,
+        rebidHighestBidderId: null,
+        rebidPassedPlayerIds: [],
       };
     case 'ONCE_AROUND': {
       const oncePassedPlayerIds = Object.entries(auction.actions)
@@ -64,6 +72,10 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         submittedPlayerIds: [],
         fixedSubstep: null,
         auctioneerId: auction.auctioneerId,
+        hasRebid: false,
+        rebidCurrentBid: 0,
+        rebidHighestBidderId: null,
+        rebidPassedPlayerIds: [],
       };
     }
     case 'DOUBLE_OFFER':
@@ -79,6 +91,10 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         submittedPlayerIds: [],
         fixedSubstep: null,
         auctioneerId: auction.initiatorId,
+        hasRebid: false,
+        rebidCurrentBid: 0,
+        rebidHighestBidderId: null,
+        rebidPassedPlayerIds: [],
       };
     case 'HIDDEN':
       return {
@@ -93,6 +109,10 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         submittedPlayerIds: [...auction.submittedPlayerIds],
         fixedSubstep: null,
         auctioneerId: auction.auctioneerId,
+        hasRebid: Boolean(auction.rebid),
+        rebidCurrentBid: auction.rebid?.currentBid ?? 0,
+        rebidHighestBidderId: auction.rebid?.highestBidderId ?? null,
+        rebidPassedPlayerIds: auction.rebid ? [...auction.rebid.passedPlayerIds] : [],
       };
     case 'FIXED_PRICE':
       return {
@@ -107,6 +127,10 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         submittedPlayerIds: [],
         fixedSubstep: auction.substep,
         auctioneerId: auction.auctioneerId,
+        hasRebid: false,
+        rebidCurrentBid: 0,
+        rebidHighestBidderId: null,
+        rebidPassedPlayerIds: [],
       };
   }
 }
@@ -230,6 +254,16 @@ export function useGameAudio({
 
     const prevAuction = prevAuctionRef.current;
     const prevCanAct = prevCanActRef.current;
+    const prevPhase = prevPhaseRef.current;
+
+    // 3b. Card snap foley when a painting hits the easel (or Double 2nd card pairs)
+    const isAuctionPhase = state.phase.startsWith('AUCTION_');
+    const cardJustPlayed =
+      (prevPhase === 'AWAITING_CARD_PLAY' && (isAuctionPhase || state.phase === 'ROUND_SUMMARY')) ||
+      (prevAuction?.kind === 'DOUBLE_OFFER' && isAuctionPhase && nextAuction?.kind !== 'DOUBLE_OFFER');
+    if (cardJustPlayed) {
+      playSfxCue('CARD_PLAYED', mode);
+    }
 
     // 4. Announcement beats (suppress BID_WINNER here; lastAuctionResult owns win/no-sale cues)
     if (
@@ -245,6 +279,13 @@ export function useGameAudio({
 
     // 5. Auction settlement (works identically for timersEnabled true AND false)
     let resultFiredThisCycle = false;
+    let viewerWonThisCycle = false;
+    const enteredHiddenRebid = Boolean(
+      prevAuction?.kind === 'HIDDEN' &&
+        !prevAuction.hasRebid &&
+        nextAuction?.kind === 'HIDDEN' &&
+        nextAuction.hasRebid
+    );
     if (
       state.lastAuctionResult &&
       nextResultKey !== null &&
@@ -252,14 +293,20 @@ export function useGameAudio({
     ) {
       lastResultKeyRef.current = nextResultKey;
       resultFiredThisCycle = true;
+      if (state.lastAuctionResult.auctionType === 'HIDDEN') {
+        playSfxCue('BLIND_REVEAL', mode);
+      }
       if (state.lastAuctionResult.price === 0) {
         playSfxCue('NO_SALE', mode);
       } else if (viewerPlayerId && state.lastAuctionResult.winnerId === viewerPlayerId) {
+        viewerWonThisCycle = true;
         playSfxCue('YOU_WON', mode, { isPersonal: true });
         triggerHaptic('YOU_WON', mode !== 'OFF');
       } else {
         playSfxCue('OTHER_WON', mode);
       }
+    } else if (enteredHiddenRebid) {
+      playSfxCue('BLIND_REVEAL', mode);
     }
 
     // 6. Timeout detection via newly added INFO log entries (safe under 120-entry cap)
@@ -273,6 +320,9 @@ export function useGameAudio({
         if (entry.kind === 'INFO' && isTimeoutLogText(entry.text)) {
           timeoutFiredThisCycle = true;
           playSfxCue('TIMEOUT', mode, { isPersonal: prevCanAct });
+          if (prevCanAct) {
+            triggerHaptic('TIMEOUT', mode !== 'OFF');
+          }
           break;
         }
       }
@@ -329,7 +379,33 @@ export function useGameAudio({
           }
         }
       } else if (nextAuction.kind === 'HIDDEN') {
-        if (
+        if (prevAuction.hasRebid && nextAuction.hasRebid) {
+          if (
+            viewerPlayerId &&
+            prevAuction.rebidHighestBidderId === viewerPlayerId &&
+            nextAuction.rebidHighestBidderId !== viewerPlayerId &&
+            nextAuction.rebidCurrentBid > prevAuction.rebidCurrentBid
+          ) {
+            outbidFired = true;
+            playSfxCue('OUTBID', mode, { isPersonal: true });
+            triggerHaptic('OUTBID', mode !== 'OFF');
+          } else if (nextAuction.rebidCurrentBid > prevAuction.rebidCurrentBid) {
+            const isMine = Boolean(
+              viewerPlayerId && nextAuction.rebidHighestBidderId === viewerPlayerId
+            );
+            playSfxCue('BID_PLACED', mode, { isPersonal: isMine });
+          } else if (
+            nextAuction.rebidPassedPlayerIds.length > prevAuction.rebidPassedPlayerIds.length
+          ) {
+            const newPassers = nextAuction.rebidPassedPlayerIds.filter(
+              (id) => !prevAuction.rebidPassedPlayerIds.includes(id)
+            );
+            const isMine = Boolean(viewerPlayerId && newPassers.includes(viewerPlayerId));
+            if (!timeoutFiredThisCycle) {
+              playSfxCue('PASS', mode, { isPersonal: isMine });
+            }
+          }
+        } else if (
           viewerPlayerId &&
           !resultFiredThisCycle &&
           !prevAuction.submittedPlayerIds.includes(viewerPlayerId) &&
@@ -353,8 +429,8 @@ export function useGameAudio({
       }
     }
 
-    // 8. Unmistakable personal "YOUR TURN" cue (suppress when OUTBID just fired for same flip)
-    if (!prevCanAct && nextCanAct && !outbidFired && !resultFiredThisCycle) {
+    // 8. Unmistakable personal "YOUR TURN" cue (suppress when OUTBID or YOU_WON just fired)
+    if (!prevCanAct && nextCanAct && !outbidFired && !viewerWonThisCycle) {
       playSfxCue('YOUR_TURN', mode, { isPersonal: true });
       triggerHaptic('YOUR_TURN', mode !== 'OFF');
     }
@@ -392,6 +468,7 @@ export function useGameAudio({
       }
 
       playUrgentTick(sec, mode);
+      triggerHaptic('TICK_URGENT', true);
     };
 
     checkTick();

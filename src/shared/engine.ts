@@ -132,7 +132,11 @@ function startPhaseTimerForCurrentState(state: GameState, now: number): void {
       }
       return;
     case 'ROUND_SUMMARY':
-      startTimer(state, 'SEASON_SUMMARY', now);
+      if (state.config.autoAdvanceSeasonSummary) {
+        startTimer(state, 'SEASON_SUMMARY', now);
+      } else {
+        clearTimer(state);
+      }
       return;
     case 'LOBBY':
     case 'GAME_OVER':
@@ -809,6 +813,9 @@ export function applyGameAction(
   if (state.activeTimer?.kind === 'BEAT' && action.type !== 'ADVANCE_ROUND') {
     return { ok: false, error: 'Waiting for announcement timer to finish.' };
   }
+  if (state.activeTimer?.paused) {
+    return { ok: false, error: 'Game is paused by Host.' };
+  }
 
   switch (action.type) {
     case 'PLAY_CARD': {
@@ -1411,13 +1418,16 @@ function resolveHiddenBids(state: GameState, now: number, notePrefix?: string): 
     return;
   }
 
-  const winnerId = tiedClockwise[0] ?? state.auction.auctioneerId;
+  const winnerId =
+    maxBid === 0
+      ? state.auction.auctioneerId
+      : tiedClockwise[0] ?? state.auction.auctioneerId;
   const tieNote =
-    tiedClockwise.length > 1
-      ? maxBid === 0
-        ? 'All tied at $0 — next clockwise from seller'
-        : 'Tie (max cash reached) — next clockwise from seller'
-      : undefined;
+    maxBid === 0
+      ? 'No bids ($0) — kept by Auctioneer'
+      : tiedClockwise.length > 1
+        ? 'Tie (max cash reached) — next clockwise from seller'
+        : undefined;
   const combinedNote = [notePrefix, tieNote].filter(Boolean).join(' · ') || undefined;
 
   settleAuction(
@@ -1721,6 +1731,14 @@ export function sanitizeStateForViewer(
     }
   }
 
+  const sanitizedRoundSummaries = state.roundSummaries.map((summary) => ({
+    ...summary,
+    playerPayouts: summary.playerPayouts.map((pp) => ({
+      ...pp,
+      endingCash: showAllCash || pp.playerId === viewerPlayerId ? pp.endingCash : null,
+    })),
+  }));
+
   return {
     config: state.config,
     phase: state.phase,
@@ -1734,7 +1752,7 @@ export function sanitizeStateForViewer(
     marketValues: state.marketValues,
     auction,
     lastAuctionResult: state.lastAuctionResult,
-    roundSummaries: state.roundSummaries,
+    roundSummaries: sanitizedRoundSummaries,
     announcement: state.announcement,
     beatQueueLength: state.beatQueue.length,
     activeTimer: state.activeTimer,

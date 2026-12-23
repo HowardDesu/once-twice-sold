@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG_FOR_MODE } from '../constants';
-import { advanceTimer, applyGameAction, sanitizeStateForViewer, startNewGame } from '../engine';
+import { advanceTimer, applyGameAction, sanitizeStateForViewer, startNewGame, togglePauseTimer } from '../engine';
 import { deriveActionPrompt } from '../prompts';
 import { getBeatDurationMs, getPhaseDurationMs } from '../timers';
 import { ArtistId, AuctionType, Card, GameState, RoomMeta } from '../types';
@@ -28,14 +28,23 @@ function makeRoom(config = DEFAULT_CONFIG_FOR_MODE.STANDARD): RoomMeta {
   };
 }
 
-function startTimedGame(hands?: Record<string, Card[]>, now = 1000): GameState {
+function startTimedGame(
+  hands?: Record<string, Card[]>,
+  now = 1000,
+  configOverride?: Partial<typeof DEFAULT_CONFIG_FOR_MODE.STANDARD>
+): GameState {
   const res = startNewGame({
     players: [
       { id: 'p1', name: 'Howard', joinOrder: 1 },
       { id: 'p2', name: 'Alex', joinOrder: 2 },
       { id: 'p3', name: 'James', joinOrder: 3 },
     ],
-    config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: true, timerSpeed: 'NORMAL' },
+    config: {
+      ...DEFAULT_CONFIG_FOR_MODE.STANDARD,
+      timersEnabled: true,
+      timerSpeed: 'NORMAL',
+      ...configOverride,
+    },
     now,
   });
   if (!res.ok) throw new Error(res.error);
@@ -189,11 +198,15 @@ describe('Timed Pacing & Waiting Sequence', () => {
   });
 
   it('announces season-end trigger, END OF SEASON, auto-advances after 14s, and announces GAME_OVER after Season 4', () => {
-    let s = startTimedGame({
-      p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
-      p2: [makeCard('x2', 'yoko', 'OPEN')],
-      p3: [makeCard('x3', 'krypto', 'OPEN')],
-    });
+    let s = startTimedGame(
+      {
+        p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+        p2: [makeCard('x2', 'yoko', 'OPEN')],
+        p3: [makeCard('x3', 'krypto', 'OPEN')],
+      },
+      1000,
+      { autoAdvanceSeasonSummary: true }
+    );
     s = tick(s, 2000);
     s = tick(s, 3000);
     s = tick(s, 4000);
@@ -339,5 +352,64 @@ describe('Timed Pacing & Waiting Sequence', () => {
     s = tick(s, 20_000);
     expect(s.lastAuctionResult?.winnerId).toBe('p2');
     expect(s.lastAuctionResult?.price).toBe(50);
+  });
+
+  it('defaults SEASON_SUMMARY to manual Host advance even when timersEnabled is true', () => {
+    let s = startTimedGame({
+      p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('x2', 'yoko', 'OPEN')],
+      p3: [makeCard('x3', 'krypto', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+    s.roundArtistCounts.lite_metal = 4;
+
+    const endPlay = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'end1' }, { now: 5000 });
+    if (!endPlay.ok) throw new Error(endPlay.error);
+    s = endPlay.state;
+    expect(s.announcement?.kind).toBe('SEASON_END_TRIGGER');
+
+    s = tick(s, 8500);
+    expect(s.announcement?.kind).toBe('SEASON_END');
+
+    s = tick(s, 13_000);
+    expect(s.phase).toBe('ROUND_SUMMARY');
+    expect(s.activeTimer).toBeNull();
+  });
+
+  it('blocks actions while timer is paused and resumes cleanly', () => {
+    let s = startTimedGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+    expect(s.activeTimer?.kind).toBe('CARD_SELECT');
+
+    const paused = togglePauseTimer(s, 6000);
+    if (!paused.ok) throw new Error(paused.error);
+    s = paused.state;
+    expect(s.activeTimer?.paused).toBe(true);
+
+    const blocked = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' }, { now: 7000 });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error).toBe('Game is paused by Host.');
+    }
+
+    const prompt = deriveActionPrompt(sanitizeStateForViewer(s, 'p1'), makeRoom(), 'p1', false);
+    expect(prompt.canViewerAct).toBe(false);
+    expect(prompt.headline).toBe('GAME PAUSED BY HOST');
+
+    const resumed = togglePauseTimer(s, 9000);
+    if (!resumed.ok) throw new Error(resumed.error);
+    s = resumed.state;
+    expect(s.activeTimer?.paused).toBe(false);
+
+    const allowed = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' }, { now: 9500 });
+    expect(allowed.ok).toBe(true);
   });
 });
