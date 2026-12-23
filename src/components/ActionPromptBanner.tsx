@@ -41,7 +41,11 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
 
   const statusContent: React.ReactNode =
     isBeat && announcement
-      ? `SEASON ${announcement.season}`
+      ? announcement.kind === 'BID_WINNER'
+        ? announcement.title.startsWith('NO SALE')
+          ? 'NO SALE'
+          : '🔨 SOLD'
+        : `SEASON ${announcement.season}`
       : prompt.viewerBadge === 'YOUR ACTION'
         ? 'YOUR ACTION'
         : prompt.viewerBadge === 'HOST ACTION'
@@ -65,7 +69,9 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
       announcement?.subtitle &&
       (announcement.kind === 'PLAYER_SEQUENCE' || announcement.kind === 'BID_WINNER')
   );
-  const showTimer = Boolean(activeTimer && activeTimer.kind !== 'SEASON_SUMMARY');
+  const showTimer = Boolean(
+    activeTimer && activeTimer.kind !== 'SEASON_SUMMARY' && !activeTimer.manualOnly
+  );
 
   return (
     <section

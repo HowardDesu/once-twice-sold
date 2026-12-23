@@ -13,6 +13,7 @@ import {
 import { generateDeck } from './deck';
 import { getBeatDurationMs, getPhaseDurationMs, getTimerLabel } from './timers';
 import {
+  ActiveTimer,
   ArtistId,
   AuctionResult,
   AuctionType,
@@ -21,6 +22,7 @@ import {
   GameAction,
   GameAnnouncement,
   GameConfig,
+  GamePhase,
   GameState,
   LogEntry,
   PlayerRoundPayout,
@@ -211,6 +213,42 @@ function enqueueBeats(
 
 export interface ActionOptions {
   now?: number;
+  isHost?: boolean;
+}
+
+export function canContinueAuctionResult(
+  state: {
+    phase: GamePhase;
+    activeTimer: ActiveTimer | null;
+    announcement: GameAnnouncement | null;
+    currentTurnPlayerId: string | null;
+    players: ReadonlyArray<{ id: string; isTestPlayer?: boolean; autoPilot?: boolean }>;
+  },
+  playerId: string | null,
+  isHost: boolean
+): boolean {
+  if (state.activeTimer?.kind !== 'BEAT' || state.announcement?.kind !== 'BID_WINNER') {
+    return false;
+  }
+  if (isHost) return true;
+  if (!playerId) return false;
+  const actor = state.players.find((p) => p.id === playerId);
+  if (!actor) return false;
+  if (state.phase === 'ROUND_SUMMARY') {
+    return !actor.isTestPlayer;
+  }
+  if (state.phase === 'AWAITING_CARD_PLAY') {
+    if (state.currentTurnPlayerId === actor.id) return true;
+    const nextPlayer = state.players.find((p) => p.id === state.currentTurnPlayerId);
+    if (
+      nextPlayer &&
+      (nextPlayer.isTestPlayer || nextPlayer.autoPilot) &&
+      !actor.isTestPlayer
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function getPlayer(state: GameState, playerId: string): PlayerState | undefined {
@@ -555,6 +593,25 @@ function resolveEndOfRound(
     subtitle: rankingText,
   });
 
+  if (
+    !state.config.timersEnabled &&
+    options?.leadingBeats?.length &&
+    state.config.pauseOnAuctionResult !== false
+  ) {
+    setAnnouncement(state, options.leadingBeats[0]);
+    state.beatQueue = [];
+    state.activeTimer = {
+      id: state.nextTimerId++,
+      kind: 'BEAT',
+      label: options.leadingBeats[0].title,
+      durationMs: 0,
+      startedAt: now,
+      endsAt: now,
+      manualOnly: true,
+    };
+    return;
+  }
+
   enqueueBeats(state, beats, now, {
     legacyBeatIndex: beats.length - 1,
     interruptCurrentBeat: true,
@@ -716,9 +773,12 @@ function settleAuction(
     accentColor: artist.accentColor,
   };
 
+  const holdOnSale =
+    state.config.timersEnabled || state.config.pauseOnAuctionResult !== false;
+
   if (allHandsEmpty(state)) {
     resolveEndOfRound(state, auctioneerId, 'ALL_HANDS_EMPTY', now, {
-      leadingBeats: state.config.timersEnabled ? [winnerBeat] : [],
+      leadingBeats: holdOnSale ? [winnerBeat] : [],
     });
     return;
   }
@@ -726,7 +786,7 @@ function settleAuction(
   const nextPlayerId = findNextPlayerWithCards(state, auctioneerId);
   if (!nextPlayerId) {
     resolveEndOfRound(state, auctioneerId, 'ALL_HANDS_EMPTY', now, {
-      leadingBeats: state.config.timersEnabled ? [winnerBeat] : [],
+      leadingBeats: holdOnSale ? [winnerBeat] : [],
     });
     return;
   }
@@ -751,6 +811,18 @@ function settleAuction(
       now,
       { interruptCurrentBeat: true }
     );
+  } else if (state.config.pauseOnAuctionResult !== false) {
+    setAnnouncement(state, winnerBeat);
+    state.beatQueue = [];
+    state.activeTimer = {
+      id: state.nextTimerId++,
+      kind: 'BEAT',
+      label: winnerBeat.title,
+      durationMs: 0,
+      startedAt: now,
+      endsAt: now,
+      manualOnly: true,
+    };
   }
 }
 
@@ -811,7 +883,11 @@ export function applyGameAction(
     return { ok: false, error: 'Unknown player.' };
   }
 
-  if (state.activeTimer?.kind === 'BEAT' && action.type !== 'ADVANCE_ROUND') {
+  if (
+    state.activeTimer?.kind === 'BEAT' &&
+    action.type !== 'ADVANCE_ROUND' &&
+    action.type !== 'CONTINUE_AFTER_AUCTION'
+  ) {
     return { ok: false, error: 'Waiting for announcement timer to finish.' };
   }
   if (state.activeTimer?.paused) {
@@ -1329,6 +1405,18 @@ export function applyGameAction(
       } else {
         startTimer(state, 'FIXED_OFFER', now);
       }
+      return { ok: true, state };
+    }
+
+    case 'CONTINUE_AFTER_AUCTION': {
+      if (state.activeTimer?.kind !== 'BEAT' || state.announcement?.kind !== 'BID_WINNER') {
+        return { ok: false, error: 'No auction result to continue from.' };
+      }
+      if (!canContinueAuctionResult(state, player.id, Boolean(options.isHost))) {
+        return { ok: false, error: 'Waiting for the next player or Host to continue.' };
+      }
+      state.beatQueue = state.beatQueue.filter((b) => b.kind !== 'NEXT_PLAYER');
+      activateNextBeat(state, now);
       return { ok: true, state };
     }
 

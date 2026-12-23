@@ -216,4 +216,71 @@ describe('RoomManager Batch B (Seat Reorder & Host Undo)', () => {
 
     room.dispose();
   });
+
+  it('allows next player to CONTINUE_AFTER_AUCTION in Relaxed mode without pushing undo snapshot', () => {
+    const room = new RoomManager({ hostPin: '4321' });
+    const host = createMockSocket();
+    const g1 = createMockSocket();
+    const g2 = createMockSocket();
+
+    room.handleOpen(host.socket);
+    room.handleOpen(g1.socket);
+    room.handleOpen(g2.socket);
+
+    send(room, host.socket, { type: 'CLAIM_HOST', pin: '4321' });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Howard' });
+    send(room, g1.socket, { type: 'JOIN_ROOM', name: 'Alex' });
+    send(room, g2.socket, { type: 'JOIN_ROOM', name: 'James' });
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+
+    const started = host.lastOf('ROOM_UPDATE')!;
+    const p1 = started.state.players[0];
+    const p2 = started.state.players[1];
+    const p3 = started.state.players[2];
+
+    // Force an OPEN auction card for deterministic pass-out settlement
+    const internalState = (room as unknown as {
+      state: { players: Array<{ id: string; hand: Array<{ id: string; artist: string; auctionType: string; title: string; artSeed: number }> }> };
+    }).state;
+    internalState.players[0].hand[0] = {
+      id: 'open-1',
+      artist: 'lite_metal',
+      auctionType: 'OPEN',
+      title: 'Test Open',
+      artSeed: 1,
+    };
+
+    send(room, host.socket, {
+      type: 'GAME_ACTION',
+      action: { type: 'PLAY_CARD', playerId: p1.id, cardId: 'open-1' },
+    });
+    send(room, g1.socket, { type: 'GAME_ACTION', action: { type: 'OPEN_BID', playerId: p2.id, amount: 12 } });
+    send(room, host.socket, { type: 'GAME_ACTION', action: { type: 'OPEN_PASS', playerId: p1.id } });
+    send(room, g2.socket, { type: 'GAME_ACTION', action: { type: 'OPEN_PASS', playerId: p3.id } });
+
+    const held = g1.lastOf('ROOM_UPDATE')!;
+    expect(held.state.announcement?.kind).toBe('BID_WINNER');
+    expect(held.state.activeTimer?.manualOnly).toBe(true);
+    const undoDepthBefore = (room as unknown as { undoStack: unknown[] }).undoStack.length;
+
+    // Non-next guest cannot dismiss
+    send(room, g2.socket, {
+      type: 'GAME_ACTION',
+      action: { type: 'CONTINUE_AFTER_AUCTION', playerId: p3.id },
+    });
+    expect(g2.lastOf('ERROR')?.message).toBe('Waiting for the next player or Host to continue.');
+
+    // Next player (p2) dismisses SOLD! hold without adding undo snapshot
+    send(room, g1.socket, {
+      type: 'GAME_ACTION',
+      action: { type: 'CONTINUE_AFTER_AUCTION', playerId: p2.id },
+    });
+    const afterContinue = g1.lastOf('ROOM_UPDATE')!;
+    expect(afterContinue.state.activeTimer).toBeNull();
+    expect(afterContinue.state.phase).toBe('AWAITING_CARD_PLAY');
+    const undoDepthAfter = (room as unknown as { undoStack: unknown[] }).undoStack.length;
+    expect(undoDepthAfter).toBe(undoDepthBefore);
+
+    room.dispose();
+  });
 });

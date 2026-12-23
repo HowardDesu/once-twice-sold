@@ -28,6 +28,7 @@ function buildControlledGame(
       ...DEFAULT_CONFIG_FOR_MODE.STANDARD,
       fifthCardLimit: options?.fifthCardLimit ?? 5,
       timersEnabled: options?.timersEnabled ?? false,
+      pauseOnAuctionResult: false,
     },
     deckOverride: [],
   });
@@ -282,7 +283,11 @@ describe('botAI', () => {
         { id: 'b2', name: 'Bot 2', isTestPlayer: true },
         { id: 'b3', name: 'Bot 3', isTestPlayer: true },
       ],
-      config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD, timersEnabled: false },
+      config: {
+        ...DEFAULT_CONFIG_FOR_MODE.STANDARD,
+        timersEnabled: false,
+        pauseOnAuctionResult: false,
+      },
       rng: makeSeqRng([0.13, 0.71, 0.37, 0.89, 0.53, 0.29]),
     });
     if (!startRes.ok) throw new Error(startRes.error);

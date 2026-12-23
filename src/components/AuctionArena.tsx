@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { canContinueAuctionResult } from '../shared/engine';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
 import { GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
@@ -44,6 +45,8 @@ interface AuctionArenaProps {
   activePlayer: SanitizedPlayerState | undefined;
   prompt: ActionPrompt;
   cashHidden?: boolean;
+  isHost?: boolean;
+  viewerPlayerId?: string | null;
   onAction: (action: GameAction) => void;
 }
 
@@ -52,6 +55,8 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
   activePlayer,
   prompt,
   cashHidden = false,
+  isHost = false,
+  viewerPlayerId = null,
   onAction,
 }) => {
   const [bidInput, setBidInput] = useState<string>('1');
@@ -95,6 +100,173 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
       </span>
     </div>
   );
+
+  const isShowingSaleResult = Boolean(
+    state.activeTimer?.kind === 'BEAT' &&
+      state.announcement?.kind === 'BID_WINNER' &&
+      state.lastAuctionResult &&
+      state.lastAuctionResult.lotCards.length > 0
+  );
+
+  if (isShowingSaleResult) {
+    const result = state.lastAuctionResult!;
+    const artist = ARTIST_MAP[result.lotCards[0].artist];
+    const auctionInfo = AUCTION_LABELS[result.auctionType];
+    const winner = state.players.find((p) => p.id === result.winnerId);
+    const seller = state.players.find((p) => p.id === result.auctioneerId);
+    const effectiveViewerId = viewerPlayerId ?? activePlayer?.id ?? null;
+    const isViewerWinner = Boolean(
+      effectiveViewerId && result.winnerId === effectiveViewerId && result.price > 0
+    );
+    const isNoSale = result.price === 0;
+    const lotLabel =
+      result.lotCards.length > 1 ? `${result.lotCards.length}× ${artist.name}` : artist.name;
+    const nextPlayer = state.players.find((p) => p.id === state.currentTurnPlayerId);
+    const canContinue = canContinueAuctionResult(state, effectiveViewerId, Boolean(isHost));
+
+    const badgeText = isNoSale ? 'NO SALE' : isViewerWinner ? '🎉 YOU WON!' : '🔨 SOLD!';
+    const badgeClass = isNoSale
+      ? 'badge'
+      : isViewerWinner
+        ? 'badge badge-ink'
+        : 'badge badge-accent';
+
+    const continueLabel =
+      state.phase === 'ROUND_SUMMARY'
+        ? 'View Season Payouts →'
+        : nextPlayer && effectiveViewerId === nextPlayer.id
+          ? 'Ready — Choose Next Card →'
+          : 'Next Turn →';
+
+    return (
+      <section
+        className={`panel auction-floor-panel sale-result-stage ${isViewerWinner ? 'is-you-won' : ''} ${isNoSale ? 'is-no-sale' : ''}`}
+        aria-label="Auction sale result"
+      >
+        <div className="auction-floor-bar">
+          <span>AUCTION RESULT // SEASON {state.round}</span>
+          <span className={badgeClass}>{badgeText}</span>
+        </div>
+
+        <div
+          className="sale-result-layout"
+          style={{ borderLeftColor: artist.accentColor }}
+        >
+          <div className="sale-result-cards">
+            {result.lotCards.map((c) => (
+              <PaintingCard key={c.id} card={c} size="normal" highlighted />
+            ))}
+          </div>
+
+          <div className="sale-result-info">
+            <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
+              <span className="badge">
+                {auctionInfo.symbol} {auctionInfo.name}
+              </span>
+              <span className="sale-result-lot-pill">
+                <span className="color-pip" style={{ background: artist.accentColor }} />
+                <strong>{lotLabel}</strong>
+              </span>
+            </div>
+
+            <div className="sale-result-headline">
+              {isNoSale
+                ? 'NO SALE — FREE ($0)'
+                : isViewerWinner
+                  ? `🎉 YOU WON FOR $${result.price}!`
+                  : `🔨 SOLD FOR $${result.price}!`}
+            </div>
+
+            <div className="sale-result-rows">
+              <div className="sale-result-row">
+                <span className="sale-result-label">WINNER</span>
+                {winner ? (
+                  <PlayerCard joinOrder={winner.joinOrder} name={winner.name} active />
+                ) : (
+                  <span>—</span>
+                )}
+              </div>
+              <div className="sale-result-row">
+                <span className="sale-result-label">PAID TO</span>
+                {isNoSale ? (
+                  <span className="muted">No payment (Auctioneer keeps painting)</span>
+                ) : result.paidToBank ? (
+                  <span>Bank (bought own painting)</span>
+                ) : seller ? (
+                  <PlayerCard joinOrder={seller.joinOrder} name={seller.name} />
+                ) : (
+                  <span>—</span>
+                )}
+              </div>
+            </div>
+
+            {result.note && (
+              <div className="muted" style={{ fontSize: 12 }}>
+                {result.note}
+              </div>
+            )}
+
+            {result.hiddenBidsRevealed && (
+              <div className="last-sale-bids" aria-label="Revealed blind bids">
+                <span className="last-sale-bids-label">BIDS:</span>
+                {state.players.map((p) => {
+                  const bid = result.hiddenBidsRevealed?.[p.id] ?? 0;
+                  const won = p.id === result.winnerId;
+                  return (
+                    <PlayerCard
+                      key={p.id}
+                      joinOrder={p.joinOrder}
+                      name={p.name}
+                      active={won}
+                      suffix={`: $${bid}`}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="sale-result-footer">
+          <div className="sale-result-next">
+            {state.phase === 'ROUND_SUMMARY' ? (
+              <span>Season {state.round} ended — payouts ready</span>
+            ) : nextPlayer ? (
+              <>
+                <span className="muted">Next to choose:</span>
+                <PlayerCard joinOrder={nextPlayer.joinOrder} name={nextPlayer.name} />
+              </>
+            ) : null}
+          </div>
+
+          <div className="sale-result-cta">
+            {canContinue ? (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() =>
+                  onAction({
+                    type: 'CONTINUE_AFTER_AUCTION',
+                    playerId: effectiveViewerId ?? '',
+                  })
+                }
+              >
+                {continueLabel}
+              </button>
+            ) : (
+              <span className="muted" style={{ fontSize: 12 }}>
+                {state.activeTimer?.manualOnly && nextPlayer
+                  ? `Waiting for P${nextPlayer.joinOrder} ${nextPlayer.name} (or Host) to continue…`
+                  : state.activeTimer?.manualOnly
+                    ? 'Waiting for Host to continue…'
+                    : 'Next turn starting shortly…'}
+              </span>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   if (state.phase === 'AWAITING_CARD_PLAY') {
     const seatedPlayers = [...state.players].sort((a, b) => a.seatIndex - b.seatIndex);

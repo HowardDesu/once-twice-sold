@@ -245,9 +245,12 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
       return { ...state, game: prev, undoStack: nextStack, info: 'Undid last action.', error: null };
     }
     case 'GAME_ACTION': {
-      const res = applyGameAction(state.game, action.action);
+      const res = applyGameAction(state.game, action.action, { isHost: true });
       if (!res.ok) return { ...state, error: res.error };
-      const nextStack = [...state.undoStack, structuredClone(state.game)].slice(-MAX_UNDO_STEPS);
+      const nextStack =
+        action.action.type === 'CONTINUE_AFTER_AUCTION'
+          ? state.undoStack
+          : [...state.undoStack, structuredClone(state.game)].slice(-MAX_UNDO_STEPS);
       return { ...state, game: res.state, undoStack: nextStack, error: null };
     }
   }
@@ -434,13 +437,19 @@ export function useGameRoom(): UseGameRoomResult {
   useEffect(() => {
     if (!isOffline) return;
     const timer = offline.game.activeTimer;
-    if (!timer || !offline.game.config.timersEnabled || timer.paused) return;
+    if (!timer || timer.manualOnly || !offline.game.config.timersEnabled || timer.paused) return;
     const delay = Math.max(20, timer.endsAt - Date.now());
     const id = window.setTimeout(() => {
       dispatchOffline({ type: 'TIMER_EXPIRED', timerId: timer.id });
     }, delay);
     return () => window.clearTimeout(id);
-  }, [isOffline, offline.game.activeTimer?.id, offline.game.activeTimer?.paused, offline.game.config.timersEnabled]);
+  }, [
+    isOffline,
+    offline.game.activeTimer?.id,
+    offline.game.activeTimer?.manualOnly,
+    offline.game.activeTimer?.paused,
+    offline.game.config.timersEnabled,
+  ]);
 
   // Drive optional Bot Auto-Play in OFFLINE sandbox mode
   useEffect(() => {

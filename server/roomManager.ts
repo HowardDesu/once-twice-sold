@@ -469,12 +469,14 @@ export class RoomManager {
           }
         }
         const actionWithPlayer = { ...msg.action, playerId: requestedPlayerId };
-        const result = applyGameAction(this.state, actionWithPlayer);
+        const result = applyGameAction(this.state, actionWithPlayer, { isHost });
         if (!result.ok) {
           this.send(socket, { type: 'ERROR', message: result.error });
           return;
         }
-        this.pushUndoSnapshot();
+        if (actionWithPlayer.type !== 'CONTINUE_AFTER_AUCTION') {
+          this.pushUndoSnapshot();
+        }
         this.state = result.state;
         this.scheduleActiveTimer();
         this.broadcast();
@@ -757,7 +759,7 @@ export class RoomManager {
     const timer = this.state.activeTimer;
     if (timer?.paused) return;
     this.scheduleAutoPilotAction();
-    if (!timer || !this.state.config.timersEnabled) return;
+    if (!timer || timer.manualOnly || !this.state.config.timersEnabled) return;
     const expectedId = timer.id;
     const delay = Math.max(20, timer.endsAt - Date.now());
     this.timerHandle = setTimeout(() => {

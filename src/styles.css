@@ -2984,6 +2984,155 @@ select:focus {
   line-height: 1.1;
 }
 
+/* Post-Auction SOLD! / NO SALE Spotlight Stage */
+.sale-result-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sale-result-stage.is-you-won {
+  background: var(--surface-mint);
+}
+
+.sale-result-stage.is-no-sale {
+  background: var(--surface-alt);
+}
+
+.sale-result-layout {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  border-left: 8px solid var(--accent-gold);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border-top: var(--border-thin);
+  border-right: var(--border-thin);
+  border-bottom: var(--border-thin);
+}
+
+.sale-result-cards {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  justify-content: center;
+}
+
+.sale-result-info {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sale-result-lot-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 3px 9px;
+  border: var(--border-thin);
+  border-radius: 999px;
+  background: var(--surface-alt);
+}
+
+.sale-result-headline {
+  font-size: clamp(20px, 3vw, 26px);
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.sale-result-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sale-result-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sale-result-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  min-width: 60px;
+}
+
+.sale-result-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 2px dashed var(--divider-strong);
+}
+
+.sale-result-next {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sale-result-cta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+[data-theme='pixel'] .sale-result-headline {
+  font-family: 'Silkscreen', 'Press Start 2P', monospace;
+  font-size: 16px;
+  color: #fde047;
+}
+
+[data-theme='pixel'] .sale-result-lot-pill {
+  background: #202044;
+  color: #f1f5f9;
+}
+
+[data-theme='deco'] .sale-result-headline {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+@media (max-width: 600px) {
+  .sale-result-layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sale-result-info {
+    min-width: 0;
+  }
+
+  .sale-result-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sale-result-cta {
+    justify-content: stretch;
+  }
+
+  .sale-result-cta .btn-primary {
+    width: 100%;
+  }
+}
+
 .season-end-hero {
   background: var(--season-hero-bg);
   border: 2.5px solid var(--ink);

@@ -66,6 +66,7 @@ export interface GameConfig {
   timersEnabled: boolean;
   timerSpeed: TimerSpeed;
   autoAdvanceSeasonSummary?: boolean;
+  pauseOnAuctionResult?: boolean;
   botAutoPlay?: boolean;
   artPackId?: ArtPackId;
 }
@@ -255,6 +256,7 @@ export interface ActiveTimer {
   endsAt: number;
   paused?: boolean;
   pausedRemainingMs?: number;
+  manualOnly?: boolean;
 }
 
 export interface LogEntry {
@@ -324,6 +326,7 @@ export type GameAction =
   | { type: 'FIXED_SET_PRICE'; playerId: string; price: number }
   | { type: 'FIXED_BUY'; playerId: string }
   | { type: 'FIXED_PASS'; playerId: string }
+  | { type: 'CONTINUE_AFTER_AUCTION'; playerId: string }
   | { type: 'ADVANCE_ROUND'; playerId: string };
 
 export interface RoomPlayerMeta {

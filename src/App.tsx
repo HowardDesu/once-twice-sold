@@ -80,6 +80,12 @@ export const App: React.FC = () => {
     room.isHost &&
     room.state.players.length > 0 &&
     (room.transport === 'OFFLINE' || room.room.hotSeatEnabled || hasTestPlayers);
+  const isShowingSaleResult = Boolean(
+    room.state.activeTimer?.kind === 'BEAT' &&
+      room.state.announcement?.kind === 'BID_WINNER' &&
+      room.state.lastAuctionResult &&
+      room.state.lastAuctionResult.lotCards.length > 0
+  );
   const prompt = deriveActionPrompt(
     room.state,
     room.room,
@@ -185,7 +191,7 @@ export const App: React.FC = () => {
                   Undo
                 </button>
               )}
-              {room.isHost && room.state.activeTimer && (
+              {room.isHost && room.state.activeTimer && !room.state.activeTimer.manualOnly && (
                 <button
                   type="button"
                   className={`btn-sm ${room.state.activeTimer.paused ? 'btn-primary' : ''}`}
@@ -227,7 +233,10 @@ export const App: React.FC = () => {
               players={room.state.players}
               announcement={room.state.announcement}
               activeTimer={room.state.activeTimer}
-              canSkipTimer={room.isHost && Boolean(room.state.activeTimer)}
+              canSkipTimer={
+                room.isHost &&
+                Boolean(room.state.activeTimer && !room.state.activeTimer.manualOnly)
+              }
               onSkipTimer={room.skipTimer}
             />
 
@@ -236,10 +245,14 @@ export const App: React.FC = () => {
               activePlayer={activePlayer}
               prompt={prompt}
               cashHidden={cashHidden}
+              isHost={room.isHost}
+              viewerPlayerId={viewerPlayerId}
               onAction={dispatchGameAction}
             />
 
-            <LastSaleCard state={room.state} viewerPlayerId={viewerPlayerId} />
+            {!isShowingSaleResult && (
+              <LastSaleCard state={room.state} viewerPlayerId={viewerPlayerId} />
+            )}
 
             <MarketBoard state={room.state} />
 

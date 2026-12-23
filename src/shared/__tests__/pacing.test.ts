@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getPendingBotPlayerId } from '../botAI';
 import { DEFAULT_CONFIG_FOR_MODE } from '../constants';
 import { advanceTimer, applyGameAction, sanitizeStateForViewer, startNewGame, togglePauseTimer } from '../engine';
 import { deriveActionPrompt } from '../prompts';
@@ -439,5 +440,149 @@ describe('Timed Pacing & Waiting Sequence', () => {
       expect(s.auction.substep).toBe('OFFER_AROUND');
       expect(s.auction.price).toBe(60);
     }
+  });
+
+  it('holds SOLD! result in Relaxed Table default until CONTINUE_AFTER_AUCTION', () => {
+    const startRes = startNewGame({
+      players: [
+        { id: 'p1', name: 'Howard', joinOrder: 1 },
+        { id: 'p2', name: 'Alex', joinOrder: 2 },
+        { id: 'p3', name: 'James', joinOrder: 3 },
+      ],
+      config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD },
+      now: 1000,
+    });
+    if (!startRes.ok) throw new Error(startRes.error);
+    let s = startRes.state;
+    s.players[0].hand = [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')];
+    s.players[1].hand = [makeCard('c2', 'yoko', 'OPEN')];
+    s.players[2].hand = [makeCard('c3', 'krypto', 'OPEN')];
+
+    let res = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    if (!res.ok) throw new Error(res.error);
+    res = applyGameAction(res.state, { type: 'OPEN_BID', playerId: 'p2', amount: 20 });
+    if (!res.ok) throw new Error(res.error);
+    res = applyGameAction(res.state, { type: 'OPEN_PASS', playerId: 'p1' });
+    if (!res.ok) throw new Error(res.error);
+    res = applyGameAction(res.state, { type: 'OPEN_PASS', playerId: 'p3' });
+    if (!res.ok) throw new Error(res.error);
+    s = res.state;
+
+    expect(s.announcement?.kind).toBe('BID_WINNER');
+    expect(s.activeTimer?.kind).toBe('BEAT');
+    expect(s.activeTimer?.manualOnly).toBe(true);
+    expect(s.phase).toBe('AWAITING_CARD_PLAY');
+    expect(s.currentTurnPlayerId).toBe('p2');
+
+    // Actions and bots are paused while holding SOLD! result
+    const blockedPlay = applyGameAction(s, {
+      type: 'PLAY_CARD',
+      playerId: 'p2',
+      cardId: 'c2',
+    });
+    expect(blockedPlay.ok).toBe(false);
+    expect(getPendingBotPlayerId(s, new Set(['p2']))).toBeNull();
+
+    // Unrelated spectator cannot dismiss
+    const blockedContinue = applyGameAction(
+      s,
+      { type: 'CONTINUE_AFTER_AUCTION', playerId: 'p3' },
+      { isHost: false }
+    );
+    expect(blockedContinue.ok).toBe(false);
+
+    // Next player can continue
+    const resumed = applyGameAction(
+      s,
+      { type: 'CONTINUE_AFTER_AUCTION', playerId: 'p2' },
+      { isHost: false }
+    );
+    expect(resumed.ok).toBe(true);
+    if (!resumed.ok) return;
+    expect(resumed.state.activeTimer).toBeNull();
+    expect(resumed.state.phase).toBe('AWAITING_CARD_PLAY');
+
+    // And when a bot is next, a human player can dismiss the hold
+    s.players[1].isTestPlayer = true;
+    const humanForBot = applyGameAction(
+      s,
+      { type: 'CONTINUE_AFTER_AUCTION', playerId: 'p3' },
+      { isHost: false }
+    );
+    expect(humanForBot.ok).toBe(true);
+  });
+
+  it('holds final auction SOLD! result in Relaxed mode before showing ROUND_SUMMARY', () => {
+    const startRes = startNewGame({
+      players: [
+        { id: 'p1', name: 'Howard', joinOrder: 1 },
+        { id: 'p2', name: 'Alex', joinOrder: 2 },
+        { id: 'p3', name: 'James', joinOrder: 3 },
+      ],
+      config: { ...DEFAULT_CONFIG_FOR_MODE.STANDARD },
+      now: 1000,
+    });
+    if (!startRes.ok) throw new Error(startRes.error);
+    let s = startRes.state;
+    s.players[0].hand = [makeCard('c1', 'lite_metal', 'OPEN')];
+    s.players[1].hand = [];
+    s.players[2].hand = [];
+
+    let res = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    if (!res.ok) throw new Error(res.error);
+    res = applyGameAction(res.state, { type: 'OPEN_BID', playerId: 'p2', amount: 15 });
+    if (!res.ok) throw new Error(res.error);
+    res = applyGameAction(res.state, { type: 'OPEN_PASS', playerId: 'p1' });
+    if (!res.ok) throw new Error(res.error);
+    res = applyGameAction(res.state, { type: 'OPEN_PASS', playerId: 'p3' });
+    if (!res.ok) throw new Error(res.error);
+    s = res.state;
+
+    expect(s.phase).toBe('ROUND_SUMMARY');
+    expect(s.announcement?.kind).toBe('BID_WINNER');
+    expect(s.activeTimer?.kind).toBe('BEAT');
+    expect(s.activeTimer?.manualOnly).toBe(true);
+
+    const cont = applyGameAction(
+      s,
+      { type: 'CONTINUE_AFTER_AUCTION', playerId: 'p3' },
+      { isHost: false }
+    );
+    expect(cont.ok).toBe(true);
+    if (!cont.ok) return;
+    expect(cont.state.activeTimer).toBeNull();
+    expect(cont.state.phase).toBe('ROUND_SUMMARY');
+  });
+
+  it('skips NEXT_PLAYER beat immediately on CONTINUE_AFTER_AUCTION in Timed Party mode', () => {
+    let s = startTimedGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s = tick(s, 2000);
+    s = tick(s, 3000);
+    s = tick(s, 4000);
+
+    const play = applyGameAction(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' }, { now: 5000 });
+    if (!play.ok) throw new Error(play.error);
+    s = tick(play.state, 8000);
+    const bid = applyGameAction(s, { type: 'OPEN_BID', playerId: 'p2', amount: 18 }, { now: 9000 });
+    if (!bid.ok) throw new Error(bid.error);
+    s = tick(bid.state, 19_000);
+
+    expect(s.announcement?.kind).toBe('BID_WINNER');
+    expect(s.beatQueue.some((b) => b.kind === 'NEXT_PLAYER')).toBe(true);
+
+    const cont = applyGameAction(
+      s,
+      { type: 'CONTINUE_AFTER_AUCTION', playerId: 'p2' },
+      { now: 20_000, isHost: false }
+    );
+    expect(cont.ok).toBe(true);
+    if (!cont.ok) return;
+    expect(cont.state.phase).toBe('AWAITING_CARD_PLAY');
+    expect(cont.state.activeTimer?.kind).toBe('CARD_SELECT');
+    expect(cont.state.activeTimer?.durationMs).toBe(30_000);
   });
 });
