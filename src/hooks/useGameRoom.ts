@@ -51,6 +51,7 @@ type OfflineAction =
   | { type: 'UPLOAD_ART'; artistId?: ArtistId; images: Array<{ id: string; title: string; dataUrl: string }> }
   | { type: 'CLEAR_ART' }
   | { type: 'START_GAME' }
+  | { type: 'REMATCH' }
   | { type: 'RESET_LOBBY' }
   | { type: 'TIMER_EXPIRED'; timerId: number }
   | { type: 'SKIP_TIMER' }
@@ -179,6 +180,26 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
       if (!res.ok) return { ...state, error: res.error };
       return { ...state, game: res.state, undoStack: [], error: null, info: null };
     }
+    case 'REMATCH': {
+      const rotated =
+        state.lobbyPlayers.length > 1
+          ? [...state.lobbyPlayers.slice(1), state.lobbyPlayers[0]]
+          : state.lobbyPlayers;
+      const res = startNewGame({
+        players: rotated.map((p) => ({ ...p, connected: true })),
+        config: state.game.config,
+        customArt: state.customArt,
+      });
+      if (!res.ok) return { ...state, error: res.error };
+      return {
+        ...state,
+        lobbyPlayers: rotated,
+        game: res.state,
+        undoStack: [],
+        error: null,
+        info: 'Rematch started — rotated 1st seat!',
+      };
+    }
     case 'RESET_LOBBY':
       return { ...state, game: createLobbyState(state.game.config), undoStack: [], error: null };
     case 'TIMER_EXPIRED': {
@@ -254,6 +275,7 @@ export interface UseGameRoomResult {
   uploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
   clearArt: () => void;
   startGame: () => void;
+  rematchGame: () => void;
   resetToLobby: () => void;
   skipTimer: () => void;
   togglePauseTimer: () => void;
@@ -509,6 +531,10 @@ export function useGameRoom(): UseGameRoomResult {
     startGame: () => {
       if (isOffline) dispatchOffline({ type: 'START_GAME' });
       else sendWs({ type: 'HOST_START_GAME' });
+    },
+    rematchGame: () => {
+      if (isOffline) dispatchOffline({ type: 'REMATCH' });
+      else sendWs({ type: 'HOST_REMATCH' });
     },
     resetToLobby: () => {
       if (isOffline) dispatchOffline({ type: 'RESET_LOBBY' });

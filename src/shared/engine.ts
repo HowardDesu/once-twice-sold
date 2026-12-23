@@ -317,6 +317,7 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
     : generateDeck({
         deckMultiplier: options.config.deckMultiplier,
         customArt: options.customArt,
+        artPackId: options.config.artPackId,
         rng: options.rng,
       });
 
@@ -995,8 +996,65 @@ export function applyGameAction(
       state.auction.currentBid = action.amount;
       state.auction.highestBidderId = player.id;
       state.auction.passedPlayerIds = [];
+      state.auction.gavelStage = 0;
       startTimer(state, 'OPEN_BID', now);
       appendLog(state, `${tag(player)} bids $${action.amount}.`, 'BID');
+      return { ok: true, state };
+    }
+
+    case 'OPEN_CALL_GAVEL': {
+      if (state.phase !== 'AUCTION_OPEN' || state.auction?.kind !== 'OPEN') {
+        return { ok: false, error: 'No Open Auction active.' };
+      }
+      if (player.id !== state.auction.auctioneerId) {
+        return { ok: false, error: 'Only the Auctioneer can call the gavel.' };
+      }
+      const stage = state.auction.gavelStage ?? 0;
+      if (stage === 0) {
+        state.auction.gavelStage = 1;
+        startTimer(state, 'OPEN_BID', now);
+        appendLog(
+          state,
+          `${tag(player)} calls: GOING ONCE${state.auction.currentBid > 0 ? ` at $${state.auction.currentBid}` : ' (no bids)'}!`,
+          'INFO'
+        );
+        return { ok: true, state };
+      }
+      if (stage === 1) {
+        state.auction.gavelStage = 2;
+        startTimer(state, 'OPEN_BID', now);
+        appendLog(
+          state,
+          `${tag(player)} calls: GOING TWICE${state.auction.currentBid > 0 ? ` at $${state.auction.currentBid}` : ' (no bids)'}!`,
+          'INFO'
+        );
+        return { ok: true, state };
+      }
+      if (state.auction.highestBidderId) {
+        settleAuction(
+          state,
+          state.auction.highestBidderId,
+          state.auction.currentBid,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'OPEN',
+          now,
+          undefined,
+          'Gavel called'
+        );
+      } else {
+        settleAuction(
+          state,
+          state.auction.auctioneerId,
+          0,
+          state.auction.auctioneerId,
+          state.auction.lotCards,
+          'OPEN',
+          now,
+          undefined,
+          'Gavel called — no bids'
+        );
+      }
       return { ok: true, state };
     }
 

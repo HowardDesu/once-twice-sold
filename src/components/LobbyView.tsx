@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { ARTISTS, ARTIST_MAP } from '../shared/constants';
-import { ArtistId, GameConfig, RoomMeta } from '../shared/types';
+import { ART_PACKS, ARTISTS, ARTIST_MAP } from '../shared/constants';
+import { ArtistId, ArtPackId, GameConfig, RoomMeta } from '../shared/types';
 import { resizeImageToDataUrl } from '../hooks/imageResize';
 import { unlockAudio } from '../hooks/useChime';
 import { TransportMode } from '../hooks/useGameRoom';
@@ -510,15 +510,33 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </span>
             </div>
 
-            {/* Pre-game Custom Art Uploader */}
+            {/* Pre-game Custom Art & Preset Packs */}
             <div style={{ border: '2px solid var(--ink)', borderRadius: 14, padding: 12, background: 'var(--bg)', marginBottom: 12 }}>
               <div className="panel-header">
-                <span>Pre-Game Custom Art ({room.customArtCount}/70)</span>
+                <span>Art Deck & Custom Uploads ({room.customArtCount}/70)</span>
                 {room.customArtCount > 0 && (
                   <button type="button" className="btn-sm btn-danger" onClick={onClearArt}>
                     Clear Art
                   </button>
                 )}
+              </div>
+              <div style={{ marginBottom: 8 }}>
+                <label className="field-label">Preset Art Pack (Host)</label>
+                <select
+                  value={room.config.artPackId ?? 'classic_geo'}
+                  onChange={(e) =>
+                    onUpdateConfig({ artPackId: e.target.value as ArtPackId })
+                  }
+                >
+                  {ART_PACKS.map((pack) => (
+                    <option key={pack.id} value={pack.id}>
+                      {pack.label} — {pack.description}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="muted" style={{ fontSize: 10, marginBottom: 8 }}>
+                12 Lite Metal · 13 Yoko · 14 Christin P. · 15 Karl Gitter · 16 Krypto = 70 cards (Expansion uses 2× copies)
               </div>
               <div className="config-grid">
                 <div>

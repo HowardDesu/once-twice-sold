@@ -781,3 +781,53 @@ describe('Batch A Rules & Privacy Fixes', () => {
     expect(gameOverView.roundSummaries[0].playerPayouts.every((pp) => typeof pp.endingCash === 'number')).toBe(true);
   });
 });
+
+describe('Batch C Open Bid Gavel Flow', () => {
+  it('advances gavelStage 0 -> 1 -> 2 -> settles, resets on new bid, and rejects non-auctioneer', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+
+    // Non-auctioneer cannot call gavel
+    expect(applyGameAction(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p2' }).ok).toBe(false);
+
+    // Auctioneer calls Going Once
+    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    expect(s.auction?.kind === 'OPEN' && s.auction.gavelStage).toBe(1);
+
+    // New bid resets gavelStage back to 0
+    s = mustApply(s, { type: 'OPEN_BID', playerId: 'p2', amount: 12 });
+    expect(s.auction?.kind === 'OPEN' && s.auction.gavelStage).toBe(0);
+
+    // Going Once -> Going Twice -> SOLD!
+    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    expect(s.auction?.kind === 'OPEN' && s.auction.gavelStage).toBe(1);
+    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    expect(s.auction?.kind === 'OPEN' && s.auction.gavelStage).toBe(2);
+    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+
+    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.price).toBe(12);
+    expect(s.players[1].cash).toBe(88);
+    expect(s.players[0].cash).toBe(112);
+  });
+
+  it('awards painting to Auctioneer for $0 when gavel closes with no bids', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+
+    expect(s.lastAuctionResult?.winnerId).toBe('p1');
+    expect(s.lastAuctionResult?.price).toBe(0);
+    expect(s.lastAuctionResult?.note).toBe('Gavel called — no bids');
+  });
+});

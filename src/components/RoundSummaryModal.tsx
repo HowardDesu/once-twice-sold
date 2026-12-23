@@ -11,6 +11,7 @@ interface RoundSummaryModalProps {
   canAdvance?: boolean;
   onAdvance: () => void;
   onTogglePause?: () => void;
+  onRematch?: () => void;
   onResetToLobby: () => void;
 }
 
@@ -19,6 +20,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   isHost,
   onAdvance,
   onTogglePause,
+  onRematch,
   onResetToLobby,
 }) => {
   if (state.phase === 'ROUND_SUMMARY') {
@@ -261,11 +263,18 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
             })}
           </div>
 
-          <div className="flex-row" style={{ justifyContent: 'flex-end' }}>
+          <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 8 }}>
             {isHost ? (
-              <button type="button" className="btn-primary" onClick={onResetToLobby}>
-                Return to Lobby
-              </button>
+              <>
+                <button type="button" onClick={onResetToLobby}>
+                  Return to Lobby
+                </button>
+                {onRematch && (
+                  <button type="button" className="btn-primary" onClick={onRematch}>
+                    🔁 Rematch (Rotate 1st Seat)
+                  </button>
+                )}
+              </>
             ) : (
               <span className="muted">Waiting for Host to reset gallery.</span>
             )}

@@ -178,7 +178,7 @@ describe('SFX Cue Catalog & Safety', () => {
   });
 
   it('defines tabletop foley cues and layers safely', () => {
-    expect(FOLEY_CUE_IDS).toEqual(['CARD_PLAYED', 'BLIND_REVEAL']);
+    expect(FOLEY_CUE_IDS).toEqual(['CARD_PLAYED', 'BLIND_REVEAL', 'GAVEL_CALL']);
     for (const cueId of FOLEY_CUE_IDS) {
       const cue = SFX_CUES[cueId];
       expect(cue.scope).toBe('ROOM');
@@ -189,6 +189,7 @@ describe('SFX Cue Catalog & Safety', () => {
     expect(SFX_CUES.BID_WINNER.foley?.map((f) => f.kind)).toContain('GAVEL_BANG');
     expect(SFX_CUES.YOU_WON.foley?.map((f) => f.kind)).toContain('GAVEL_BANG');
     expect(SFX_CUES.OTHER_WON.foley?.map((f) => f.kind)).toContain('GAVEL_BANG');
+    expect(SFX_CUES.GAVEL_CALL.foley?.map((f) => f.kind)).toContain('GAVEL_BANG');
     expect(SFX_CUES.CARD_PLAYED.foley?.map((f) => f.kind)).toContain('CARD_SNAP');
     expect(SFX_CUES.SEASON_END.foley?.map((f) => f.kind)).toContain('COIN_CLINK');
     expect(SFX_CUES.BLIND_REVEAL.foley?.map((f) => f.kind)).toContain('BLIND_COUNTDOWN');

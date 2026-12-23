@@ -338,6 +338,38 @@ export class RoomManager {
         this.broadcast();
         return;
       }
+      case 'HOST_REMATCH': {
+        if (!this.requireHost(session, socket)) return;
+        if (this.state.phase !== 'GAME_OVER') {
+          this.send(socket, { type: 'ERROR', message: 'Rematch is only available after Game Over.' });
+          return;
+        }
+        if (this.lobbyPlayers.length > 1) {
+          this.lobbyPlayers = [...this.lobbyPlayers.slice(1), this.lobbyPlayers[0]];
+        }
+        const result = startNewGame({
+          players: this.lobbyPlayers.map((p) => ({
+            id: p.id,
+            name: p.name,
+            joinOrder: p.joinOrder,
+            isTestPlayer: p.isTestPlayer,
+            connected: p.connected,
+          })),
+          config: this.state.config,
+          customArt: this.customArt,
+        });
+        if (!result.ok) {
+          this.send(socket, { type: 'ERROR', message: result.error });
+          return;
+        }
+        this.clearActiveTimer();
+        this.undoStack = [];
+        this.state = result.state;
+        this.scheduleActiveTimer();
+        this.send(socket, { type: 'INFO', message: 'Rematch started — rotated 1st seat!' });
+        this.broadcast();
+        return;
+      }
       case 'HOST_RESET_TO_LOBBY': {
         if (!this.requireHost(session, socket)) return;
         this.clearActiveTimer();

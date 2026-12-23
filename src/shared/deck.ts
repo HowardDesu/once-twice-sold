@@ -1,11 +1,12 @@
 import { ARTISTS, PAINTING_TITLE_WORDS } from './constants';
-import { ArtistId, AuctionType, Card, CustomArtItem } from './types';
+import { ArtistId, ArtPackId, AuctionType, Card, CustomArtItem } from './types';
 
 const AUCTION_ORDER: AuctionType[] = ['OPEN', 'ONCE_AROUND', 'HIDDEN', 'FIXED_PRICE', 'DOUBLE'];
 
 export interface DeckOptions {
   deckMultiplier?: number;
   customArt?: CustomArtItem[];
+  artPackId?: ArtPackId;
   rng?: () => number;
   shuffle?: boolean;
 }
@@ -65,6 +66,7 @@ export function generateDeck(options: DeckOptions = {}): Card[] {
             auctionType,
             title,
             artSeed: seed,
+            artPack: options.artPackId ?? 'classic_geo',
             customImageUrl,
           });
           localCardIdx++;

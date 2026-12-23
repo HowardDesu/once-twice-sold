@@ -36,12 +36,15 @@ export interface ArtistDefinition {
   auctionBreakdown: Record<AuctionType, number>;
 }
 
+export type ArtPackId = 'classic_geo' | 'museum_motifs' | 'arcade_sprites';
+
 export interface Card {
   id: string;
   artist: ArtistId;
   auctionType: AuctionType;
   title: string;
   artSeed: number;
+  artPack?: ArtPackId;
   customImageUrl?: string;
 }
 
@@ -64,6 +67,7 @@ export interface GameConfig {
   timerSpeed: TimerSpeed;
   autoAdvanceSeasonSummary?: boolean;
   botAutoPlay?: boolean;
+  artPackId?: ArtPackId;
 }
 
 export interface PlayerState {
@@ -110,6 +114,7 @@ export interface OpenAuctionState {
   currentBid: number;
   highestBidderId: string | null;
   passedPlayerIds: string[];
+  gavelStage?: 0 | 1 | 2;
 }
 
 export interface OnceAroundAuctionState {
@@ -309,6 +314,7 @@ export type GameAction =
   | { type: 'DECLINE_DOUBLE_SECOND'; playerId: string }
   | { type: 'RESELECT_DOUBLE_CARD'; playerId: string }
   | { type: 'OPEN_BID'; playerId: string; amount: number }
+  | { type: 'OPEN_CALL_GAVEL'; playerId: string }
   | { type: 'OPEN_PASS'; playerId: string }
   | { type: 'ONCE_BID'; playerId: string; amount: number }
   | { type: 'ONCE_PASS'; playerId: string }
@@ -357,6 +363,7 @@ export type ClientMessage =
   | { type: 'HOST_UPLOAD_ART'; artistId?: ArtistId; images: Array<{ id: string; title: string; dataUrl: string }> }
   | { type: 'HOST_CLEAR_ART' }
   | { type: 'HOST_START_GAME' }
+  | { type: 'HOST_REMATCH' }
   | { type: 'HOST_RESET_TO_LOBBY' }
   | { type: 'HOST_SKIP_TIMER' }
   | { type: 'HOST_TOGGLE_PAUSE' }

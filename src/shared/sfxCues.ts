@@ -42,6 +42,7 @@ export type SfxCueId =
   | 'TIMEOUT'
   | 'CARD_PLAYED'
   | 'BLIND_REVEAL'
+  | 'GAVEL_CALL'
   | 'MODE_CONFIRM';
 
 export interface SfxCueSpec {
@@ -92,6 +93,7 @@ export const GAMEPLAY_CUE_IDS: readonly SfxCueId[] = [
 export const FOLEY_CUE_IDS: readonly SfxCueId[] = [
   'CARD_PLAYED',
   'BLIND_REVEAL',
+  'GAVEL_CALL',
 ];
 
 export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
@@ -386,6 +388,16 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
       { freq: 659.3, offsetMs: 220, durationMs: 65, wave: 'triangle', peakGain: 0.12 },
     ],
     foley: [{ kind: 'BLIND_COUNTDOWN', offsetMs: 0, peakGain: 0.14 }],
+  },
+  GAVEL_CALL: {
+    id: 'GAVEL_CALL',
+    label: 'Gavel Warning Tap',
+    scope: 'ROOM',
+    cooldownMs: 250,
+    tones: [
+      { freq: 349.2, offsetMs: 0, durationMs: 55, wave: 'triangle', peakGain: 0.08 },
+    ],
+    foley: [{ kind: 'GAVEL_BANG', offsetMs: 0, peakGain: 0.14 }],
   },
 
   // --- UI confirmation ping ---

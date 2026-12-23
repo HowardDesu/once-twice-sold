@@ -168,4 +168,52 @@ describe('RoomManager Batch B (Seat Reorder & Host Undo)', () => {
 
     room.dispose();
   });
+
+  it('handles HOST_REMATCH by rejecting before GAME_OVER and rotating 1st seat after GAME_OVER', () => {
+    const room = new RoomManager({ hostPin: '7777' });
+    const host = createMockSocket();
+    const guest = createMockSocket();
+
+    room.handleOpen(host.socket);
+    room.handleOpen(guest.socket);
+
+    send(room, host.socket, { type: 'CLAIM_HOST', pin: '7777' });
+    send(room, host.socket, {
+      type: 'HOST_UPDATE_CONFIG',
+      configPatch: { artPackId: 'museum_motifs', fifthCardLimit: 3 },
+    });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Howard' });
+    send(room, guest.socket, { type: 'JOIN_ROOM', name: 'Alex' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 1' });
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+
+    const started = host.lastOf('ROOM_UPDATE')!;
+    const [firstId, secondId, thirdId] = started.room.players.map((p) => p.id);
+    expect(started.state.config.artPackId).toBe('museum_motifs');
+    expect(started.state.currentTurnPlayerId).toBe(firstId);
+
+    // Reject before GAME_OVER
+    send(room, host.socket, { type: 'HOST_REMATCH' });
+    expect(host.lastOf('ERROR')?.message).toBe('Rematch is only available after Game Over.');
+
+    // Force GAME_OVER state directly on internal manager instance for fast deterministic test
+    const internalState = (room as unknown as { state: { phase: string } }).state;
+    internalState.phase = 'GAME_OVER';
+
+    // Non-host rematch rejected
+    send(room, guest.socket, { type: 'HOST_REMATCH' });
+    expect(guest.lastOf('ERROR')?.message).toBe('Host PIN required.');
+
+    // Host rematch rotates 1st seat left: [firstId, secondId, thirdId] -> [secondId, thirdId, firstId]
+    send(room, host.socket, { type: 'HOST_REMATCH' });
+    const rematch = host.lastOf('ROOM_UPDATE')!;
+    expect(rematch.state.phase).toBe('AWAITING_CARD_PLAY');
+    expect(rematch.state.round).toBe(1);
+    expect(rematch.room.players.map((p) => p.id)).toEqual([secondId, thirdId, firstId]);
+    expect(rematch.state.currentTurnPlayerId).toBe(secondId);
+    expect(rematch.state.config.artPackId).toBe('museum_motifs');
+    expect(rematch.room.canUndo).toBe(false);
+
+    room.dispose();
+  });
 });

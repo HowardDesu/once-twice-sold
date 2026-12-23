@@ -31,6 +31,7 @@ interface AuctionSnapshot {
   rebidCurrentBid: number;
   rebidHighestBidderId: string | null;
   rebidPassedPlayerIds: string[];
+  gavelStage: number;
 }
 
 function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
@@ -55,6 +56,7 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         rebidCurrentBid: 0,
         rebidHighestBidderId: null,
         rebidPassedPlayerIds: [],
+        gavelStage: auction.gavelStage ?? 0,
       };
     case 'ONCE_AROUND': {
       const oncePassedPlayerIds = Object.entries(auction.actions)
@@ -76,6 +78,7 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         rebidCurrentBid: 0,
         rebidHighestBidderId: null,
         rebidPassedPlayerIds: [],
+        gavelStage: 0,
       };
     }
     case 'DOUBLE_OFFER':
@@ -95,6 +98,7 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         rebidCurrentBid: 0,
         rebidHighestBidderId: null,
         rebidPassedPlayerIds: [],
+        gavelStage: 0,
       };
     case 'HIDDEN':
       return {
@@ -113,6 +117,7 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         rebidCurrentBid: auction.rebid?.currentBid ?? 0,
         rebidHighestBidderId: auction.rebid?.highestBidderId ?? null,
         rebidPassedPlayerIds: auction.rebid ? [...auction.rebid.passedPlayerIds] : [],
+        gavelStage: 0,
       };
     case 'FIXED_PRICE':
       return {
@@ -131,6 +136,7 @@ function snapshotAuction(state: SanitizedGameState): AuctionSnapshot | null {
         rebidCurrentBid: 0,
         rebidHighestBidderId: null,
         rebidPassedPlayerIds: [],
+        gavelStage: 0,
       };
   }
 }
@@ -333,6 +339,9 @@ export function useGameAudio({
     let outbidFired = false;
     if (prevAuction && nextAuction && prevAuction.kind === nextAuction.kind) {
       if (nextAuction.kind === 'OPEN') {
+        if (nextAuction.gavelStage > prevAuction.gavelStage) {
+          playSfxCue('GAVEL_CALL', mode);
+        }
         if (
           viewerPlayerId &&
           prevAuction.highestBidderId === viewerPlayerId &&

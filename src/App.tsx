@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActionPromptBanner } from './components/ActionPromptBanner';
 import { AuctionArena } from './components/AuctionArena';
+import { BlindRevealModal } from './components/BlindRevealModal';
 import { HandPanel } from './components/HandPanel';
 import { HistoryLogPanel } from './components/HistoryLogPanel';
 import { HotSeatBar } from './components/HotSeatBar';
@@ -296,8 +297,10 @@ export const App: React.FC = () => {
               })
             }
             onTogglePause={room.togglePauseTimer}
+            onRematch={room.rematchGame}
             onResetToLobby={room.resetToLobby}
           />
+          <BlindRevealModal state={room.state} viewerPlayerId={viewerPlayerId} />
         </>
       )}
 

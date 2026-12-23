@@ -276,114 +276,170 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
             {info.hint}
           </div>
 
-          {auction.kind === 'OPEN' && (
-            <>
-              <div className="status-pills">
-                <span className="badge badge-ink">HIGH BID: ${auction.currentBid}</span>
-                <span className="badge">
-                  LEADER: {auction.highestBidderId ? renderSup(auction.highestBidderId) : 'NONE'}
-                </span>
-                <span className="badge">
-                  PASSED: {auction.passedPlayerIds.length}/
-                  {auction.highestBidderId ? state.players.length - 1 : state.players.length}
-                </span>
-              </div>
+          {auction.kind === 'OPEN' &&
+            (() => {
+              const isAuctionBusy =
+                prompt.stage === 'ANNOUNCING' || Boolean(state.activeTimer?.paused);
+              const isLeader = Boolean(
+                activePlayer && auction.highestBidderId === activePlayer.id
+              );
+              const isAuctioneer = Boolean(
+                activePlayer && auction.auctioneerId === activePlayer.id
+              );
+              const hasPassed = Boolean(
+                activePlayer && auction.passedPlayerIds.includes(activePlayer.id)
+              );
+              const canBidOpen = Boolean(activePlayer && !isAuctionBusy && !isLeader);
+              const gavelStage = auction.gavelStage ?? 0;
 
-              {activePlayer && auction.passedPlayerIds.includes(activePlayer.id) && (
-                <div className="badge badge-alert" style={{ alignSelf: 'flex-start', padding: '4px 8px' }}>
-                  YOU PASSED AT ${auction.currentBid}
-                </div>
-              )}
-
-              {activePlayer && (
+              return (
                 <>
-                  <div className="quick-bids">
-                    {[1, 2, 5, 10, 20].map((inc) => {
-                      const next = auction.currentBid + inc;
-                      return (
+                  {gavelStage > 0 && (
+                    <div
+                      className={`gavel-callout ${gavelStage >= 2 ? 'is-twice' : ''}`}
+                      role="status"
+                      aria-live="assertive"
+                    >
+                      🔨 {gavelStage >= 2 ? 'GOING TWICE!!' : 'GOING ONCE!'}
+                      {auction.currentBid > 0
+                        ? ` · $${auction.currentBid}`
+                        : ' · No bids yet'}
+                    </div>
+                  )}
+
+                  <div className="status-pills">
+                    <span className="badge badge-ink">HIGH BID: ${auction.currentBid}</span>
+                    <span className="badge">
+                      LEADER:{' '}
+                      {auction.highestBidderId ? renderSup(auction.highestBidderId) : 'NONE'}
+                    </span>
+                    <span className="badge">
+                      PASSED: {auction.passedPlayerIds.length}/
+                      {auction.highestBidderId ? state.players.length - 1 : state.players.length}
+                    </span>
+                  </div>
+
+                  {hasPassed && (
+                    <div
+                      className="badge badge-alert"
+                      style={{ alignSelf: 'flex-start', padding: '4px 8px' }}
+                    >
+                      YOU PASSED AT ${auction.currentBid} — CAN STILL OUTBID
+                    </div>
+                  )}
+
+                  {activePlayer && (
+                    <>
+                      <div className="quick-bids">
+                        {[1, 2, 5, 10, 20, 30].map((inc) => {
+                          const next = auction.currentBid + inc;
+                          return (
+                            <button
+                              key={inc}
+                              type="button"
+                              className="btn-sm"
+                              disabled={!canBidOpen || next > myCash}
+                              onClick={() =>
+                                onAction({
+                                  type: 'OPEN_BID',
+                                  playerId: activePlayer.id,
+                                  amount: next,
+                                })
+                              }
+                            >
+                              +${inc} (${next})
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="bid-row">
+                        <input
+                          type="number"
+                          min={auction.currentBid + 1}
+                          max={myCash}
+                          value={bidInput}
+                          onChange={(e) => setBidInput(e.target.value)}
+                          disabled={!canBidOpen}
+                        />
                         <button
-                          key={inc}
                           type="button"
-                          className="btn-sm"
+                          className="btn-primary"
                           disabled={
-                            !prompt.canViewerAct ||
-                            next > myCash ||
-                            auction.highestBidderId === activePlayer.id
+                            !canBidOpen ||
+                            Number(bidInput) <= auction.currentBid ||
+                            Number(bidInput) > myCash
                           }
                           onClick={() =>
-                            onAction({ type: 'OPEN_BID', playerId: activePlayer.id, amount: next })
+                            onAction({
+                              type: 'OPEN_BID',
+                              playerId: activePlayer.id,
+                              amount: Math.floor(Number(bidInput)),
+                            })
                           }
                         >
-                          +${inc} (${next})
+                          {isAuctioneer ? 'Bid (Pay Bank)' : 'Bid'}
                         </button>
-                      );
-                    })}
-                  </div>
+                        <button
+                          type="button"
+                          disabled={isAuctionBusy || isLeader || hasPassed}
+                          onClick={() =>
+                            onAction({ type: 'OPEN_PASS', playerId: activePlayer.id })
+                          }
+                        >
+                          {hasPassed ? 'Passed' : 'Pass'}
+                        </button>
+                      </div>
 
-                  <div className="bid-row">
-                    <input
-                      type="number"
-                      min={auction.currentBid + 1}
-                      max={myCash}
-                      value={bidInput}
-                      onChange={(e) => setBidInput(e.target.value)}
-                      disabled={
-                        !prompt.canViewerAct || auction.highestBidderId === activePlayer.id
-                      }
-                    />
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      disabled={
-                        !prompt.canViewerAct ||
-                        auction.highestBidderId === activePlayer.id ||
-                        Number(bidInput) <= auction.currentBid ||
-                        Number(bidInput) > myCash
-                      }
-                      onClick={() =>
-                        onAction({
-                          type: 'OPEN_BID',
-                          playerId: activePlayer.id,
-                          amount: Math.floor(Number(bidInput)),
-                        })
-                      }
-                    >
-                      Bid
-                    </button>
-                    <button
-                      type="button"
-                      disabled={
-                        !prompt.canViewerAct ||
-                        auction.highestBidderId === activePlayer.id ||
-                        auction.passedPlayerIds.includes(activePlayer.id)
-                      }
-                      onClick={() => onAction({ type: 'OPEN_PASS', playerId: activePlayer.id })}
-                    >
-                      {auction.passedPlayerIds.includes(activePlayer.id) ? 'Passed' : 'Pass'}
-                    </button>
-                  </div>
+                      {isAuctioneer && (
+                        <div className="muted" style={{ fontSize: 11 }}>
+                          Self-bidding wins your own painting and pays the Bank.
+                        </div>
+                      )}
+
+                      {isAuctioneer && !isAuctionBusy && (
+                        <div className="flex-row" style={{ marginTop: 2 }}>
+                          <button
+                            type="button"
+                            className={`btn-sm ${gavelStage >= 2 ? 'btn-danger' : ''}`}
+                            onClick={() =>
+                              onAction({
+                                type: 'OPEN_CALL_GAVEL',
+                                playerId: activePlayer.id,
+                              })
+                            }
+                          >
+                            {gavelStage === 0
+                              ? '🔨 Call Going Once'
+                              : gavelStage === 1
+                                ? '🔨 Call Going Twice'
+                                : '🔨 SOLD!'}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {auction.passedPlayerIds.length > 0 && (
+                    <div className="muted" style={{ fontSize: 11 }}>
+                      Passed:{' '}
+                      {auction.passedPlayerIds.map((pid, idx) => (
+                        <React.Fragment key={pid}>
+                          {idx > 0 && ', '}
+                          {renderSup(pid)}
+                        </React.Fragment>
+                      ))}
+                    </div>
+                  )}
+
+                  {!canBidOpen && prompt.lockReason && (
+                    <div className="lock-box">
+                      [LOCKED] <RichPlayerText text={prompt.lockReason} players={state.players} />
+                    </div>
+                  )}
                 </>
-              )}
-
-              {auction.passedPlayerIds.length > 0 && (
-                <div className="muted" style={{ fontSize: 11 }}>
-                  Passed:{' '}
-                  {auction.passedPlayerIds.map((pid, idx) => (
-                    <React.Fragment key={pid}>
-                      {idx > 0 && ', '}
-                      {renderSup(pid)}
-                    </React.Fragment>
-                  ))}
-                </div>
-              )}
-
-              {!prompt.canViewerAct && prompt.lockReason && (
-                <div className="lock-box">
-                [LOCKED] <RichPlayerText text={prompt.lockReason} players={state.players} />
-              </div>
-              )}
-            </>
-          )}
+              );
+            })()}
 
           {auction.kind === 'ONCE_AROUND' && (
             <>
@@ -411,7 +467,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
               {activePlayer && (
                 <>
                   <div className="quick-bids">
-                    {[1, 5, 10].map((inc) => {
+                    {[1, 5, 10, 20, 30].map((inc) => {
                       const next = auction.currentBid + inc;
                       return (
                         <button
@@ -461,7 +517,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                         })
                       }
                     >
-                      Bid
+                      {auction.auctioneerId === activePlayer.id ? 'Bid (Pay Bank)' : 'Bid'}
                     </button>
                     <button
                       type="button"
@@ -474,6 +530,11 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                       Pass
                     </button>
                   </div>
+                  {auction.auctioneerId === activePlayer.id && (
+                    <div className="muted" style={{ fontSize: 11 }}>
+                      Self-bidding pays the Bank.
+                    </div>
+                  )}
                 </>
               )}
               {!prompt.canViewerAct && prompt.lockReason && (

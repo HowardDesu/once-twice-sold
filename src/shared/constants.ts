@@ -1,4 +1,22 @@
-import { ArtistDefinition, ArtistId, AuctionType, GameConfig, GameMode } from './types';
+import { ArtistDefinition, ArtistId, ArtPackId, AuctionType, GameConfig, GameMode } from './types';
+
+export const ART_PACKS: ReadonlyArray<{ id: ArtPackId; label: string; description: string }> = [
+  {
+    id: 'classic_geo',
+    label: 'Classic Bauhaus',
+    description: 'Geometric color-field blocks',
+  },
+  {
+    id: 'museum_motifs',
+    label: 'Cozy Gallery Motifs',
+    description: '5 distinct art subjects: Pop, Ukiyo-e, Botanical, Skyline, Surreal',
+  },
+  {
+    id: 'arcade_sprites',
+    label: '8-Bit Pixel Gallery',
+    description: '5 retro pixel icons: Crown, Torii, Sprout, Rocket, Gem',
+  },
+];
 
 /**
  * Classic Modern Art artists in strict left-to-right board order.
@@ -162,6 +180,7 @@ export const DEFAULT_CONFIG_FOR_MODE: Record<GameMode, GameConfig> = {
     timerSpeed: 'NORMAL',
     autoAdvanceSeasonSummary: false,
     botAutoPlay: false,
+    artPackId: 'classic_geo',
   },
   EXPANSION: {
     mode: 'EXPANSION',
@@ -173,6 +192,7 @@ export const DEFAULT_CONFIG_FOR_MODE: Record<GameMode, GameConfig> = {
     timerSpeed: 'NORMAL',
     autoAdvanceSeasonSummary: false,
     botAutoPlay: false,
+    artPackId: 'classic_geo',
   },
 };
 

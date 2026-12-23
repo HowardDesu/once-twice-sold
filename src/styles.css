@@ -2376,6 +2376,164 @@ select:focus {
   flex-shrink: 0;
 }
 
+/* =====================================================================
+   BATCH C — Open Bid Gavel Callout & Blind Bid Fist-Open Reveal Stage
+   ===================================================================== */
+.gavel-callout {
+  padding: 8px 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--accent-gold-soft);
+  color: var(--accent-ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.gavel-callout.is-twice {
+  background: var(--surface-blush);
+  border-color: var(--danger-border);
+  color: var(--danger-ink);
+  animation: gavelPulse 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes gavelPulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.02);
+  }
+}
+
+.blind-reveal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop-bg);
+  backdrop-filter: blur(5px);
+  z-index: 170;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.blind-reveal-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+  border-radius: var(--panel-radius);
+  box-shadow: 0 8px 0 var(--ink), 0 18px 40px rgba(0, 0, 0, 0.3);
+  padding: 16px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.blind-reveal-fist {
+  font-size: 46px;
+  line-height: 1.05;
+  margin-top: 2px;
+}
+
+.blind-reveal-fist.is-shaking {
+  animation: fistShake 220ms ease-in-out infinite alternate;
+}
+
+@keyframes fistShake {
+  from {
+    transform: translateY(-3px) rotate(-10deg);
+  }
+  to {
+    transform: translateY(3px) rotate(10deg);
+  }
+}
+
+.blind-reveal-title {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+
+.blind-reveal-grid {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.blind-reveal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 2px solid var(--divider-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+
+.blind-reveal-row.is-open {
+  animation: bidFlipIn 240ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.blind-reveal-row.is-winner {
+  background: var(--accent-gold-soft);
+  border-color: var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+@keyframes bidFlipIn {
+  from {
+    opacity: 0;
+    transform: scaleY(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+.blind-reveal-amount {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+[data-theme='pixel'] .blind-reveal-card,
+[data-theme='deco'] .blind-reveal-card,
+[data-theme='pixel'] .blind-reveal-title,
+[data-theme='deco'] .blind-reveal-title,
+[data-theme='pixel'] .blind-reveal-amount,
+[data-theme='deco'] .blind-reveal-amount {
+  color: #f8fafc;
+}
+
+[data-theme='pixel'] .blind-reveal-row.is-winner .blind-reveal-amount,
+[data-theme='deco'] .blind-reveal-row.is-winner .blind-reveal-amount {
+  color: var(--accent-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gavel-callout.is-twice,
+  .blind-reveal-fist.is-shaking,
+  .blind-reveal-row.is-open {
+    animation: none;
+  }
+}
+
 .filter-pills {
   display: flex;
   flex-wrap: wrap;
