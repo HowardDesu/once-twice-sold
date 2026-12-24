@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n/I18nContext';
 import { SanitizedGameState } from '../shared/types';
 import { PlayerCard } from './PlayerChip';
 
@@ -37,9 +38,10 @@ export const HotSeatBar: React.FC<HotSeatBarProps> = ({
   activeSeatId,
   onSelectSeat,
 }) => {
+  const { t } = useI18n();
   return (
-    <div className="hotseat-bar" aria-label="Hot-seat controller">
-      <span className="badge badge-accent">SEAT</span>
+    <div className="hotseat-bar" aria-label={t('hotseat.ariaLabel')}>
+      <span className="badge badge-accent">{t('hotseat.label')}</span>
       {state.players.map((p) => {
         const needs = seatNeedsAction(state, p.id);
         const active = activeSeatId === p.id;

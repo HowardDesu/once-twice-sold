@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n/I18nContext';
 import { ActionPrompt } from '../shared/prompts';
 import { ActiveTimer, GameAnnouncement } from '../shared/types';
 import { PlayerSup, RichPlayerText } from './PlayerChip';
@@ -21,6 +22,7 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
   canSkipTimer,
   onSkipTimer,
 }) => {
+  const { t } = useI18n();
   const isBeat = Boolean(activeTimer?.kind === 'BEAT' && announcement);
 
   const stateClass = isBeat
@@ -43,24 +45,24 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
     isBeat && announcement
       ? announcement.kind === 'BID_WINNER'
         ? announcement.title.startsWith('NO SALE')
-          ? 'NO SALE'
-          : '🔨 SOLD'
-        : `SEASON ${announcement.season}`
+          ? t('badge.noSale')
+          : t('badge.soldHammer')
+        : t('badge.seasonNum', { season: announcement.season })
       : prompt.viewerBadge === 'YOUR ACTION'
-        ? 'YOUR ACTION'
+        ? t('badge.yourAction')
         : prompt.viewerBadge === 'HOST ACTION'
-          ? 'HOST ACTION'
+          ? t('badge.hostAction')
           : prompt.pendingActors.length === 1
             ? (
                 <>
-                  PENDING{' '}
+                  {t('badge.pending')}{' '}
                   <PlayerSup
                     joinOrder={prompt.pendingActors[0].joinOrder}
                     name={prompt.pendingActors[0].name}
                   />
                 </>
               )
-            : 'WAITING';
+            : t('badge.waiting');
 
   const headline = isBeat && announcement ? announcement.title : prompt.headline;
   const accentColor = isBeat && announcement?.accentColor ? announcement.accentColor : prompt.accentColor;
@@ -95,7 +97,7 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
       {showTimer && activeTimer && (
         <TimerBar
           timer={activeTimer}
-          labelOverride={isBeat ? 'NEXT' : undefined}
+          labelOverride={isBeat ? t('app.nextBeatLabel') : undefined}
           canSkip={canSkipTimer}
           onSkip={onSkipTimer}
         />

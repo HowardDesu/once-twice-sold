@@ -1,5 +1,7 @@
 import React from 'react';
-import { ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { getLocalizedAuctionInfo } from '../i18n';
+import { useI18n } from '../i18n/I18nContext';
+import { ARTIST_MAP } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
 import { PlayerCard, PlayerSup } from './PlayerChip';
 
@@ -9,13 +11,14 @@ interface LastSaleCardProps {
 }
 
 export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerId }) => {
+  const { locale, t } = useI18n();
   const result = state.lastAuctionResult;
   if (!result || result.lotCards.length === 0) {
     return null;
   }
 
   const artist = ARTIST_MAP[result.lotCards[0].artist];
-  const auctionInfo = AUCTION_LABELS[result.auctionType];
+  const auctionInfo = getLocalizedAuctionInfo(result.auctionType, locale);
   const winner = state.players.find((p) => p.id === result.winnerId);
   const seller = state.players.find((p) => p.id === result.auctioneerId);
 
@@ -25,7 +28,7 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
     result.lotCards.length > 1 ? `${result.lotCards.length}× ${artist.name}` : artist.name;
   const titles = result.lotCards.map((c) => c.title).join(' + ');
 
-  const statusText = isNoSale ? 'NO SALE' : isViewerWinner ? 'YOU WON!' : 'LAST SALE';
+  const statusText = isNoSale ? t('badge.noSale') : isViewerWinner ? t('arena.youWonBadge') : t('lastSale.label');
   const badgeClass = isNoSale
     ? 'badge'
     : isViewerWinner
@@ -36,7 +39,7 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
     <section
       className={`panel last-sale-card ${isViewerWinner ? 'is-you-won' : ''} ${isNoSale ? 'is-no-sale' : ''}`}
       style={{ borderLeftColor: artist.accentColor }}
-      aria-label="Last auction result"
+      aria-label={t('lastSale.aria')}
     >
       <div className="last-sale-top">
         <div className="flex-row" style={{ gap: 6 }}>
@@ -47,7 +50,7 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
           <span className="muted last-sale-meta">S{result.round}</span>
         </div>
         <span className="last-sale-price">
-          {isNoSale ? 'FREE ($0)' : `$${result.price}`}
+          {isNoSale ? t('lastSale.freeZero') : `$${result.price}`}
         </span>
       </div>
 
@@ -56,7 +59,7 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
           {winner ? <PlayerSup joinOrder={winner.joinOrder} name={winner.name} /> : '—'}
         </span>
         <span className="last-sale-verb">
-          {isNoSale ? 'took' : result.paidToBank ? 'bought own' : 'won'}
+          {isNoSale ? t('lastSale.took') : result.paidToBank ? t('lastSale.boughtOwn') : t('lastSale.won')}
         </span>
         <span className="last-sale-lot">
           <span className="color-pip" style={{ background: artist.accentColor }} />
@@ -66,7 +69,7 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
           <span className="last-sale-dest">
             →{' '}
             {result.paidToBank
-              ? 'Bank'
+              ? t('app.bank')
               : seller
                 ? <PlayerSup joinOrder={seller.joinOrder} name={seller.name} />
                 : '—'}
@@ -82,8 +85,8 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
       )}
 
       {result.hiddenBidsRevealed && (
-        <div className="last-sale-bids" aria-label="Revealed blind bids">
-          <span className="last-sale-bids-label">BIDS:</span>
+        <div className="last-sale-bids" aria-label={t('lastSale.bidsAria')}>
+          <span className="last-sale-bids-label">{t('arena.bidsLabel')}</span>
           {state.players.map((p) => {
             const bid = result.hiddenBidsRevealed?.[p.id] ?? 0;
             const won = p.id === result.winnerId;

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ARTISTS, ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { getLocalizedAuctionInfo } from '../i18n';
+import { useI18n } from '../i18n/I18nContext';
+import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { getCumulativeArtistValue } from '../shared/engine';
 import { ActionPrompt } from '../shared/prompts';
 import { ArtistId, GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
@@ -22,6 +24,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
   hiddenOnMobile,
   onAction,
 }) => {
+  const { locale, t } = useI18n();
   const [filter, setFilter] = useState<'ALL' | ArtistId>('ALL');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
@@ -72,9 +75,9 @@ export const HandPanel: React.FC<HandPanelProps> = ({
     return (
       <section className={`panel ${hiddenOnMobile ? 'tab-hidden-mobile' : ''}`}>
         <div className="panel-header">
-          <span>Your Hand</span>
+          <span>{t('hand.yourHand')}</span>
         </div>
-        <p className="muted">Join a seat to view cards.</p>
+        <p className="muted">{t('hand.joinToView')}</p>
       </section>
     );
   }
@@ -83,7 +86,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
     ? sortedHand.find((c) => c.id === selectedCardId) ?? null
     : null;
   const selectedArtist = selectedCard ? ARTIST_MAP[selectedCard.artist] : null;
-  const selectedAuction = selectedCard ? AUCTION_LABELS[selectedCard.auctionType] : null;
+  const selectedAuction = selectedCard ? getLocalizedAuctionInfo(selectedCard.auctionType, locale) : null;
   const selectedArtistCount = selectedCard ? state.roundArtistCounts[selectedCard.artist] : 0;
   const selectedArtistValue = selectedCard
     ? getCumulativeArtistValue(state.marketValues, selectedCard.artist, state.round)
@@ -113,20 +116,20 @@ export const HandPanel: React.FC<HandPanelProps> = ({
   };
 
   return (
-    <section className={`panel ${hiddenOnMobile ? 'tab-hidden-mobile' : ''}`} aria-label="Player hand">
+    <section className={`panel ${hiddenOnMobile ? 'tab-hidden-mobile' : ''}`} aria-label={t('hand.aria')}>
       <div className="panel-header">
         <span>
-          Hand // {activePlayer.name} ({activePlayer.hand.length})
+          {t('hand.title', { name: activePlayer.name, count: activePlayer.hand.length })}
         </span>
-        {isMyCardPlayTurn && <span className="badge badge-ink">SELECT CARD TO SELL</span>}
-        {isLockedCardPlay && <span className="badge">[LOCKED]</span>}
-        {isMyDoubleOffer && <span className="badge badge-accent">PAIR OR PASS</span>}
-        {isWaitingDouble && <span className="badge">[WAITING]</span>}
+        {isMyCardPlayTurn && <span className="badge badge-ink">{t('hand.selectCard')}</span>}
+        {isLockedCardPlay && <span className="badge">[{t('app.locked')}]</span>}
+        {isMyDoubleOffer && <span className="badge badge-accent">{t('hand.pairOrPass')}</span>}
+        {isWaitingDouble && <span className="badge">{t('hand.waiting')}</span>}
       </div>
 
       {isLockedCardPlay && prompt.lockReason && (
         <div className="prompt-lock-line" style={{ marginBottom: 8 }}>
-          [LOCKED] {prompt.lockReason}
+          [{t('app.locked')}] {prompt.lockReason}
         </div>
       )}
 
@@ -136,7 +139,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
           className={`btn-sm ${filter === 'ALL' ? 'btn-primary' : ''}`}
           onClick={() => setFilter('ALL')}
         >
-          All ({activePlayer.hand.length})
+          {t('hand.allCount', { count: activePlayer.hand.length })}
         </button>
         {ARTISTS.map((a) => {
           const count = activePlayer.hand.filter((c) => c.artist === a.id).length;
@@ -160,7 +163,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
         <div
           className={`hand-confirm-bar ${isSeasonEnding ? 'is-danger' : ''}`}
           role="region"
-          aria-label="Confirm selected card"
+          aria-label={t('hand.confirmAria')}
         >
           <div className="flex-row" style={{ justifyContent: 'space-between', gap: 6 }}>
             <div className="flex-row" style={{ gap: 6 }}>
@@ -174,22 +177,26 @@ export const HandPanel: React.FC<HandPanelProps> = ({
               </span>
             </div>
             {isSeasonEnding && (
-              <span className="badge badge-alert">⚠ ENDS SEASON — NO AUCTION</span>
+              <span className="badge badge-alert">{t('hand.endsSeasonWarn')}</span>
             )}
           </div>
           <div style={{ fontSize: 12 }}>{selectedAuction.hint}</div>
           {isLowCashFixedPrice && (
             <div className="hand-confirm-warn" role="alert">
               {cashHidden
-                ? '⚠ Low cash — your Fixed Price will be capped at your current cash (you must buy from the Bank if all pass).'
+                ? t('hand.lowCashHidden')
                 : activePlayer.cash === 0
-                  ? '⚠ You have $0 — your Fixed Price will be capped at $0 (next player can take it free!).'
-                  : `⚠ You only have $${activePlayer.cash} — your Fixed Price will be capped at $${activePlayer.cash} (you must buy from the Bank if all pass).`}
+                  ? t('hand.lowCashZero')
+                  : t('hand.lowCashAmt', { cash: activePlayer.cash ?? 0 })}
             </div>
           )}
           <div className="muted" style={{ fontSize: 11 }}>
-            {selectedArtistCount}/{limit} on table · Current value ${selectedArtistValue}/card
-            {isSeasonEnding && isMyDoubleOffer ? ' · Neither Double card will be sold!' : ''}
+            {t('hand.metaLine', {
+              count: selectedArtistCount,
+              limit,
+              value: selectedArtistValue,
+            })}
+            {isSeasonEnding && isMyDoubleOffer ? t('hand.neitherDoubleSold') : ''}
           </div>
           <div className="flex-row" style={{ gap: 8 }}>
             <button
@@ -198,17 +205,17 @@ export const HandPanel: React.FC<HandPanelProps> = ({
               onClick={handleConfirmPlay}
             >
               {isMyDoubleOffer
-                ? 'Pair & Take Over'
+                ? t('hand.pairTakeOver')
                 : isSeasonEnding
-                  ? 'End Season (No Auction)'
-                  : 'Play Card'}
+                  ? t('hand.endSeasonBtn')
+                  : t('hand.playCard')}
             </button>
             <button
               type="button"
               className="btn-sm"
               onClick={() => setSelectedCardId(null)}
             >
-              Cancel
+              {t('app.cancel')}
             </button>
           </div>
         </div>
@@ -216,7 +223,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
 
       {sortedHand.length === 0 ? (
         <div className="muted" style={{ padding: '14px 4px' }}>
-          No cards in hand.
+          {t('hand.empty')}
         </div>
       ) : (
         <div className="hand-grid">

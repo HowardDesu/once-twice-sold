@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n/I18nContext';
 import { LogEntry } from '../shared/types';
 import { RichPlayerText } from './PlayerChip';
 
@@ -13,21 +14,22 @@ export const HistoryLogPanel: React.FC<HistoryLogPanelProps> = ({
   players,
   hiddenOnMobile,
 }) => {
+  const { t } = useI18n();
   const reversed = [...log].reverse();
 
   return (
     <section
       className={`panel ${hiddenOnMobile ? 'tab-hidden-mobile' : ''}`}
-      aria-label="History log"
+      aria-label={t('log.aria')}
     >
       <div className="panel-header">
-        <span>Ledger / Log</span>
+        <span>{t('log.title')}</span>
         <span className="badge">{log.length}</span>
       </div>
       <div className="log-list">
         {reversed.length === 0 ? (
           <div className="muted" style={{ fontSize: 11 }}>
-            Waiting for first move...
+            {t('log.empty')}
           </div>
         ) : (
           reversed.map((entry) => (

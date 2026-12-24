@@ -1,5 +1,7 @@
 import React from 'react';
-import { ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { getLocalizedAuctionInfo } from '../i18n';
+import { useI18n } from '../i18n/I18nContext';
+import { ARTIST_MAP } from '../shared/constants';
 import { Card } from '../shared/types';
 import { ArtworkCanvas } from './ArtworkCanvas';
 
@@ -22,8 +24,9 @@ export const PaintingCard: React.FC<PaintingCardProps> = ({
   highlighted,
   badgeText,
 }) => {
+  const { locale } = useI18n();
   const artist = ARTIST_MAP[card.artist];
-  const auction = AUCTION_LABELS[card.auctionType];
+  const auction = getLocalizedAuctionInfo(card.auctionType, locale);
   const classes = [
     'painting-card',
     size === 'large' ? 'large' : size === 'compact' ? 'compact' : '',

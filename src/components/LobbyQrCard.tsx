@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
+import { useI18n } from '../i18n/I18nContext';
 
 export interface LobbyQrCardProps {
   joinUrl: string;
@@ -14,6 +15,7 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({
   darkColor = '#3d2b1f',
   lightColor = '#fffdf7',
 }) => {
+  const { t } = useI18n();
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   const [qrError, setQrError] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -106,13 +108,13 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({
           color: 'var(--ink, #3d2b1f)',
         }}
       >
-        Scan to Join
+        {t('lobby.scanToJoin')}
       </div>
 
       {dataUrl ? (
         <img
           src={dataUrl}
-          alt="QR code to join room"
+          alt={t('lobby.scanToJoin')}
           className="lobby-qr-img"
           width={imgSize}
           height={imgSize}
@@ -144,7 +146,7 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({
             padding: 8,
           }}
         >
-          {qrError ? 'QR unavailable' : 'Generating QR…'}
+          {qrError ? t('lobby.qrUnavailable') : t('lobby.qrGenerating')}
         </div>
       )}
 
@@ -180,7 +182,7 @@ export const LobbyQrCard: React.FC<LobbyQrCardProps> = ({
             fontSize: 10,
           }}
         >
-          {copied ? 'Copied!' : 'Copy'}
+          {copied ? t('app.copied') : t('app.copy')}
         </button>
       </div>
     </div>

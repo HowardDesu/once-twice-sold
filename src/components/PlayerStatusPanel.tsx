@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n/I18nContext';
 import { ARTISTS } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
 import { PlayerCard } from './PlayerChip';
@@ -20,14 +21,15 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
   onSetAutoPilot,
   hiddenOnMobile,
 }) => {
+  const { t } = useI18n();
   return (
     <section
       className={`panel ${hiddenOnMobile ? 'tab-hidden-mobile' : ''}`}
-      aria-label="Collectors status"
+      aria-label={t('collectors.aria')}
     >
       <div className="panel-header">
-        <span>Collectors ({state.players.length})</span>
-        <span className="badge">S{state.round}/4</span>
+        <span>{t('collectors.title', { count: state.players.length })}</span>
+        <span className="badge">{t('app.seasonBadge', { round: state.round })}</span>
       </div>
 
       {state.players.map((p) => {
@@ -46,11 +48,11 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
             <div className="player-card-head">
               <div className="flex-row" style={{ gap: 6 }}>
                 <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isTurn} />
-                {isMe && <span className="badge badge-ink">VIEW</span>}
-                {isTurn && <span className="badge badge-accent">TURN</span>}
-                {isAuctioneer && <span className="badge badge-accent">AUCT</span>}
-                {!p.connected && <span className="badge badge-alert">OFF</span>}
-                {p.autoPilot && <span className="badge badge-accent">AUTO</span>}
+                {isMe && <span className="badge badge-ink">{t('app.view')}</span>}
+                {isTurn && <span className="badge badge-accent">{t('app.turn')}</span>}
+                {isAuctioneer && <span className="badge badge-accent">{t('app.auct')}</span>}
+                {!p.connected && <span className="badge badge-alert">{t('app.off')}</span>}
+                {p.autoPilot && <span className="badge badge-accent">{t('app.auto')}</span>}
               </div>
               <div className="flex-row" style={{ gap: 5 }}>
                 {isHost && onSetAutoPilot && !p.isTestPlayer && (!p.connected || p.autoPilot) && (
@@ -60,7 +62,7 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
                     style={{ minHeight: 26, padding: '2px 7px', fontSize: 10 }}
                     onClick={() => onSetAutoPilot(p.id, !p.autoPilot)}
                   >
-                    {p.autoPilot ? 'Release' : 'Take Over'}
+                    {p.autoPilot ? t('collectors.release') : t('collectors.takeOver')}
                   </button>
                 )}
                 {showBalance && p.cash !== null && (
@@ -74,15 +76,15 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
             <div className="collector-stats-grid">
               <div className="collector-stat-box">
                 <div className="collector-stat-val">{p.handCount}</div>
-                <div className="collector-stat-label">HAND</div>
+                <div className="collector-stat-label">{t('collectors.hand')}</div>
               </div>
               <div className="collector-stat-box">
                 <div className="collector-stat-val">{p.roundPaintings.length}</div>
-                <div className="collector-stat-label">BOUGHT</div>
+                <div className="collector-stat-label">{t('collectors.bought')}</div>
               </div>
               <div className="collector-stat-box">
                 <div className="collector-stat-val">{p.totalPaintingsSold}</div>
-                <div className="collector-stat-label">SOLD</div>
+                <div className="collector-stat-label">{t('collectors.sold')}</div>
               </div>
             </div>
 
@@ -104,7 +106,7 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
               })}
               {p.roundPaintings.length === 0 && (
                 <span className="muted" style={{ fontSize: 11 }}>
-                  None bought this season.
+                  {t('collectors.noneBought')}
                 </span>
               )}
             </div>
