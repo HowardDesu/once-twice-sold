@@ -5,6 +5,8 @@ export const ZH_CN_DICT: TranslationDict = {
   'app.title': '一锤定音！',
   'app.seasonBadge': '第{round}/4季',
   'app.seasonBadgeSpaced': '第 {round} / 4 季',
+  'app.seasonShort': '第{round}季',
+  'log.roundTag': '[第{round}季]',
   'app.modeStandard': '标准模式',
   'app.modeExpansion': '扩展模式',
   'app.reconnecting': '正在重连',

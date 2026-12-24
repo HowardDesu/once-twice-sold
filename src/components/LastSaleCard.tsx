@@ -1,5 +1,5 @@
 import React from 'react';
-import { getLocalizedAuctionInfo } from '../i18n';
+import { getLocalizedAuctionInfo, localizeSaleNote } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { ARTIST_MAP } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
@@ -47,7 +47,9 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
           <span className="badge">
             {auctionInfo.symbol} {auctionInfo.short}
           </span>
-          <span className="muted last-sale-meta">S{result.round}</span>
+          <span className="muted last-sale-meta">
+            {t('app.seasonShort', { round: result.round })}
+          </span>
         </div>
         <span className="last-sale-price">
           {isNoSale ? t('lastSale.freeZero') : `$${result.price}`}
@@ -80,7 +82,7 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
       {(titles || result.note) && (
         <div className="last-sale-sub">
           <span>{titles}</span>
-          {result.note && <span> · {result.note}</span>}
+          {result.note && <span> · {localizeSaleNote(result.note, locale)}</span>}
         </div>
       )}
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { localizeAnnouncement } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { ActionPrompt } from '../shared/prompts';
 import { ActiveTimer, GameAnnouncement } from '../shared/types';
@@ -22,8 +23,10 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
   canSkipTimer,
   onSkipTimer,
 }) => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const isBeat = Boolean(activeTimer?.kind === 'BEAT' && announcement);
+  const localizedBeat =
+    isBeat && announcement ? localizeAnnouncement(announcement, locale) : null;
 
   const stateClass = isBeat
     ? 'action-beat'
@@ -42,9 +45,9 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
         : 'prompt-status-badge badge';
 
   const statusContent: React.ReactNode =
-    isBeat && announcement
+    isBeat && announcement && localizedBeat
       ? announcement.kind === 'BID_WINNER'
-        ? announcement.title.startsWith('NO SALE')
+        ? localizedBeat.isNoSale
           ? t('badge.noSale')
           : t('badge.soldHammer')
         : t('badge.seasonNum', { season: announcement.season })
@@ -64,11 +67,12 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
               )
             : t('badge.waiting');
 
-  const headline = isBeat && announcement ? announcement.title : prompt.headline;
+  const headline = localizedBeat ? localizedBeat.title : prompt.headline;
   const accentColor = isBeat && announcement?.accentColor ? announcement.accentColor : prompt.accentColor;
   const showBeatSubtitle = Boolean(
     isBeat &&
-      announcement?.subtitle &&
+      announcement &&
+      localizedBeat?.subtitle &&
       (announcement.kind === 'PLAYER_SEQUENCE' || announcement.kind === 'BID_WINNER')
   );
   const showTimer = Boolean(
@@ -88,9 +92,9 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
         <span className={badgeClass}>{statusContent}</span>
       </div>
 
-      {showBeatSubtitle && announcement?.subtitle && (
+      {showBeatSubtitle && localizedBeat?.subtitle && (
         <div className="prompt-detail">
-          <RichPlayerText text={announcement.subtitle} players={players} />
+          <RichPlayerText text={localizedBeat.subtitle} players={players} />
         </div>
       )}
 

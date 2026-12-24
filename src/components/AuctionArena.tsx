@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { getLocalizedAuctionInfo } from '../i18n';
+import { getLocalizedAuctionInfo, localizeSaleNote } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { ARTIST_MAP } from '../shared/constants';
 import { canContinueAuctionResult } from '../shared/engine';
@@ -214,7 +214,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
 
             {result.note && (
               <div className="muted" style={{ fontSize: 12 }}>
-                {result.note}
+                {localizeSaleNote(result.note, locale)}
               </div>
             )}
 

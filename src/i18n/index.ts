@@ -8,6 +8,12 @@ import { ZH_CN_DICT } from './zh-CN';
 export type { LocaleId, LocaleMeta } from './types';
 export { LOCALES, LOCALE_STORAGE_KEY } from './types';
 export type { TranslationDict, TranslationKey } from './en';
+export {
+  localizeAnnouncement,
+  localizeLogText,
+  localizeNotice,
+  localizeSaleNote,
+} from './dynamicText';
 
 const DICTS: Record<LocaleId, TranslationDict> = {
   en: EN_DICT,

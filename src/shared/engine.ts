@@ -774,6 +774,7 @@ function settleAuction(
           : `${tag(winner)} wins ${lotDesc} (paid to ${tag(auctioneer)})${bidsSuffix}`,
     artistId: lotCards[0].artist,
     accentColor: artist.accentColor,
+    isNoSale: price === 0,
   };
 
   const holdOnSale =
