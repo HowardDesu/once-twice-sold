@@ -6,11 +6,12 @@ export interface LocaleMeta {
   id: LocaleId;
   shortLabel: string;
   label: string;
+  codeBadge: string;
   htmlLang: string;
 }
 
 export const LOCALES: readonly LocaleMeta[] = [
-  { id: 'en', shortLabel: 'EN', label: 'English', htmlLang: 'en' },
-  { id: 'zh-CN', shortLabel: '中文', label: '简体中文', htmlLang: 'zh-CN' },
-  { id: 'ja', shortLabel: '日本語', label: '日本語', htmlLang: 'ja' },
+  { id: 'en', shortLabel: 'EN', label: 'English', codeBadge: 'EN', htmlLang: 'en' },
+  { id: 'zh-CN', shortLabel: '中文', label: '简体中文', codeBadge: '中', htmlLang: 'zh-CN' },
+  { id: 'ja', shortLabel: '日本語', label: '日本語', codeBadge: '日', htmlLang: 'ja' },
 ];

@@ -123,7 +123,6 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
         </div>
 
         <div className="top-bar-group controller-topbar-actions">
-          <LanguagePicker compact />
           <ViewModeSwitcher viewMode={viewMode} onChange={onChangeViewMode} compact />
           <button
             type="button"
@@ -148,6 +147,7 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
           <button type="button" className="btn-sm" onClick={onOpenRules} title={t('app.rules')}>
             📖
           </button>
+          <LanguagePicker compact />
           <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
           {isHost && room.canUndo && (
             <button type="button" className="btn-sm" onClick={onUndo}>

@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { TranslationKey } from '../i18n';
+import { useI18n } from '../i18n/I18nContext';
 import { getUiThemeMeta, UI_THEMES, UiThemeId } from '../hooks/useUiTheme';
 
 interface ThemePickerProps {
@@ -8,7 +10,8 @@ interface ThemePickerProps {
 }
 
 interface PopoverPos {
-  top: number;
+  top?: number;
+  bottom?: number;
   right: number;
   maxHeight: number;
 }
@@ -16,6 +19,7 @@ interface PopoverPos {
 const VIEWPORT_PAD = 12;
 
 export const ThemePicker: React.FC<ThemePickerProps> = ({ theme, onSelectTheme }) => {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<PopoverPos | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -36,10 +40,17 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ theme, onSelectTheme }
 
     // Anchor right edge flush with trigger button, clamped so left edge never exits viewport
     const right = Math.min(Math.max(VIEWPORT_PAD, vw - rect.right), maxRight);
-    const top = Math.min(rect.bottom + 8, Math.max(VIEWPORT_PAD, vh - 160));
-    const maxHeight = Math.max(160, vh - top - VIEWPORT_PAD);
+    const spaceBelow = vh - rect.bottom - VIEWPORT_PAD;
+    const spaceAbove = rect.top - VIEWPORT_PAD;
+    const flipUp = spaceBelow < 200 && spaceAbove > spaceBelow;
 
-    setPos({ top, right, maxHeight });
+    if (flipUp) {
+      const bottom = Math.max(VIEWPORT_PAD, vh - rect.top + 8);
+      setPos({ bottom, right, maxHeight: Math.max(160, spaceAbove - 8) });
+    } else {
+      const top = Math.min(rect.bottom + 8, Math.max(VIEWPORT_PAD, vh - 160));
+      setPos({ top, right, maxHeight: Math.max(160, vh - top - VIEWPORT_PAD) });
+    }
   }, [theme]);
 
   useLayoutEffect(() => {
@@ -92,10 +103,10 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ theme, onSelectTheme }
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        title="Choose boardgame UI style"
+        title={t('theme.chooseTitle')}
       >
         <span aria-hidden="true">{current.icon}</span>
-        <span>{current.shortLabel}</span>
+        <span>{t(`theme.${current.id}.short` as TranslationKey)}</span>
         <span className="theme-picker-caret" aria-hidden="true">▾</span>
       </button>
 
@@ -105,12 +116,13 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ theme, onSelectTheme }
             ref={popoverRef}
             className="theme-popover"
             role="menu"
-            aria-label="UI Style"
+            aria-label={t('theme.ariaLabel')}
             style={
               pos
                 ? {
                     position: 'fixed',
                     top: pos.top,
+                    bottom: pos.bottom,
                     right: pos.right,
                     left: 'auto',
                     maxHeight: pos.maxHeight,
@@ -124,7 +136,7 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ theme, onSelectTheme }
                   }
             }
           >
-            <div className="theme-popover-title">Table Style</div>
+            <div className="theme-popover-title">{t('theme.tableStyle')}</div>
             <div className="theme-option-list">
               {UI_THEMES.map((item) => {
                 const selected = item.id === theme;
@@ -163,9 +175,11 @@ export const ThemePicker: React.FC<ThemePickerProps> = ({ theme, onSelectTheme }
                     </span>
                     <span className="theme-option-text">
                       <span className="theme-option-name">
-                        {item.icon} {item.label}
+                        {item.icon} {t(`theme.${item.id}.label` as TranslationKey)}
                       </span>
-                      <span className="theme-option-tagline">{item.tagline}</span>
+                      <span className="theme-option-tagline">
+                        {t(`theme.${item.id}.tagline` as TranslationKey)}
+                      </span>
                     </span>
                     {selected && (
                       <span className="theme-option-check" aria-hidden="true">✓</span>

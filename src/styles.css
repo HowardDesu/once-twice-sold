@@ -100,10 +100,15 @@
   --panel-radius: var(--radius-lg);
   --badge-radius: var(--radius-pill);
 
+  /* CJK fallback tokens (overridden per :lang without clobbering theme fonts) */
+  --font-cjk-sans: 'Hiragino Maru Gothic ProN', system-ui, sans-serif;
+  --font-cjk-serif: Georgia, serif;
+  --font-cjk-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
   /* Rounded Boardgame Typography */
-  --font-display: 'Fredoka', 'Nunito', ui-rounded, 'Hiragino Maru Gothic ProN', system-ui, sans-serif;
-  --font-body: 'Nunito', 'Fredoka', ui-rounded, system-ui, -apple-system, sans-serif;
-  --font-mono: 'Fredoka', 'Nunito', ui-rounded, system-ui, sans-serif;
+  --font-display: 'Fredoka', 'Nunito', ui-rounded, var(--font-cjk-sans);
+  --font-body: 'Nunito', 'Fredoka', ui-rounded, var(--font-cjk-sans);
+  --font-mono: 'Fredoka', 'Nunito', ui-rounded, var(--font-cjk-sans);
 }
 
 /* =====================================================================
@@ -403,9 +408,9 @@
   --panel-radius: 0px;
   --badge-radius: 0px;
 
-  --font-display: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-body: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: 'IBM Plex Mono', var(--font-cjk-mono);
+  --font-body: 'IBM Plex Mono', var(--font-cjk-mono);
+  --font-mono: 'IBM Plex Mono', var(--font-cjk-mono);
 }
 
 [data-theme='original'] button {
@@ -433,7 +438,8 @@
 [data-theme='original'] .lobby-qr-box,
 [data-theme='original'] .lobby-qr-img,
 [data-theme='original'] .theme-popover,
-[data-theme='original'] .theme-option {
+[data-theme='original'] .theme-option,
+[data-theme='original'] .lang-code-badge {
   border-radius: 0px !important;
 }
 
@@ -550,9 +556,9 @@
   --panel-radius: 0px;
   --badge-radius: 0px;
 
-  --font-display: 'Silkscreen', 'Press Start 2P', monospace;
-  --font-body: 'VT323', 'Silkscreen', monospace;
-  --font-mono: 'VT323', 'Silkscreen', monospace;
+  --font-display: 'Silkscreen', 'Press Start 2P', var(--font-cjk-sans);
+  --font-body: 'VT323', 'Silkscreen', var(--font-cjk-sans);
+  --font-mono: 'VT323', 'Silkscreen', var(--font-cjk-mono);
 }
 
 [data-theme='pixel'] body {
@@ -721,7 +727,8 @@
 [data-theme='pixel'] .theme-option,
 [data-theme='pixel'] .theme-swatch,
 [data-theme='pixel'] .theme-swatch-card,
-[data-theme='pixel'] .theme-swatch-dot {
+[data-theme='pixel'] .theme-swatch-dot,
+[data-theme='pixel'] .lang-code-badge {
   border-radius: 0px !important;
 }
 
@@ -749,17 +756,23 @@
 }
 
 [data-theme='pixel'] .theme-option-name {
-  font-family: 'Silkscreen', monospace;
+  font-family: 'Silkscreen', var(--font-cjk-sans);
   font-size: 11px;
   color: #f8fafc;
 }
 
 [data-theme='pixel'] .theme-option-tagline {
-  font-family: 'VT323', monospace;
+  font-family: 'VT323', var(--font-cjk-sans);
   font-size: 15px;
   color: #cbd5e1;
   white-space: normal;
   line-height: 1.1;
+}
+
+[data-theme='pixel'] .lang-code-badge {
+  background: #303066;
+  border-color: #38bdf8;
+  color: #fde047;
 }
 
 [data-theme='pixel'] .theme-option-check {
@@ -951,9 +964,9 @@
   --panel-radius: 18px;
   --badge-radius: 8px;
 
-  --font-display: 'Bangers', 'Rubik', sans-serif;
-  --font-body: 'Rubik', system-ui, sans-serif;
-  --font-mono: 'Rubik', system-ui, sans-serif;
+  --font-display: 'Bangers', 'Rubik', var(--font-cjk-sans);
+  --font-body: 'Rubik', var(--font-cjk-sans);
+  --font-mono: 'Rubik', var(--font-cjk-sans);
 }
 
 [data-theme='animated'] .lobby-title,
@@ -993,6 +1006,16 @@
 [data-theme='animated'] button:active:not(:disabled) {
   transform: translate(3px, 3px) scale(0.95);
   box-shadow: 1px 1px 0 #18181b;
+}
+
+[data-theme='animated'] .theme-option:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 2px 2px 0 #18181b;
+}
+
+[data-theme='animated'] .theme-option:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #18181b;
 }
 
 [data-theme='animated'] .auction-floor-bar {
@@ -1149,9 +1172,9 @@
   --panel-radius: 6px;
   --badge-radius: 2px;
 
-  --font-display: 'Cinzel', Georgia, serif;
-  --font-body: 'DM Sans', system-ui, sans-serif;
-  --font-mono: 'DM Sans', system-ui, sans-serif;
+  --font-display: 'Cinzel', var(--font-cjk-serif);
+  --font-body: 'DM Sans', var(--font-cjk-sans);
+  --font-mono: 'DM Sans', var(--font-cjk-sans);
 }
 
 [data-theme='deco'] body {
@@ -1212,8 +1235,15 @@
 [data-theme='deco'] .lobby-qr-box,
 [data-theme='deco'] .lobby-qr-img,
 [data-theme='deco'] .theme-popover,
-[data-theme='deco'] .theme-option {
+[data-theme='deco'] .theme-option,
+[data-theme='deco'] .lang-code-badge {
   border-radius: 4px !important;
+}
+
+[data-theme='deco'] .lang-code-badge {
+  background: #2e2613;
+  border-color: #d4af37;
+  color: #f3d678;
 }
 
 [data-theme='deco'] .painting-card.interactive:hover:not(:disabled) {
@@ -1509,15 +1539,20 @@ select:focus {
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
 }
 
 .lobby-head-title {
   min-width: 0;
-  flex: 1;
+  flex: 1 1 200px;
 }
 
 .lobby-head-theme {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .lobby-meta-row {
@@ -1655,6 +1690,9 @@ select:focus {
 .top-bar-theme {
   order: 2;
   margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
 }
 
@@ -3741,10 +3779,31 @@ button.rules-step-dot.active:hover:not(:disabled) {
   overflow-y: auto;
   background: var(--surface);
   border: 2.5px solid var(--ink);
-  border-radius: 18px;
+  border-radius: var(--panel-radius);
   box-shadow: 0 6px 0 var(--ink), 0 14px 28px rgba(0, 0, 0, 0.22);
   padding: 10px;
   animation: popoverDrop 140ms ease-out;
+}
+
+.theme-popover--lang {
+  width: min(236px, calc(100vw - 24px));
+}
+
+.lang-code-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  border: 2px solid var(--ink);
+  background: var(--surface-butter);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 1;
 }
 
 @keyframes popoverDrop {
@@ -3778,7 +3837,7 @@ button.rules-step-dot.active:hover:not(:disabled) {
   width: 100%;
   min-height: 46px;
   padding: 7px 10px;
-  border-radius: 13px;
+  border-radius: var(--radius-md);
   border: 2px solid var(--divider);
   background: var(--surface-alt);
   box-shadow: none;
@@ -4710,67 +4769,53 @@ button.view-mode-btn.active:hover:not(:disabled) {
 }
 
 /* =====================================================================
-   LANGUAGE PICKER & CJK FONT FALLBACKS
+   CJK FONT FALLBACKS & TYPOGRAPHY POLISH
+   Preserves each theme's Latin display/mono fonts while adding crisp CJK
+   fallbacks and balanced tracking/sizing for Simplified Chinese & Japanese.
    ===================================================================== */
-.lang-picker {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 36px;
-  padding: 0 8px;
-  border: var(--border-thin);
-  border-radius: var(--btn-radius);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-  cursor: pointer;
-  font-family: var(--font-display);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.lang-picker-icon {
-  font-size: 13px;
-  line-height: 1;
-}
-
-.lang-picker-select {
-  appearance: auto;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  padding: 4px 2px;
-  min-height: 0;
-  box-shadow: none;
-  cursor: pointer;
-  width: auto;
-}
-
-.lang-picker-select:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-.lang-picker-select option {
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.lang-picker.is-compact {
-  min-height: 32px;
-  padding: 0 6px;
-  font-size: 11px;
-}
-
 :lang(zh-CN) {
-  --font-display: 'Fredoka', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
-  --font-body: 'Nunito', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --font-cjk-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --font-cjk-serif: 'Songti SC', 'Noto Serif SC', 'STSong', Georgia, serif;
+  --font-cjk-mono: 'PingFang SC', 'Microsoft YaHei', ui-monospace, monospace;
 }
 
 :lang(ja) {
-  --font-display: 'Fredoka', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', system-ui, sans-serif;
-  --font-body: 'Nunito', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', system-ui, sans-serif;
+  --font-cjk-sans: 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', system-ui, sans-serif;
+  --font-cjk-serif: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', Georgia, serif;
+  --font-cjk-mono: 'Hiragino Sans', 'Yu Gothic UI', ui-monospace, monospace;
+}
+
+:lang(zh-CN) .lobby-title,
+:lang(ja) .lobby-title,
+:lang(zh-CN) .loud-style-title,
+:lang(ja) .loud-style-title,
+:lang(zh-CN) .prompt-headline,
+:lang(ja) .prompt-headline,
+:lang(zh-CN) .theme-popover-title,
+:lang(ja) .theme-popover-title,
+:lang(zh-CN) .collector-stat-label,
+:lang(ja) .collector-stat-label,
+:lang(zh-CN) [data-theme='deco'] .lobby-title,
+:lang(ja) [data-theme='deco'] .lobby-title,
+:lang(zh-CN) [data-theme='animated'] button,
+:lang(ja) [data-theme='animated'] button {
+  letter-spacing: 0.02em;
+}
+
+:lang(zh-CN) [data-theme='animated'] button,
+:lang(ja) [data-theme='animated'] button {
+  font-size: 14px;
+}
+
+:lang(zh-CN) [data-theme='pixel'] button,
+:lang(ja) [data-theme='pixel'] button,
+:lang(zh-CN) [data-theme='pixel'] .theme-option-name,
+:lang(ja) [data-theme='pixel'] .theme-option-name,
+:lang(zh-CN) [data-theme='pixel'] .theme-option-tagline,
+:lang(ja) [data-theme='pixel'] .theme-option-tagline,
+:lang(zh-CN) [data-theme='pixel'] .market-table td,
+:lang(ja) [data-theme='pixel'] .market-table td,
+:lang(zh-CN) [data-theme='pixel'] .market-table th,
+:lang(ja) [data-theme='pixel'] .market-table th {
+  font-size: 12px;
 }

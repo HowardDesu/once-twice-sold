@@ -158,7 +158,6 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
       </div>
 
       <div className="tv-topbar-controls">
-        <LanguagePicker compact />
         <ViewModeSwitcher viewMode={viewMode} onChange={onChangeViewMode} compact />
         <button
           type="button"
@@ -183,6 +182,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
         <button type="button" className="btn-sm" onClick={onOpenRules} title={t('app.rules')}>
           {t('app.rulesIcon')}
         </button>
+        <LanguagePicker compact />
         <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
         {state.phase !== 'LOBBY' && isHost && room.canUndo && (
           <button type="button" className="btn-sm" onClick={onUndo}>
@@ -223,7 +223,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
       <div className="tv-shell">
         {tvTopBar}
         <div className="tv-lobby-grid">
-          <section className="panel tv-qr-card" aria-label="Scan to join as phone controller">
+          <section className="panel tv-qr-card" aria-label={t('tv.scanAria')}>
             <span className="badge badge-accent tv-kicker-badge">
               {t('tv.scanControllerBadge')}
             </span>
@@ -232,7 +232,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
               {qrDataUrl ? (
                 <img
                   src={qrDataUrl}
-                  alt={`QR code to join at ${controllerJoinUrl}`}
+                  alt={t('tv.qrAlt', { url: controllerJoinUrl })}
                   className="tv-qr-img"
                 />
               ) : (
@@ -289,7 +289,12 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                 {t('tv.settingsPacing')}{' '}
                 <strong>
                   {room.config.timersEnabled
-                    ? t('tv.pacingTimed', { speed: room.config.timerSpeed })
+                    ? t('tv.pacingTimed', {
+                        speed:
+                          room.config.timerSpeed === 'FAST'
+                            ? t('tv.speedFast')
+                            : t('tv.speedNormal'),
+                      })
                     : t('tv.pacingRelaxed')}
                 </strong>
               </span>
@@ -332,7 +337,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                     >
                       <input
                         type="password"
-                        placeholder="PIN"
+                        placeholder={t('tv.pinPlaceholder')}
                         value={pinInput}
                         onChange={(e) => setPinInput(e.target.value)}
                         style={{ width: 90, minHeight: 34 }}
@@ -362,7 +367,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
       {tvTopBar}
 
       {/* Live 5-Artist Table Counter Strip */}
-      <section className="tv-artist-strip" aria-label="Season painting counts">
+      <section className="tv-artist-strip" aria-label={t('market.countsAria')}>
         {ARTISTS.map((a) => {
           const count = state.roundArtistCounts[a.id] ?? 0;
           const isDanger = count >= limit - 1;
