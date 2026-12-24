@@ -1,5 +1,6 @@
 import React from 'react';
 import { ARTISTS, ARTIST_MAP } from '../shared/constants';
+import { computeGameAwards, formatShareableRecap } from '../shared/gameAwards';
 import { SanitizedGameState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
 import { PlayerCard, PlayerSup } from './PlayerChip';
@@ -23,6 +24,59 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   onRematch,
   onResetToLobby,
 }) => {
+  const [copiedRecap, setCopiedRecap] = React.useState(false);
+  const copyTimerRef = React.useRef<number | null>(null);
+
+  React.useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCopyRecap = async (text: string) => {
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+
+    if (!copied) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      textarea.style.top = '0';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        copied = document.execCommand('copy');
+      } catch {
+        copied = false;
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    if (copied) {
+      setCopiedRecap(true);
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+      }
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedRecap(false);
+        copyTimerRef.current = null;
+      }, 2000);
+    }
+  };
+
   if (state.phase === 'ROUND_SUMMARY') {
     // Let SEASON_END_TRIGGER / SEASON_END beats finish playing before covering the table.
     if (state.activeTimer?.kind === 'BEAT') return null;
@@ -232,6 +286,8 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   if (state.phase === 'GAME_OVER') {
     const standings = [...state.players].sort((a, b) => (b.cash ?? 0) - (a.cash ?? 0));
     const topCash = standings[0]?.cash ?? 0;
+    const awards = computeGameAwards(state);
+    const recapText = formatShareableRecap(state, awards);
 
     return (
       <div className="modal-backdrop">
@@ -263,21 +319,51 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
             })}
           </div>
 
-          <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 8 }}>
-            {isHost ? (
-              <>
-                <button type="button" onClick={onResetToLobby}>
-                  Return to Lobby
-                </button>
-                {onRematch && (
-                  <button type="button" className="btn-primary" onClick={onRematch}>
-                    🔁 Rematch (Rotate 1st Seat)
+          {awards.length > 0 && (
+            <section className="awards-section" aria-label="End-of-game awards">
+              <div className="panel-header">
+                <span>🏆 Table Awards</span>
+              </div>
+              <div className="awards-grid">
+                {awards.map((award) => (
+                  <div key={award.id} className="award-card">
+                    <div className="award-icon" aria-hidden="true">
+                      {award.icon}
+                    </div>
+                    <div className="award-body">
+                      <div className="award-title">{award.title}</div>
+                      <div className="award-winner-row">
+                        <PlayerSup joinOrder={award.joinOrder} name={award.playerName} />
+                        <span className="award-stat">{award.stat}</span>
+                      </div>
+                      <div className="award-detail">{award.detail}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div className="flex-row" style={{ justifyContent: 'space-between', gap: 8 }}>
+            <button type="button" onClick={() => void handleCopyRecap(recapText)}>
+              {copiedRecap ? '✅ Copied!' : '📋 Copy Recap'}
+            </button>
+            <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 8 }}>
+              {isHost ? (
+                <>
+                  <button type="button" onClick={onResetToLobby}>
+                    Return to Lobby
                   </button>
-                )}
-              </>
-            ) : (
-              <span className="muted">Waiting for Host to reset gallery.</span>
-            )}
+                  {onRematch && (
+                    <button type="button" className="btn-primary" onClick={onRematch}>
+                      🔁 Rematch (Rotate 1st Seat)
+                    </button>
+                  )}
+                </>
+              ) : (
+                <span className="muted">Waiting for Host to reset gallery.</span>
+              )}
+            </div>
           </div>
         </div>
       </div>

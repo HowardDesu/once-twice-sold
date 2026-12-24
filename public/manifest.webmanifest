@@ -1,0 +1,18 @@
+{
+  "name": "Once, Twice, Sold!",
+  "short_name": "OnceTwiceSold",
+  "description": "Tabletop art-auction companion web app — Going once, going twice, sold!",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6ebd4",
+  "theme_color": "#3d2b1f",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

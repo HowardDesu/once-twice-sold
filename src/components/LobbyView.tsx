@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { groupArtByArtist, parseArtPackJson, serializeArtPack } from '../shared/artPackIO';
 import { ART_PACKS, ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { ArtistId, ArtPackId, GameConfig, RoomMeta } from '../shared/types';
 import { resizeImageToDataUrl } from '../hooks/imageResize';
@@ -69,6 +70,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [artArtist, setArtArtist] = useState<string>('ALL');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [packStatus, setPackStatus] = useState<string | null>(null);
+  const importPackInputRef = useRef<HTMLInputElement | null>(null);
   const [joinUrl, setJoinUrl] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.origin : ''
   );
@@ -121,6 +124,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     if (files.length === 0) return;
     setUploading(true);
     setUploadError(null);
+    setPackStatus(null);
     try {
       const processed: Array<{ id: string; title: string; dataUrl: string }> = [];
       for (const file of files.slice(0, 30)) {
@@ -132,6 +136,53 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       setUploadError(err instanceof Error ? err.message : 'Failed to process images.');
     } finally {
       setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleExportPack = () => {
+    if (room.customArt.length === 0) return;
+    setUploadError(null);
+    try {
+      const json = serializeArtPack(room.customArt);
+      const blob = new Blob([json], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'once-twice-sold-art-pack.json';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setPackStatus(`Exported ${room.customArt.length} artwork${room.customArt.length === 1 ? '' : 's'} to JSON.`);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to export art pack.');
+    }
+  };
+
+  const handleImportPackChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError(null);
+    setPackStatus(null);
+    try {
+      const raw = await file.text();
+      const parsed = parseArtPackJson(raw);
+      if (!parsed.ok) {
+        setUploadError(parsed.error);
+        return;
+      }
+      onClearArt();
+      for (const group of groupArtByArtist(parsed.items)) {
+        onUploadArt(group.artistId, group.images);
+      }
+      const skippedNote = parsed.skipped > 0 ? ` (${parsed.skipped} skipped)` : '';
+      setPackStatus(
+        `Imported "${parsed.packName}" — ${parsed.items.length} artwork${parsed.items.length === 1 ? '' : 's'}${skippedNote}.`
+      );
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : 'Failed to read art pack file.');
+    } finally {
       e.target.value = '';
     }
   };
@@ -537,11 +588,36 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             <div style={{ border: '2px solid var(--ink)', borderRadius: 14, padding: 12, background: 'var(--bg)', marginBottom: 12 }}>
               <div className="panel-header">
                 <span>Art Deck & Custom Uploads ({room.customArtCount}/70)</span>
-                {room.customArtCount > 0 && (
-                  <button type="button" className="btn-sm btn-danger" onClick={onClearArt}>
-                    Clear Art
+                <div className="flex-row" style={{ gap: 6 }}>
+                  <input
+                    ref={importPackInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    style={{ display: 'none' }}
+                    onChange={handleImportPackChange}
+                  />
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    onClick={() => importPackInputRef.current?.click()}
+                  >
+                    ⬆ Import Pack
                   </button>
-                )}
+                  {room.customArt.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={handleExportPack}
+                    >
+                      ⬇ Export Pack
+                    </button>
+                  )}
+                  {room.customArtCount > 0 && (
+                    <button type="button" className="btn-sm btn-danger" onClick={onClearArt}>
+                      Clear Art
+                    </button>
+                  )}
+                </div>
               </div>
               <div style={{ marginBottom: 8 }}>
                 <label className="field-label">Preset Art Pack (Host)</label>
@@ -586,6 +662,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </div>
               </div>
               {uploading && <p className="muted" style={{ fontSize: 11, margin: '4px 0 0' }}>Compressing images...</p>}
+              {packStatus && <p className="muted" style={{ fontSize: 11, margin: '4px 0 0' }}>{packStatus}</p>}
               {uploadError && <p style={{ fontSize: 11, color: '#991b1b', margin: '4px 0 0' }}>{uploadError}</p>}
               {room.customArt.length > 0 && (
                 <div className="art-thumb-strip">

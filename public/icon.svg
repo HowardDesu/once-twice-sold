@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Once, Twice, Sold! auction gavel icon">
+  <!-- Full-bleed warm cream background for crisp maskable edges -->
+  <rect width="512" height="512" fill="#f6ebd4" />
+
+  <!-- Outer rounded gallery border -->
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="#f6ebd4" stroke="#3d2b1f" stroke-width="20" />
+  <!-- Subtle inner gallery mat frame -->
+  <rect x="52" y="52" width="408" height="408" rx="66" fill="#fbf3e3" stroke="#d9c4a3" stroke-width="6" />
+
+  <!-- Sound block / strike block -->
+  <g transform="translate(0, 6)">
+    <!-- Soft grounding shadow -->
+    <ellipse cx="256" cy="348" rx="122" ry="18" fill="#3d2b1f" opacity="0.14" />
+    <!-- Lower plinth -->
+    <rect x="148" y="316" width="216" height="32" rx="12" fill="#6b442a" stroke="#3d2b1f" stroke-width="10" stroke-linejoin="round" />
+    <!-- Upper beveled cap -->
+    <rect x="166" y="294" width="180" height="28" rx="10" fill="#8f5d3b" stroke="#3d2b1f" stroke-width="10" stroke-linejoin="round" />
+    <!-- Subtle wood highlight on cap -->
+    <line x1="184" y1="306" x2="328" y2="306" stroke="#c08a5d" stroke-width="5" stroke-linecap="round" opacity="0.7" />
+  </g>
+
+  <!-- Subtle impact motion ticks near strike surface -->
+  <g stroke="#d97706" stroke-width="7" stroke-linecap="round" opacity="0.8">
+    <line x1="186" y1="264" x2="206" y2="274" />
+    <line x1="176" y1="286" x2="196" y2="288" />
+  </g>
+
+  <!-- Wooden auction gavel angled mid-strike -->
+  <g transform="translate(248, 206) rotate(-36)">
+    <!-- Handle -->
+    <rect x="8" y="-13" width="144" height="26" rx="13" fill="#9c6644" stroke="#3d2b1f" stroke-width="10" />
+    <!-- Handle highlight -->
+    <line x1="28" y1="-5" x2="132" y2="-5" stroke="#c9936a" stroke-width="4" stroke-linecap="round" opacity="0.75" />
+    <!-- Handle pommel band -->
+    <rect x="132" y="-14" width="14" height="28" rx="6" fill="#d4a359" stroke="#3d2b1f" stroke-width="6" />
+
+    <!-- Gavel head barrel -->
+    <rect x="-46" y="-58" width="92" height="116" rx="18" fill="#7f4f24" stroke="#3d2b1f" stroke-width="10" stroke-linejoin="round" />
+    <!-- Barrel warm highlight -->
+    <rect x="-32" y="-44" width="16" height="88" rx="8" fill="#b07543" opacity="0.55" />
+
+    <!-- Top strike cap -->
+    <rect x="-54" y="-68" width="108" height="26" rx="11" fill="#582f0e" stroke="#3d2b1f" stroke-width="10" stroke-linejoin="round" />
+    <!-- Bottom strike cap -->
+    <rect x="-54" y="42" width="108" height="26" rx="11" fill="#582f0e" stroke="#3d2b1f" stroke-width="10" stroke-linejoin="round" />
+
+    <!-- Brass collar bands -->
+    <rect x="-48" y="-36" width="96" height="12" rx="4" fill="#d4a359" stroke="#3d2b1f" stroke-width="5" />
+    <rect x="-48" y="24" width="96" height="12" rx="4" fill="#d4a359" stroke="#3d2b1f" stroke-width="5" />
+  </g>
+
+  <!-- 5 gallery artist accent dots -->
+  <g stroke="#3d2b1f" stroke-width="4">
+    <circle cx="176" cy="402" r="13" fill="#DC2626" />
+    <circle cx="216" cy="402" r="13" fill="#D97706" />
+    <circle cx="256" cy="402" r="13" fill="#059669" />
+    <circle cx="296" cy="402" r="13" fill="#2563EB" />
+    <circle cx="336" cy="402" r="13" fill="#7C3AED" />
+  </g>
+</svg>
