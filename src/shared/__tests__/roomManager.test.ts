@@ -457,4 +457,58 @@ describe('RoomManager Batch B (Seat Reorder & Host Undo)', () => {
     expect(host2.lastOf('ROOM_UPDATE')!.room.players.length).toBe(0);
     room.dispose();
   });
+
+  it('allows unseated Host-only TV spectator to dispatch CONTINUE_AFTER_AUCTION', () => {
+    const room = new RoomManager({ hostPin: '5555' });
+    const tvHost = createMockSocket();
+    const p1 = createMockSocket();
+    const p2 = createMockSocket();
+    const p3 = createMockSocket();
+
+    room.handleOpen(tvHost.socket);
+    room.handleOpen(p1.socket);
+    room.handleOpen(p2.socket);
+    room.handleOpen(p3.socket);
+
+    send(room, tvHost.socket, { type: 'CLAIM_HOST', pin: '5555' });
+    send(room, p1.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+    send(room, p2.socket, { type: 'JOIN_ROOM', name: 'Bob' });
+    send(room, p3.socket, { type: 'JOIN_ROOM', name: 'Cara' });
+    send(room, tvHost.socket, { type: 'HOST_START_GAME' });
+
+    const started = p1.lastOf('ROOM_UPDATE')!;
+    const [a, b, c] = started.state.players;
+
+    // Force an OPEN card so all-pass settles cleanly onto the SOLD! hold
+    const internalState = (room as unknown as {
+      state: { players: Array<{ hand: Array<{ id: string; artist: string; auctionType: string; title: string; artSeed: number }> }> };
+    }).state;
+    internalState.players[0].hand[0] = {
+      id: 'tv-open-1',
+      artist: 'lite_metal',
+      auctionType: 'OPEN',
+      title: 'Gallery Piece',
+      artSeed: 2,
+    };
+
+    send(room, p1.socket, {
+      type: 'GAME_ACTION',
+      action: { type: 'PLAY_CARD', playerId: a.id, cardId: 'tv-open-1' },
+    });
+    send(room, p2.socket, { type: 'GAME_ACTION', action: { type: 'OPEN_BID', playerId: b.id, amount: 25 } });
+    send(room, p1.socket, { type: 'GAME_ACTION', action: { type: 'OPEN_PASS', playerId: a.id } });
+    send(room, p3.socket, { type: 'GAME_ACTION', action: { type: 'OPEN_PASS', playerId: c.id } });
+
+    expect(tvHost.lastOf('ROOM_UPDATE')!.state.announcement?.kind).toBe('BID_WINNER');
+    expect(tvHost.lastOf('ROOM_UPDATE')!.state.activeTimer?.manualOnly).toBe(true);
+
+    // Unseated TV host advances cleanly
+    send(room, tvHost.socket, {
+      type: 'GAME_ACTION',
+      action: { type: 'CONTINUE_AFTER_AUCTION', playerId: '' },
+    });
+    expect(tvHost.lastOf('ROOM_UPDATE')!.state.activeTimer).toBeNull();
+    expect(tvHost.lastOf('ROOM_UPDATE')!.state.phase).toBe('AWAITING_CARD_PLAY');
+    room.dispose();
+  });
 });
