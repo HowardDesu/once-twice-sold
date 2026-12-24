@@ -2,11 +2,12 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "once-twice-sold",
   "main": "cloudflare/worker.ts",
-  "compatibility_date": "2024-11-01",
+  "compatibility_date": "2025-04-01",
   "compatibility_flags": ["nodejs_compat"],
   "assets": {
     "directory": "./dist",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application"
   },
   "durable_objects": {
     "bindings": [
@@ -19,10 +20,7 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_classes": ["ModernArtRoom"]
+      "new_sqlite_classes": ["ModernArtRoom"]
     }
-  ],
-  "vars": {
-    "HOST_PIN": "1234"
-  }
+  ]
 }
