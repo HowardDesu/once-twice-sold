@@ -762,7 +762,7 @@ describe('Batch A Rules & Privacy Fixes', () => {
     expect(s.players[1].roundPaintings).toEqual([]);
   });
 
-  it('masks other players endingCash in roundSummaries until GAME_OVER when publicCash is false', () => {
+  it('masks all players endingCash in roundSummaries until GAME_OVER (only $ received shown mid-game)', () => {
     let s = buildControlledGame({
       p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'krypto', 'OPEN')],
       p2: [makeCard('c2', 'yoko', 'OPEN')],
@@ -776,7 +776,7 @@ describe('Batch A Rules & Privacy Fixes', () => {
     const p2View = sanitizeStateForViewer(s, 'p2');
     const summary = p2View.roundSummaries[0];
     expect(summary.playerPayouts.find((pp) => pp.playerId === 'p1')?.endingCash).toBeNull();
-    expect(summary.playerPayouts.find((pp) => pp.playerId === 'p2')?.endingCash).toBe(100);
+    expect(summary.playerPayouts.find((pp) => pp.playerId === 'p2')?.endingCash).toBeNull();
     expect(summary.playerPayouts.find((pp) => pp.playerId === 'p3')?.endingCash).toBeNull();
 
     // After GAME_OVER, all endingCash values are revealed
@@ -834,5 +834,25 @@ describe('Batch C Open Bid Gavel Flow', () => {
     expect(s.lastAuctionResult?.winnerId).toBe('p1');
     expect(s.lastAuctionResult?.price).toBe(0);
     expect(s.lastAuctionResult?.note).toBe('Gavel called — no bids');
+  });
+
+  it('masks endingCash in roundSummaries mid-game (even for self) and reveals it on GAME_OVER', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('x2', 'yoko', 'OPEN')],
+      p3: [makeCard('x3', 'krypto', 'OPEN')],
+    });
+    s.roundArtistCounts.lite_metal = 4;
+    s.players[1].roundPaintings = [makeCard('b1', 'lite_metal', 'OPEN')];
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'end1' });
+
+    expect(s.phase).toBe('ROUND_SUMMARY');
+    const midView = sanitizeStateForViewer(s, 'p2', { revealAllForHotSeat: true });
+    expect(midView.roundSummaries[0].playerPayouts.every((pp) => pp.endingCash === null)).toBe(true);
+    expect(midView.roundSummaries[0].playerPayouts.find((pp) => pp.playerId === 'p2')?.earned).toBe(30);
+
+    s.phase = 'GAME_OVER';
+    const endView = sanitizeStateForViewer(s, 'p2');
+    expect(endView.roundSummaries[0].playerPayouts.every((pp) => pp.endingCash !== null)).toBe(true);
   });
 });

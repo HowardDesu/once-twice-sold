@@ -202,8 +202,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                   {ARTISTS.map((a) => (
                     <th key={a.id}>{a.shortName}</th>
                   ))}
-                  <th>Earned</th>
-                  <th>Cash</th>
+                  <th>$ Received</th>
                 </tr>
               </thead>
               <tbody>
@@ -222,11 +221,6 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                         <td key={a.id}>{pp.paintingsByArtist[a.id] || '—'}</td>
                       ))}
                       <td style={{ fontWeight: 800 }}>+${pp.earned}</td>
-                      <td>
-                        {state.config.publicCash && pp.endingCash !== null
-                          ? `$${pp.endingCash}`
-                          : '•••'}
-                      </td>
                     </tr>
                   );
                 })}

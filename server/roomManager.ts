@@ -820,7 +820,7 @@ export class RoomManager {
     if (this.hotSeatEnabled && !this.hasOtherHumans(session)) {
       return { revealAllForHotSeat: true };
     }
-    if (this.hasTestPlayers()) {
+    if (this.hasTestPlayers() && !this.state.config.botAutoPlay) {
       return { revealTestPlayersOnly: true };
     }
     return {};
