@@ -751,4 +751,11 @@ export const ZH_CN_DICT: TranslationDict = {
   'sfxCue.BLIND_REVEAL': '暗拍揭晓倒计时',
   'sfxCue.GAVEL_CALL': '落槌前警示轻敲',
   'sfxCue.MODE_CONFIRM': '音效模式确认音',
+  'soundboard.volumeLabel': '总音量',
+  'soundboard.sectionSequences': '桌面连贯音效（实战节奏）',
+  'soundboard.seqRapidBids': '⚡ 连续竞价（×4）',
+  'soundboard.seqBlindWin': '✊→🔨 暗拍揭晓 → 成交！',
+  'soundboard.seqGavelEscalation': '🔨 第一次 → 第二次 → 成交！',
+  'soundboard.sampleTag': '采样',
+  'soundboard.seqMeta': '连贯',
 };

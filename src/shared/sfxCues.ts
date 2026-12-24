@@ -56,6 +56,9 @@ export interface SfxCueSpec {
 
 export const MAX_SAFE_GAIN = 0.25;
 export const ROOM_MODE_GAIN_SCALE = 0.85;
+export const SFX_VOLUME_STORAGE_KEY = 'once-twice-sold-sfx-volume';
+export const DEFAULT_SFX_VOLUME = 0.8;
+export const BLIND_REVEAL_DELAY_MS = 820;
 
 export const ALL_ANNOUNCEMENT_KINDS: readonly AnnouncementKind[] = [
   'SEASON_START',
@@ -127,7 +130,7 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     scope: 'ROOM',
     cooldownMs: 350,
     tones: [
-      { freq: 392.0, offsetMs: 0, durationMs: 110, wave: 'sine', peakGain: 0.06 },
+      { freq: 392.0, offsetMs: 0, durationMs: 110, wave: 'sine', peakGain: 0.05 },
     ],
   },
   AUCTION_STYLE: {
@@ -157,8 +160,8 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     scope: 'ROOM',
     cooldownMs: 350,
     tones: [
-      { freq: 329.6, offsetMs: 0, durationMs: 70, wave: 'sine', peakGain: 0.06 },
-      { freq: 392.0, offsetMs: 80, durationMs: 100, wave: 'sine', peakGain: 0.06 },
+      { freq: 329.6, offsetMs: 0, durationMs: 70, wave: 'sine', peakGain: 0.05 },
+      { freq: 392.0, offsetMs: 80, durationMs: 100, wave: 'sine', peakGain: 0.05 },
     ],
   },
   SEASON_END_TRIGGER: {
@@ -193,8 +196,8 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     tones: [
       { freq: 523.3, offsetMs: 0, durationMs: 120, wave: 'triangle', peakGain: 0.14 },
       { freq: 659.3, offsetMs: 110, durationMs: 120, wave: 'triangle', peakGain: 0.14 },
-      { freq: 784.0, offsetMs: 220, durationMs: 120, wave: 'triangle', peakGain: 0.15 },
-      { freq: 1046.5, offsetMs: 340, durationMs: 420, wave: 'triangle', peakGain: 0.16 },
+      { freq: 784.0, offsetMs: 220, durationMs: 120, wave: 'triangle', peakGain: 0.14 },
+      { freq: 1046.5, offsetMs: 340, durationMs: 420, wave: 'triangle', peakGain: 0.14 },
     ],
   },
 
@@ -205,10 +208,10 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     scope: 'ROOM',
     cooldownMs: 400,
     tones: [
-      { freq: 523.3, offsetMs: 0, durationMs: 70, wave: 'triangle', peakGain: 0.12 },
-      { freq: 659.3, offsetMs: 65, durationMs: 70, wave: 'triangle', peakGain: 0.12 },
-      { freq: 784.0, offsetMs: 130, durationMs: 70, wave: 'triangle', peakGain: 0.13 },
-      { freq: 1046.5, offsetMs: 195, durationMs: 150, wave: 'triangle', peakGain: 0.13 },
+      { freq: 523.3, offsetMs: 0, durationMs: 70, wave: 'triangle', peakGain: 0.11 },
+      { freq: 659.3, offsetMs: 65, durationMs: 70, wave: 'triangle', peakGain: 0.11 },
+      { freq: 784.0, offsetMs: 130, durationMs: 70, wave: 'triangle', peakGain: 0.12 },
+      { freq: 1046.5, offsetMs: 195, durationMs: 150, wave: 'triangle', peakGain: 0.11 },
     ],
   },
   AUCTION_HIDDEN: {
@@ -278,8 +281,8 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     tones: [
       { freq: 523.3, offsetMs: 0, durationMs: 85, wave: 'triangle', peakGain: 0.13 },
       { freq: 659.3, offsetMs: 75, durationMs: 85, wave: 'sine', peakGain: 0.13 },
-      { freq: 784.0, offsetMs: 150, durationMs: 85, wave: 'triangle', peakGain: 0.14 },
-      { freq: 1046.5, offsetMs: 225, durationMs: 260, wave: 'triangle', peakGain: 0.15 },
+      { freq: 784.0, offsetMs: 150, durationMs: 85, wave: 'triangle', peakGain: 0.13 },
+      { freq: 1046.5, offsetMs: 225, durationMs: 260, wave: 'triangle', peakGain: 0.13 },
       { freq: 1046.5, offsetMs: 225, durationMs: 240, wave: 'sine', peakGain: 0.03 },
     ],
     foley: [{ kind: 'GAVEL_BANG', offsetMs: 0, peakGain: 0.20 }],
@@ -311,9 +314,9 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     id: 'BID_PLACED',
     label: 'Bid Placed',
     scope: 'PERSONAL',
-    cooldownMs: 180,
+    cooldownMs: 220,
     tones: [
-      { freq: 784.0, offsetMs: 0, durationMs: 55, wave: 'triangle', peakGain: 0.09 },
+      { freq: 659.3, offsetMs: 0, durationMs: 50, wave: 'sine', peakGain: 0.065 },
     ],
   },
   OUTBID: {
@@ -330,10 +333,10 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     id: 'PASS',
     label: 'Pass',
     scope: 'PERSONAL',
-    cooldownMs: 200,
+    cooldownMs: 260,
     tones: [
-      { freq: 329.6, offsetMs: 0, durationMs: 55, wave: 'sine', peakGain: 0.07 },
-      { freq: 261.6, offsetMs: 65, durationMs: 90, wave: 'sine', peakGain: 0.07 },
+      { freq: 329.6, offsetMs: 0, durationMs: 55, wave: 'sine', peakGain: 0.055 },
+      { freq: 261.6, offsetMs: 65, durationMs: 90, wave: 'sine', peakGain: 0.055 },
     ],
   },
   BLIND_LOCKED: {
@@ -373,21 +376,21 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     scope: 'ROOM',
     cooldownMs: 250,
     tones: [
-      { freq: 293.7, offsetMs: 0, durationMs: 45, wave: 'triangle', peakGain: 0.06 },
+      { freq: 293.7, offsetMs: 0, durationMs: 45, wave: 'triangle', peakGain: 0.045 },
     ],
-    foley: [{ kind: 'CARD_SNAP', offsetMs: 0, peakGain: 0.16 }],
+    foley: [{ kind: 'CARD_SNAP', offsetMs: 0, peakGain: 0.15 }],
   },
   BLIND_REVEAL: {
     id: 'BLIND_REVEAL',
     label: 'Blind Reveal Countdown',
     scope: 'ROOM',
-    cooldownMs: 700,
+    cooldownMs: 900,
     tones: [
-      { freq: 440.0, offsetMs: 0, durationMs: 45, wave: 'triangle', peakGain: 0.10 },
-      { freq: 523.3, offsetMs: 110, durationMs: 45, wave: 'triangle', peakGain: 0.11 },
-      { freq: 659.3, offsetMs: 220, durationMs: 65, wave: 'triangle', peakGain: 0.12 },
+      { freq: 440.0, offsetMs: 0, durationMs: 45, wave: 'triangle', peakGain: 0.085 },
+      { freq: 523.3, offsetMs: 260, durationMs: 45, wave: 'triangle', peakGain: 0.095 },
+      { freq: 659.3, offsetMs: 520, durationMs: 65, wave: 'triangle', peakGain: 0.105 },
     ],
-    foley: [{ kind: 'BLIND_COUNTDOWN', offsetMs: 0, peakGain: 0.14 }],
+    foley: [{ kind: 'BLIND_COUNTDOWN', offsetMs: 0, peakGain: 0.15 }],
   },
   GAVEL_CALL: {
     id: 'GAVEL_CALL',
@@ -395,7 +398,7 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     scope: 'ROOM',
     cooldownMs: 250,
     tones: [
-      { freq: 349.2, offsetMs: 0, durationMs: 55, wave: 'triangle', peakGain: 0.08 },
+      { freq: 349.2, offsetMs: 0, durationMs: 55, wave: 'triangle', peakGain: 0.065 },
     ],
     foley: [{ kind: 'GAVEL_BANG', offsetMs: 0, peakGain: 0.14 }],
   },
@@ -475,17 +478,46 @@ export function shouldPlayCue(
   return cue.scope === 'PERSONAL';
 }
 
+export function clampMasterVolume(vol: number): number {
+  if (!Number.isFinite(vol)) return DEFAULT_SFX_VOLUME;
+  return Math.max(0, Math.min(1, vol));
+}
+
+export function computePitchMultiplier(
+  cueId: SfxCueId,
+  streak: number,
+  jitterUnit = 0
+): number {
+  const jitter = Math.max(-1, Math.min(1, Number.isFinite(jitterUnit) ? jitterUnit : 0));
+  if (cueId === 'BID_PLACED') {
+    const step = Math.min(Math.max(0, streak), 6);
+    const raw = 1 + step * 0.025 + jitter * 0.015;
+    return Math.max(0.95, Math.min(1.18, raw));
+  }
+  if (cueId === 'CARD_PLAYED' || cueId === 'PASS') {
+    const raw = 1 + jitter * 0.04;
+    return Math.max(0.94, Math.min(1.06, raw));
+  }
+  if (cueId === 'GAVEL_CALL') {
+    const base = streak >= 1 ? 1.07 : 1.0;
+    const spread = streak >= 1 ? 0.015 : 0.02;
+    return Math.max(0.95, Math.min(1.12, base + jitter * spread));
+  }
+  return 1.0;
+}
+
 export function computeEffectiveGain(
   cue: SfxCueSpec,
   baseGain: number,
   mode: SfxMode,
-  options?: { isPersonal?: boolean }
+  options?: { isPersonal?: boolean; masterVolume?: number }
 ): number {
   if (mode === 'OFF') return 0;
   const isPersonal =
     options?.isPersonal !== undefined ? options.isPersonal : cue.scope === 'PERSONAL';
   const scale = mode === 'ALL' && !isPersonal ? ROOM_MODE_GAIN_SCALE : 1;
-  return Math.max(0, Math.min(MAX_SAFE_GAIN, baseGain * scale));
+  const master = options?.masterVolume !== undefined ? clampMasterVolume(options.masterVolume) : 1;
+  return Math.max(0, Math.min(MAX_SAFE_GAIN, baseGain * scale * master));
 }
 
 export function cycleSfxMode(mode: SfxMode): SfxMode {

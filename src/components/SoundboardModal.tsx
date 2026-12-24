@@ -2,12 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle, TranslationKey } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import {
+  getLoadedSampleIds,
+  getMasterVolume,
   playCueSpec,
   playFoleyPreview,
   playSfxCue,
+  setMasterVolume,
   unlockAudio,
 } from '../hooks/useChime';
 import {
+  BLIND_REVEAL_DELAY_MS,
   resolveUrgentTickCue,
   SFX_CUES,
   SfxCueId,
@@ -66,13 +70,16 @@ const STYLE_BEAT_CUES: readonly SfxCueId[] = [
 
 function getCueMeta(
   cueId: SfxCueId,
+  loadedSamples: ReadonlySet<string>,
   tFn: (key: TranslationKey, params?: Record<string, string | number>) => string
 ): string {
   const spec = SFX_CUES[cueId];
   const scopeLabel =
     spec.scope === 'ROOM' ? tFn('soundboard.scopeRoom') : tFn('soundboard.scopePersonal');
+  const hasSample = loadedSamples.has(cueId);
   const hasFoley = Boolean(spec.foley && spec.foley.length > 0);
-  return hasFoley ? tFn('soundboard.metaFoley', { scope: scopeLabel }) : scopeLabel;
+  const base = hasFoley ? tFn('soundboard.metaFoley', { scope: scopeLabel }) : scopeLabel;
+  return hasSample ? `${base} · ${tFn('soundboard.sampleTag')}` : base;
 }
 
 export const SoundboardModal: React.FC<SoundboardModalProps> = ({
@@ -83,18 +90,20 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
 }) => {
   const { locale, t } = useI18n();
   const [lastPlayedId, setLastPlayedId] = useState<string | null>(null);
+  const [volume, setVolume] = useState<number>(() => getMasterVolume());
+  const [loadedSamples, setLoadedSamples] = useState<Set<string>>(() => new Set());
   const flashTimerRef = useRef<number | null>(null);
-  const countdownTimersRef = useRef<number[]>([]);
+  const sequenceTimersRef = useRef<number[]>([]);
 
   const clearTimers = () => {
     if (flashTimerRef.current !== null) {
       window.clearTimeout(flashTimerRef.current);
       flashTimerRef.current = null;
     }
-    for (const id of countdownTimersRef.current) {
+    for (const id of sequenceTimersRef.current) {
       window.clearTimeout(id);
     }
-    countdownTimersRef.current = [];
+    sequenceTimersRef.current = [];
   };
 
   useEffect(() => {
@@ -104,6 +113,12 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
       return;
     }
 
+    setVolume(getMasterVolume());
+    setLoadedSamples(new Set(getLoadedSampleIds()));
+    const sampleRefresh = window.setTimeout(() => {
+      setLoadedSamples(new Set(getLoadedSampleIds()));
+    }, 600);
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose();
@@ -111,12 +126,20 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
+      window.clearTimeout(sampleRefresh);
       window.removeEventListener('keydown', handleKeyDown);
       clearTimers();
     };
   }, [open, onClose]);
 
   if (!open) return null;
+
+  const resetSequenceTimers = () => {
+    for (const id of sequenceTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    sequenceTimersRef.current = [];
+  };
 
   const flashPad = (id: string, durationMs = 450) => {
     setLastPlayedId(id);
@@ -129,6 +152,11 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
     }, durationMs);
   };
 
+  const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const next = setMasterVolume(Number(e.target.value) / 100);
+    setVolume(next);
+  };
+
   const triggerFoley = (kind: SfxFoleyKind) => {
     unlockAudio();
     playFoleyPreview(kind, 0.2);
@@ -137,10 +165,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
 
   const triggerUrgentCountdown = () => {
     unlockAudio();
-    for (const id of countdownTimersRef.current) {
-      window.clearTimeout(id);
-    }
-    countdownTimersRef.current = [];
+    resetSequenceTimers();
 
     playCueSpec(resolveUrgentTickCue(3), 'ALL', {
       bypassCooldown: true,
@@ -158,8 +183,59 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
         isPersonal: true,
       });
     }, 760);
-    countdownTimersRef.current = [t2, t1];
+    sequenceTimersRef.current = [t2, t1];
     flashPad('CUE:TICK_URGENT', 1100);
+  };
+
+  const triggerRapidBidWar = () => {
+    unlockAudio();
+    resetSequenceTimers();
+    const timers: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      const tid = window.setTimeout(() => {
+        playSfxCue('BID_PLACED', 'ALL', {
+          bypassCooldown: true,
+          isPersonal: true,
+          pitchStep: i,
+        });
+      }, i * 320);
+      timers.push(tid);
+    }
+    sequenceTimersRef.current = timers;
+    flashPad('SEQ:RAPID_BIDS', 1400);
+  };
+
+  const triggerBlindRevealSold = () => {
+    unlockAudio();
+    resetSequenceTimers();
+    playSfxCue('BLIND_REVEAL', 'ALL', { bypassCooldown: true, isPersonal: true });
+    const tid = window.setTimeout(() => {
+      playSfxCue('YOU_WON', 'ALL', { bypassCooldown: true, isPersonal: true });
+    }, BLIND_REVEAL_DELAY_MS);
+    sequenceTimersRef.current = [tid];
+    flashPad('SEQ:BLIND_WIN', BLIND_REVEAL_DELAY_MS + 500);
+  };
+
+  const triggerGavelEscalation = () => {
+    unlockAudio();
+    resetSequenceTimers();
+    playSfxCue('GAVEL_CALL', 'ALL', {
+      bypassCooldown: true,
+      isPersonal: true,
+      pitchStep: 0,
+    });
+    const t2 = window.setTimeout(() => {
+      playSfxCue('GAVEL_CALL', 'ALL', {
+        bypassCooldown: true,
+        isPersonal: true,
+        pitchStep: 1,
+      });
+    }, 550);
+    const t3 = window.setTimeout(() => {
+      playSfxCue('BID_WINNER', 'ALL', { bypassCooldown: true, isPersonal: true });
+    }, 1100);
+    sequenceTimersRef.current = [t2, t3];
+    flashPad('SEQ:GAVEL_ESC', 1600);
   };
 
   const triggerCue = (cueId: SfxCueId) => {
@@ -182,7 +258,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
               ? t('soundboard.urgentTicks')
               : t(`sfxCue.${cueId}` as TranslationKey);
           const isPlaying = lastPlayedId === `CUE:${cueId}`;
-          const meta = getCueMeta(cueId, t);
+          const meta = getCueMeta(cueId, loadedSamples, t);
           return (
             <button
               key={cueId}
@@ -198,6 +274,8 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
       </div>
     </section>
   );
+
+  const volumePct = Math.round(volume * 100);
 
   return (
     <div
@@ -230,9 +308,56 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
           </div>
         </div>
 
+        <div className="soundboard-volume-bar">
+          <label className="soundboard-volume-label" htmlFor="sfx-master-volume">
+            🔊 {t('soundboard.volumeLabel')}
+          </label>
+          <input
+            id="sfx-master-volume"
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={volumePct}
+            onChange={handleVolumeChange}
+            className="soundboard-volume-slider"
+          />
+          <span className="badge badge-ink soundboard-volume-pct">{volumePct}%</span>
+        </div>
+
         <p className="soundboard-note">
           {t('soundboard.note')}
         </p>
+
+        <section className="soundboard-section">
+          <h3 className="soundboard-section-title">{t('soundboard.sectionSequences')}</h3>
+          <div className="soundboard-grid">
+            <button
+              type="button"
+              className={`soundboard-pad ${lastPlayedId === 'SEQ:RAPID_BIDS' ? 'is-playing' : ''}`}
+              onClick={triggerRapidBidWar}
+            >
+              <span className="soundboard-pad-title">{t('soundboard.seqRapidBids')}</span>
+              <span className="soundboard-pad-meta">{t('soundboard.seqMeta')}</span>
+            </button>
+            <button
+              type="button"
+              className={`soundboard-pad ${lastPlayedId === 'SEQ:BLIND_WIN' ? 'is-playing' : ''}`}
+              onClick={triggerBlindRevealSold}
+            >
+              <span className="soundboard-pad-title">{t('soundboard.seqBlindWin')}</span>
+              <span className="soundboard-pad-meta">{t('soundboard.seqMeta')}</span>
+            </button>
+            <button
+              type="button"
+              className={`soundboard-pad ${lastPlayedId === 'SEQ:GAVEL_ESC' ? 'is-playing' : ''}`}
+              onClick={triggerGavelEscalation}
+            >
+              <span className="soundboard-pad-title">{t('soundboard.seqGavelEscalation')}</span>
+              <span className="soundboard-pad-meta">{t('soundboard.seqMeta')}</span>
+            </button>
+          </div>
+        </section>
 
         <section className="soundboard-section">
           <h3 className="soundboard-section-title">{t('soundboard.sectionFoley')}</h3>
@@ -247,6 +372,9 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
                     : kind === 'COIN_CLINK'
                       ? t('soundboard.foleyCoin')
                       : t('soundboard.foleyBlind');
+              const meta = loadedSamples.has(kind)
+                ? `${t('soundboard.foleyTag')} · ${t('soundboard.sampleTag')}`
+                : t('soundboard.foleyTag');
               return (
                 <button
                   key={kind}
@@ -255,7 +383,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
                   onClick={() => triggerFoley(kind)}
                 >
                   <span className="soundboard-pad-title">{padLabel}</span>
-                  <span className="soundboard-pad-meta">{t('soundboard.foleyTag')}</span>
+                  <span className="soundboard-pad-meta">{meta}</span>
                 </button>
               );
             })}
