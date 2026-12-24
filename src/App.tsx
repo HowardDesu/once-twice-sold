@@ -5,6 +5,7 @@ import { BlindRevealModal } from './components/BlindRevealModal';
 import { HandPanel } from './components/HandPanel';
 import { HistoryLogPanel } from './components/HistoryLogPanel';
 import { HotSeatBar } from './components/HotSeatBar';
+import { LanguagePicker } from './components/LanguagePicker';
 import { LastSaleCard } from './components/LastSaleCard';
 import { LobbyView } from './components/LobbyView';
 import { MarketBoard } from './components/MarketBoard';
@@ -22,12 +23,12 @@ import { useGameAudio } from './hooks/useGameAudio';
 import { useGameRoom } from './hooks/useGameRoom';
 import { useUiTheme } from './hooks/useUiTheme';
 import { useViewMode } from './hooks/useViewMode';
+import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from './i18n';
+import { useI18n } from './i18n/I18nContext';
 import { deriveActionPrompt } from './shared/prompts';
 import {
   cycleSfxMode,
-  formatSfxModeLabel,
   getDefaultSfxMode,
-  getSfxModeTitle,
   SfxMode,
 } from './shared/sfxCues';
 import { GameAction } from './shared/types';
@@ -51,6 +52,7 @@ function readStoredSfxMode(): SfxMode | null {
 export const App: React.FC = () => {
   const room = useGameRoom();
   const uiTheme = useUiTheme();
+  const { locale, t } = useI18n();
   const { viewMode, setViewMode } = useViewMode();
   const [cashHidden, setCashHidden] = useState(false);
   const [userSfxMode, setUserSfxMode] = useState<SfxMode | null>(() => readStoredSfxMode());
@@ -100,7 +102,8 @@ export const App: React.FC = () => {
     room.state,
     room.room,
     viewerPlayerId,
-    room.isHost
+    room.isHost,
+    locale
   );
 
   useGameAudio({
@@ -240,25 +243,28 @@ export const App: React.FC = () => {
           <header className="top-bar">
             <div className="top-bar-group top-bar-brand">
               <strong>
-                <span aria-hidden="true">{uiTheme.themeMeta.icon} </span>ONCE, TWICE, SOLD!
+                <span aria-hidden="true">{uiTheme.themeMeta.icon} </span>{t('app.title')}
               </strong>
-              <span className="badge badge-ink">S{room.state.round}/4</span>
-              <span className="badge">{room.state.config.mode}</span>
-              {!room.connected && <span className="badge badge-alert">RECONNECTING</span>}
+              <span className="badge badge-ink">{t('app.seasonBadge', { round: room.state.round })}</span>
+              <span className="badge">
+                {room.state.config.mode === 'STANDARD' ? t('app.modeStandard') : t('app.modeExpansion')}
+              </span>
+              {!room.connected && <span className="badge badge-alert">{t('app.reconnecting')}</span>}
             </div>
             <div className="top-bar-theme">
               <ThemePicker theme={uiTheme.theme} onSelectTheme={uiTheme.setTheme} />
             </div>
             <div className="top-bar-group top-bar-controls">
+              <LanguagePicker compact />
               <ViewModeSwitcher viewMode={viewMode} onChange={setViewMode} compact />
               <button
                 type="button"
                 className="btn-sm"
                 onClick={handleCycleSfxMode}
                 aria-pressed={sfxMode !== 'OFF'}
-                title={getSfxModeTitle(sfxMode)}
+                title={getLocalizedSfxModeTitle(sfxMode, locale)}
               >
-                {formatSfxModeLabel(sfxMode)}
+                {getLocalizedSfxModeLabel(sfxMode, locale)}
               </button>
               <button
                 type="button"
@@ -267,24 +273,24 @@ export const App: React.FC = () => {
                   unlockAudio();
                   setSoundboardOpen(true);
                 }}
-                title="Open SFX Soundboard"
+                title={t('app.openSoundboardTitle')}
               >
-                🔊 Test
+                {t('app.testSfx')}
               </button>
               <button
                 type="button"
                 className="btn-sm"
                 onClick={() => setRulesOpen(true)}
-                title="How to play & auction rules"
+                title={t('app.openRulesTitle')}
               >
-                📖 Rules
+                {t('app.rulesIcon')}
               </button>
               {activePlayer && (
                 <button
                   type="button"
                   className="cash-pill"
                   onClick={() => setCashHidden((v) => !v)}
-                  title="Tap to hide/show cash for couch play"
+                  title={t('app.hideCashTitle')}
                 >
                   <PlayerCard joinOrder={activePlayer.joinOrder} name={activePlayer.name} bare />
                   <span>:</span>
@@ -298,9 +304,9 @@ export const App: React.FC = () => {
                   type="button"
                   className="btn-sm"
                   onClick={room.undoLastAction}
-                  title="Undo last action (Host)"
+                  title={t('app.undoTitle')}
                 >
-                  Undo
+                  {t('app.undo')}
                 </button>
               )}
               {room.isHost && room.state.activeTimer && !room.state.activeTimer.manualOnly && (
@@ -308,9 +314,9 @@ export const App: React.FC = () => {
                   type="button"
                   className={`btn-sm ${room.state.activeTimer.paused ? 'btn-primary' : ''}`}
                   onClick={room.togglePauseTimer}
-                  title="Pause or resume game timer (Host)"
+                  title={t('app.pauseTitle')}
                 >
-                  {room.state.activeTimer.paused ? 'Resume' : 'Pause'}
+                  {room.state.activeTimer.paused ? t('app.resume') : t('app.pause')}
                 </button>
               )}
               {room.isHost && (
@@ -319,12 +325,12 @@ export const App: React.FC = () => {
                   className="btn-sm"
                   onClick={() => {
                     unlockAudio();
-                    if (window.confirm('Return all collectors to the Lobby?')) {
+                    if (window.confirm(t('app.confirmLobby'))) {
                       room.resetToLobby();
                     }
                   }}
                 >
-                  Lobby
+                  {t('app.lobby')}
                 </button>
               )}
             </div>
@@ -392,7 +398,7 @@ export const App: React.FC = () => {
               />
             </div>
 
-            <nav className="mobile-tabs" aria-label="Workspace tabs">
+            <nav className="mobile-tabs" aria-label={t('app.workspaceTabs')}>
               <button
                 type="button"
                 className={mobileTab === 'HAND' ? 'active' : ''}
@@ -401,7 +407,7 @@ export const App: React.FC = () => {
                   setMobileTab('HAND');
                 }}
               >
-                Hand ({activePlayer?.hand.length ?? 0})
+                {t('tabs.hand', { count: activePlayer?.hand.length ?? 0 })}
               </button>
               <button
                 type="button"
@@ -411,7 +417,7 @@ export const App: React.FC = () => {
                   setMobileTab('PLAYERS');
                 }}
               >
-                Collectors ({room.state.players.length})
+                {t('tabs.collectors', { count: room.state.players.length })}
               </button>
               <button
                 type="button"
@@ -421,7 +427,7 @@ export const App: React.FC = () => {
                   setMobileTab('LOG');
                 }}
               >
-                Log ({room.state.log.length})
+                {t('tabs.log', { count: room.state.log.length })}
               </button>
             </nav>
           </main>
@@ -465,7 +471,7 @@ export const App: React.FC = () => {
             style={{ minHeight: 28, padding: '2px 8px' }}
             onClick={room.clearNotice}
           >
-            OK
+            {t('app.ok')}
           </button>
         </div>
       )}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n/I18nContext';
 import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { computeGameAwards, formatShareableRecap } from '../shared/gameAwards';
 import { SanitizedGameState } from '../shared/types';
@@ -24,6 +25,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   onRematch,
   onResetToLobby,
 }) => {
+  const { locale, t } = useI18n();
   const [copiedRecap, setCopiedRecap] = React.useState(false);
   const copyTimerRef = React.useRef<number | null>(null);
 
@@ -86,8 +88,8 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
 
     const endReasonText =
       summary.endedReason === 'LIMIT_REACHED'
-        ? `${state.config.fifthCardLimit}TH CARD HIT`
-        : 'HANDS EMPTY';
+        ? t('summary.limitHit', { limit: state.config.fifthCardLimit })
+        : t('summary.handsEmpty');
     const endedByPlayer = state.lastRoundEndedByPlayerId
       ? state.players.find((p) => p.id === state.lastRoundEndedByPlayerId)
       : undefined;
@@ -97,15 +99,15 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
         <div className="modal-card">
           <div className="season-end-hero">
             <div className="flex-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
-              <span className="badge badge-ink">SEASON {summary.round}/4 COMPLETE</span>
+              <span className="badge badge-ink">{t('summary.seasonComplete', { round: summary.round })}</span>
               <span className="badge badge-alert">{endReasonText}</span>
             </div>
             <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 900, letterSpacing: '0.06em' }}>
-              END OF SEASON {summary.round}!
+              {t('summary.endOfSeason', { round: summary.round })}
             </h2>
             <div className="status-pills">
               {summary.rankings.length === 0 ? (
-                <span className="badge">NO ARTISTS RANKED</span>
+                <span className="badge">{t('summary.noArtistsRanked')}</span>
               ) : (
                 summary.rankings.map((artistId, idx) => {
                   const artist = ARTIST_MAP[artistId];
@@ -123,19 +125,19 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               )}
             </div>
             {state.unauctionedRoundEndCards.length > 0 && (
-              <div className="cliffhanger-strip" aria-label="Season-ending unauctioned cards">
+              <div className="cliffhanger-strip" aria-label={t('summary.unauctionedAria')}>
                 <div className="cliffhanger-cards">
                   {state.unauctionedRoundEndCards.map((c) => (
                     <PaintingCard
                       key={c.id}
                       card={c}
                       size="compact"
-                      badgeText="NOT AUCTIONED"
+                      badgeText={t('summary.notAuctioned')}
                     />
                   ))}
                 </div>
                 <div className="cliffhanger-copy">
-                  <span className="badge badge-alert">NOT AUCTIONED</span>
+                  <span className="badge badge-alert">{t('summary.notAuctioned')}</span>
                   <div style={{ fontSize: 12, marginTop: 4 }}>
                     {endedByPlayer ? (
                       <>
@@ -143,12 +145,12 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                           joinOrder={endedByPlayer.joinOrder}
                           name={endedByPlayer.name}
                         />{' '}
-                        triggered the season end —{' '}
+                        {t('summary.triggeredEnd')}{' '}
                       </>
                     ) : null}
                     {state.unauctionedRoundEndCards.length > 1
-                      ? 'these final paintings are not sold.'
-                      : 'this final painting is not sold.'}
+                      ? t('summary.notSoldPlural')
+                      : t('summary.notSoldSingle')}
                   </div>
                 </div>
               </div>
@@ -159,10 +161,10 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
             <table className="market-table">
               <thead>
                 <tr>
-                  <th>Artist</th>
-                  <th>Count</th>
-                  <th>Season Tile</th>
-                  <th>Payout / Card</th>
+                  <th>{t('summary.colArtist')}</th>
+                  <th>{t('summary.colCount')}</th>
+                  <th>{t('summary.colSeasonTile')}</th>
+                  <th>{t('summary.colPayoutCard')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -192,18 +194,18 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
           </div>
 
           <div className="panel-header">
-            <span>Collector Payouts</span>
+            <span>{t('summary.collectorPayouts')}</span>
           </div>
           <div className="market-scroll" style={{ marginBottom: 16 }}>
             <table className="market-table">
               <thead>
                 <tr>
-                  <th>Collector</th>
+                  <th>{t('summary.colCollector')}</th>
                   {ARTISTS.map((a) => (
                     <th key={a.id}>{a.shortName}</th>
                   ))}
-                  <th>Earned</th>
-                  <th>Cash</th>
+                  <th>{t('summary.colReceived')}</th>
+                  <th>{t('summary.colCash')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -240,8 +242,8 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 timer={state.activeTimer}
                 labelOverride={
                   summary.round < 4
-                    ? `AUTO-STARTING SEASON ${summary.round + 1} IN`
-                    : 'REVEALING FINAL RESULTS IN'
+                    ? t('summary.autoStartingNext', { round: summary.round + 1 })
+                    : t('summary.autoRevealingFinal')
                 }
                 compact
               />
@@ -252,11 +254,14 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
             <span className="muted" style={{ fontSize: 11 }}>
               {!isHost
                 ? summary.round < 4
-                  ? `WAITING FOR HOST TO START SEASON ${summary.round + 1}`
-                  : 'WAITING FOR HOST TO REVEAL RESULTS'
+                  ? t('summary.waitingHostNext', { round: summary.round + 1 })
+                  : t('summary.waitingHostReveal')
                 : summary.round < 4
-                  ? `Next: Season ${summary.round + 1} (${summary.round === 3 ? 'no new cards dealt' : 'fresh deal'}).`
-                  : 'Ready to reveal final wealth standings!'}
+                  ? t('summary.nextSeasonNote', {
+                      round: summary.round + 1,
+                      dealNote: summary.round === 3 ? t('summary.dealNone') : t('summary.dealFresh'),
+                    })
+                  : t('summary.readyReveal')}
             </span>
             <div className="flex-row" style={{ gap: 8 }}>
               {isHost && state.activeTimer?.kind === 'SEASON_SUMMARY' && onTogglePause && (
@@ -265,7 +270,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                   className={state.activeTimer.paused ? 'btn-primary' : ''}
                   onClick={onTogglePause}
                 >
-                  {state.activeTimer.paused ? 'Resume' : 'Pause'}
+                  {state.activeTimer.paused ? t('app.resume') : t('app.pause')}
                 </button>
               )}
               <button
@@ -274,7 +279,9 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 disabled={!isHost}
                 onClick={onAdvance}
               >
-                {summary.round < 4 ? `Start Season ${summary.round + 1}` : 'Show Final Results'}
+                {summary.round < 4
+                  ? t('summary.startNextSeason', { round: summary.round + 1 })
+                  : t('summary.showFinalResults')}
               </button>
             </div>
           </div>
@@ -286,15 +293,15 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   if (state.phase === 'GAME_OVER') {
     const standings = [...state.players].sort((a, b) => (b.cash ?? 0) - (a.cash ?? 0));
     const topCash = standings[0]?.cash ?? 0;
-    const awards = computeGameAwards(state);
-    const recapText = formatShareableRecap(state, awards);
+    const awards = computeGameAwards(state, locale);
+    const recapText = formatShareableRecap(state, awards, locale);
 
     return (
       <div className="modal-backdrop">
         <div className="modal-card">
           <div className="panel-header">
-            <span>Final Gallery Standings</span>
-            <span className="badge badge-ink">GAME OVER</span>
+            <span>{t('summary.finalStandings')}</span>
+            <span className="badge badge-ink">{t('summary.gameOver')}</span>
           </div>
 
           <div className="roster-list" style={{ marginBottom: 16 }}>
@@ -308,9 +315,9 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 >
                   <div className="flex-row">
                     <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isWinner} />
-                    {isWinner && <span className="badge badge-accent">WINNER</span>}
+                    {isWinner && <span className="badge badge-accent">{t('summary.winner')}</span>}
                     <span className="muted" style={{ fontSize: 11 }}>
-                      ({p.totalPaintingsSold} paintings sold)
+                      {t('summary.paintingsSold', { count: p.totalPaintingsSold })}
                     </span>
                   </div>
                   <strong style={{ fontSize: 16 }}>${p.cash ?? 0}</strong>
@@ -320,9 +327,9 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
           </div>
 
           {awards.length > 0 && (
-            <section className="awards-section" aria-label="End-of-game awards">
+            <section className="awards-section" aria-label={t('summary.awardsAria')}>
               <div className="panel-header">
-                <span>🏆 Table Awards</span>
+                <span>{t('summary.tableAwards')}</span>
               </div>
               <div className="awards-grid">
                 {awards.map((award) => (
@@ -346,22 +353,22 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
 
           <div className="flex-row" style={{ justifyContent: 'space-between', gap: 8 }}>
             <button type="button" onClick={() => void handleCopyRecap(recapText)}>
-              {copiedRecap ? '✅ Copied!' : '📋 Copy Recap'}
+              {copiedRecap ? t('summary.copiedRecap') : t('summary.copyRecap')}
             </button>
             <div className="flex-row" style={{ justifyContent: 'flex-end', gap: 8 }}>
               {isHost ? (
                 <>
                   <button type="button" onClick={onResetToLobby}>
-                    Return to Lobby
+                    {t('summary.returnToLobby')}
                   </button>
                   {onRematch && (
                     <button type="button" className="btn-primary" onClick={onRematch}>
-                      🔁 Rematch (Rotate 1st Seat)
+                      {t('summary.rematch')}
                     </button>
                   )}
                 </>
               ) : (
-                <span className="muted">Waiting for Host to reset gallery.</span>
+                <span className="muted">{t('summary.waitingHostReset')}</span>
               )}
             </div>
           </div>

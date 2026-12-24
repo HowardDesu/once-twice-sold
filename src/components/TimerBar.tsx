@@ -1,5 +1,6 @@
 import React from 'react';
 import { useCountdown } from '../hooks/useCountdown';
+import { useI18n } from '../i18n/I18nContext';
 import { ActiveTimer } from '../shared/types';
 
 interface TimerBarProps {
@@ -17,6 +18,7 @@ export const TimerBar: React.FC<TimerBarProps> = ({
   onSkip,
   compact,
 }) => {
+  const { t } = useI18n();
   const countdown = useCountdown(timer);
   if (!timer || !countdown) return null;
 
@@ -28,7 +30,7 @@ export const TimerBar: React.FC<TimerBarProps> = ({
       <div className="timer-bar-head">
         <span className="timer-bar-label">
           {labelOverride ?? timer.label}
-          {countdown.paused ? ' · PAUSED' : ''}
+          {countdown.paused ? t('app.pausedSuffix') : ''}
         </span>
         <div className="flex-row" style={{ gap: 6 }}>
           <span className={`timer-bar-time ${countdown.urgent ? 'is-urgent' : ''}`}>
@@ -39,9 +41,9 @@ export const TimerBar: React.FC<TimerBarProps> = ({
               type="button"
               className="btn-sm timer-skip-btn"
               onClick={onSkip}
-              title="Skip current timer (Host)"
+              title={t('app.skipTimerTitle')}
             >
-              Skip →
+              {t('app.skipTimer')}
             </button>
           )}
         </div>

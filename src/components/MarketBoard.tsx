@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useI18n } from '../i18n/I18nContext';
 import { ARTISTS } from '../shared/constants';
 import { getCumulativeArtistValue } from '../shared/engine';
 import { SanitizedGameState } from '../shared/types';
@@ -8,29 +9,30 @@ interface MarketBoardProps {
 }
 
 export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
+  const { t } = useI18n();
   const limit = state.config.fifthCardLimit;
   const [collapsed, setCollapsed] = useState<boolean>(
     () => typeof window !== 'undefined' && window.innerWidth < 768
   );
 
   return (
-    <section className="panel" aria-label="Market valuation board">
+    <section className="panel" aria-label={t('market.aria')}>
       <div className="panel-header">
-        <span>Market Board // Ties Break Left → Right</span>
+        <span>{t('market.title')}</span>
         <div className="flex-row" style={{ gap: 6 }}>
-          <span className="badge">DECK: {state.deckCount}</span>
+          <span className="badge">{t('market.deckCount', { count: state.deckCount })}</span>
           <button
             type="button"
             className="btn-sm"
             onClick={() => setCollapsed((v) => !v)}
             aria-expanded={!collapsed}
           >
-            {collapsed ? '[SHOW TABLE]' : '[HIDE TABLE]'}
+            {collapsed ? t('market.showTable') : t('market.hideTable')}
           </button>
         </div>
       </div>
 
-      <div className="market-compact-strip" aria-label="Season painting counts">
+      <div className="market-compact-strip" aria-label={t('market.countsAria')}>
         {ARTISTS.map((a) => {
           const count = state.roundArtistCounts[a.id];
           const isHot = count >= limit - 1;
@@ -44,7 +46,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
             </span>
           );
         })}
-        <span className="market-compact-pill">DECK: {state.deckCount}</span>
+        <span className="market-compact-pill">{t('market.deckCount', { count: state.deckCount })}</span>
       </div>
 
       {!collapsed && (
@@ -52,7 +54,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
           <table className="market-table">
             <thead>
               <tr>
-                <th>Metric</th>
+                <th>{t('market.metric')}</th>
                 {ARTISTS.map((a) => (
                   <th key={a.id}>
                     <div className="market-artist-cell">
@@ -68,7 +70,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
             </thead>
             <tbody>
               <tr>
-                <th style={{ textAlign: 'left' }}>S{state.round} COUNT</th>
+                <th style={{ textAlign: 'left' }}>{t('market.seasonCount', { round: state.round })}</th>
                 {ARTISTS.map((a) => {
                   const count = state.roundArtistCounts[a.id];
                   const isHot = count >= limit - 1;
@@ -100,7 +102,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
                 </tr>
               ))}
               <tr>
-                <th style={{ textAlign: 'left' }}>SUM</th>
+                <th style={{ textAlign: 'left' }}>{t('market.sum')}</th>
                 {ARTISTS.map((a) => {
                   const total = getCumulativeArtistValue(state.marketValues, a.id, state.round);
                   return (

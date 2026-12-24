@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
-import { ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
+import { useI18n } from '../i18n/I18nContext';
+import { ARTIST_MAP } from '../shared/constants';
 import { ActionPrompt } from '../shared/prompts';
-import { formatSfxModeLabel, getSfxModeTitle, SfxMode } from '../shared/sfxCues';
+import { SfxMode } from '../shared/sfxCues';
 import { GameAction, RoomMeta, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { ViewMode } from '../shared/viewMode';
 import { unlockAudio } from '../hooks/useChime';
@@ -10,6 +12,7 @@ import { ActionPromptBanner } from './ActionPromptBanner';
 import { AuctionArena } from './AuctionArena';
 import { HandPanel } from './HandPanel';
 import { HotSeatBar } from './HotSeatBar';
+import { LanguagePicker } from './LanguagePicker';
 import { MarketBoard } from './MarketBoard';
 import { PlayerCard, PlayerSup } from './PlayerChip';
 import { ThemePicker } from './ThemePicker';
@@ -70,6 +73,7 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
   activeSeatId,
   onAction,
 }) => {
+  const { locale, t } = useI18n();
   const [marketOpen, setMarketOpen] = useState(false);
 
   const isShowingSaleResult = Boolean(
@@ -100,14 +104,14 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
     <div className="controller-shell">
       <header className="top-bar controller-topbar">
         <div className="top-bar-group">
-          <span className="badge badge-ink">S{state.round}/4</span>
-          {!connected && <span className="badge badge-alert">RECONNECTING</span>}
+          <span className="badge badge-ink">{t('app.seasonBadge', { round: state.round })}</span>
+          {!connected && <span className="badge badge-alert">{t('app.reconnecting')}</span>}
           {activePlayer && (
             <button
               type="button"
               className="cash-pill"
               onClick={onToggleCashHidden}
-              title="Tap to hide/show cash"
+              title={t('app.hideCashTitleShort')}
             >
               <PlayerCard joinOrder={activePlayer.joinOrder} name={activePlayer.name} bare />
               <span>:</span>
@@ -119,15 +123,16 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
         </div>
 
         <div className="top-bar-group controller-topbar-actions">
+          <LanguagePicker compact />
           <ViewModeSwitcher viewMode={viewMode} onChange={onChangeViewMode} compact />
           <button
             type="button"
             className="btn-sm"
             onClick={onCycleSfxMode}
             aria-pressed={sfxMode !== 'OFF'}
-            title={getSfxModeTitle(sfxMode)}
+            title={getLocalizedSfxModeTitle(sfxMode, locale)}
           >
-            {formatSfxModeLabel(sfxMode)}
+            {getLocalizedSfxModeLabel(sfxMode, locale)}
           </button>
           <button
             type="button"
@@ -136,17 +141,17 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
               unlockAudio();
               onOpenSoundboard();
             }}
-            title="SFX Soundboard"
+            title={t('app.openSoundboardTitle')}
           >
             🔊
           </button>
-          <button type="button" className="btn-sm" onClick={onOpenRules} title="Rules">
+          <button type="button" className="btn-sm" onClick={onOpenRules} title={t('app.rules')}>
             📖
           </button>
           <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
           {isHost && room.canUndo && (
             <button type="button" className="btn-sm" onClick={onUndo}>
-              Undo
+              {t('app.undo')}
             </button>
           )}
           {isHost && state.activeTimer && !state.activeTimer.manualOnly && (
@@ -155,7 +160,7 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
               className={`btn-sm ${state.activeTimer.paused ? 'btn-primary' : ''}`}
               onClick={onTogglePause}
             >
-              {state.activeTimer.paused ? 'Resume' : 'Pause'}
+              {state.activeTimer.paused ? t('app.resume') : t('app.pause')}
             </button>
           )}
           {isHost && (
@@ -163,12 +168,12 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
               type="button"
               className="btn-sm"
               onClick={() => {
-                if (window.confirm('Return all collectors to the Lobby?')) {
+                if (window.confirm(t('app.confirmLobby'))) {
                   onResetToLobby();
                 }
               }}
             >
-              Lobby
+              {t('app.lobby')}
             </button>
           )}
         </div>
@@ -205,27 +210,27 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
           />
         ) : (
           <section className="panel controller-tv-nudge" aria-live="polite">
-            <span className="badge badge-ink">📺 LOOK UP AT THE TV</span>
+            <span className="badge badge-ink">{t('ctrl.lookUpTv')}</span>
             <div className="controller-tv-nudge-title">
               {prompt.pendingActors.length === 1 ? (
                 <>
-                  Waiting for{' '}
+                  {t('ctrl.waitingFor')}{' '}
                   <PlayerSup
                     joinOrder={prompt.pendingActors[0].joinOrder}
                     name={prompt.pendingActors[0].name}
                   />
                 </>
               ) : prompt.pendingActors.length > 1 ? (
-                `Waiting on ${prompt.pendingActors.length} collectors`
+                t('ctrl.waitingOnCount', { count: prompt.pendingActors.length })
               ) : (
-                'Auction in progress on the Big Screen'
+                t('ctrl.inProgress')
               )}
             </div>
             {state.auction && activeArtist && (
               <div className="muted" style={{ fontSize: 12 }}>
                 {state.auction.kind === 'DOUBLE_OFFER'
-                  ? `⇄ Double Offer · ${activeArtist.name}`
-                  : `${AUCTION_LABELS[state.auction.kind].symbol} ${AUCTION_LABELS[state.auction.kind].name} · ${activeArtist.name}`}
+                  ? t('ctrl.doubleOfferPrefix', { artist: activeArtist.name })
+                  : `${getLocalizedAuctionInfo(state.auction.kind, locale).symbol} ${getLocalizedAuctionInfo(state.auction.kind, locale).name} · ${activeArtist.name}`}
               </div>
             )}
           </section>
@@ -246,7 +251,7 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
             aria-expanded={marketOpen}
             onClick={() => setMarketOpen((v) => !v)}
           >
-            {marketOpen ? '▲ Hide Market Board' : '📊 Peek Market Board'}
+            {marketOpen ? t('ctrl.hideMarket') : t('ctrl.peekMarket')}
           </button>
           {marketOpen && <MarketBoard state={state} />}
         </div>

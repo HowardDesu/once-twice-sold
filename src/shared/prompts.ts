@@ -1,4 +1,5 @@
-import { ARTIST_MAP, AUCTION_LABELS } from './constants';
+import { getLocalizedAuctionInfo, LocaleId, t } from '../i18n';
+import { ARTIST_MAP } from './constants';
 import { RoomMeta, SanitizedGameState, SanitizedPlayerState } from './types';
 
 export type PromptStage =
@@ -91,30 +92,40 @@ export function deriveActionPrompt(
   state: SanitizedGameState,
   room: RoomMeta,
   viewerPlayerId: string | null,
-  isHost: boolean
+  isHost: boolean,
+  locale: LocaleId = 'en'
 ): ActionPrompt {
+  const doublePrefix = t(locale, 'prompt.doublePrefix');
+
   if (state.activeTimer?.kind === 'BEAT' && state.announcement) {
     const ann = state.announcement;
-    let nextUp = 'Next → Action opens when timer ends.';
+    let nextUp = t(locale, 'prompt.nextWhenTimerEnds');
     if (state.beatQueueLength > 0) {
-      nextUp = `Next → ${state.beatQueueLength} more announcement${state.beatQueueLength === 1 ? '' : 's'} queued before play resumes.`;
+      nextUp =
+        locale === 'en'
+          ? `Next → ${state.beatQueueLength} more announcement${state.beatQueueLength === 1 ? '' : 's'} queued before play resumes.`
+          : t(locale, 'prompt.nextMoreQueued', { count: state.beatQueueLength });
     } else if (state.phase === 'AWAITING_CARD_PLAY') {
       const picker = state.players.find((p) => p.id === state.currentTurnPlayerId);
       nextUp = picker
-        ? `Next → ${formatPlayerTag(picker)} gets 30s to choose a painting.`
-        : 'Next → Card selection begins.';
+        ? t(locale, 'prompt.nextPickerGetsTime', { picker: formatPlayerTag(picker) })
+        : t(locale, 'prompt.nextCardSelectionBegins');
     } else if (state.phase === 'ROUND_SUMMARY') {
-      nextUp = state.round < 4
-        ? `Next → Season ${state.round} payouts summary (auto-advances to Season ${state.round + 1}).`
-        : 'Next → Final Season 4 payouts & standings.';
+      nextUp =
+        state.round < 4
+          ? t(locale, 'prompt.nextSeasonSummaryAuto', {
+              round: state.round,
+              nextRound: state.round + 1,
+            })
+          : t(locale, 'prompt.nextFinalSummary');
     } else if (state.phase === 'GAME_OVER') {
-      nextUp = 'Next → Final winner standings remain on screen.';
+      nextUp = t(locale, 'prompt.nextFinalStandingsRemain');
     }
 
     return {
       stage: 'ANNOUNCING',
       season: state.round,
-      kicker: `SEASON ${state.round}`,
+      kicker: t(locale, 'badge.seasonNum', { season: state.round }),
       headline: ann.title,
       detail: ann.kind === 'PLAYER_SEQUENCE' ? ann.subtitle : '',
       actorPlayerIds: [],
@@ -138,11 +149,11 @@ export function deriveActionPrompt(
     return {
       stage: state.phase === 'ROUND_SUMMARY' ? 'SEASON_END' : 'ANNOUNCING',
       season: state.round,
-      kicker: `SEASON ${state.round} OF 4 // PAUSED`,
-      headline: 'GAME PAUSED BY HOST',
+      kicker: t(locale, 'prompt.pausedKicker', { round: state.round }),
+      headline: t(locale, 'prompt.pausedHeadline'),
       detail: isHost
-        ? 'Tap Resume to continue the table clock.'
-        : 'Waiting for the Host to resume play.',
+        ? t(locale, 'prompt.pausedDetailHost')
+        : t(locale, 'prompt.pausedDetailGuest'),
       actorPlayerIds: [],
       actorNames: [],
       pendingActors: [],
@@ -150,7 +161,7 @@ export function deriveActionPrompt(
       hostOnly: false,
       canViewerAct: false,
       viewerBadge: isHost ? 'HOST ACTION' : 'WAITING',
-      lockReason: 'Game is paused by Host.',
+      lockReason: t(locale, 'prompt.pausedLock'),
       loudStyleLabel: null,
     };
   }
@@ -159,16 +170,23 @@ export function deriveActionPrompt(
     case 'LOBBY': {
       const needsMore = room.players.length < room.minPlayers;
       const detail = needsMore
-        ? `Need at least ${room.minPlayers} collectors to open Season 1 (${room.players.length}/${room.minPlayers} seated).`
-        : `${room.players.length} collectors seated — ready to open Season 1.`;
+        ? t(locale, 'prompt.lobbyNeedMore', {
+            min: room.minPlayers,
+            count: room.players.length,
+          })
+        : t(locale, 'prompt.lobbyReady', { count: room.players.length });
       const nextUp = needsMore
-        ? `Next → Need ${room.minPlayers - room.players.length} more collector(s) before Host can start Season 1.`
-        : `Next → Host starts Season 1 · ${formatPlayerTag(room.players[0])} picks the 1st painting.`;
+        ? t(locale, 'prompt.lobbyNextNeedMore', {
+            missing: room.minPlayers - room.players.length,
+          })
+        : t(locale, 'prompt.lobbyNextReady', {
+            first: formatPlayerTag(room.players[0]),
+          });
       return {
         stage: 'HOST_SETUP',
         season: state.round,
-        kicker: 'LOBBY // WAITING ROOM',
-        headline: 'WAITING FOR HOST TO SETUP',
+        kicker: t(locale, 'prompt.lobbyKicker'),
+        headline: t(locale, 'prompt.lobbyHeadline'),
         detail,
         actorPlayerIds: [],
         actorNames: ['Host'],
@@ -177,7 +195,7 @@ export function deriveActionPrompt(
         hostOnly: true,
         canViewerAct: isHost,
         viewerBadge: isHost ? 'HOST ACTION' : 'WAITING',
-        lockReason: isHost ? null : 'Only the Host can configure and start the game.',
+        lockReason: isHost ? null : t(locale, 'prompt.lobbyLock'),
         loudStyleLabel: null,
       };
     }
@@ -187,28 +205,31 @@ export function deriveActionPrompt(
       const nextTurnPlayer = getNextClockwisePlayer(state.players, actor?.id, true);
       const canViewerAct = Boolean(viewerPlayerId && actor && viewerPlayerId === actor.id);
       const actorTag = actor ? formatPlayerTag(actor) : null;
+      const actorLabel = actorTag ? (locale === 'en' ? actorTag.toUpperCase() : actorTag) : t(locale, 'prompt.defaultCollector');
+      const actorFallback = actorTag ?? t(locale, 'prompt.defaultActivePlayer');
+      const after = nextTurnPlayer
+        ? t(locale, 'prompt.chooseNextAfter', { next: formatPlayerTag(nextTurnPlayer) })
+        : '';
       return {
         stage: 'CHOOSE_CARD',
         season: state.round,
-        kicker: `SEASON ${state.round} OF 4 // CHOOSE CARD`,
+        kicker: t(locale, 'prompt.chooseKicker', { round: state.round }),
         headline: canViewerAct
-          ? 'YOUR TURN — CHOOSE A CARD TO AUCTION'
-          : `${actorTag ? actorTag.toUpperCase() : 'COLLECTOR'} TO CHOOSE A CARD`,
+          ? t(locale, 'prompt.chooseHeadlineYou')
+          : t(locale, 'prompt.chooseHeadlineOther', { actor: actorLabel }),
         detail: canViewerAct
-          ? 'Tap any painting from your hand below to open bidding.'
-          : `Waiting for ${actorTag ?? 'the active player'} to put a painting on the easel.`,
+          ? t(locale, 'prompt.chooseDetailYou')
+          : t(locale, 'prompt.chooseDetailOther', { actor: actorFallback }),
         actorPlayerIds: actor ? [actor.id] : [],
         actorNames: actor ? [actor.name] : [],
         pendingActors: actor ? [toPendingActor(actor, viewerPlayerId)] : [],
-        nextUp: `Next → Bidding opens on ${actorTag ?? 'active player'}'s card${
-          nextTurnPlayer ? ` · Turn after: ${formatPlayerTag(nextTurnPlayer)}` : ''
-        }.`,
+        nextUp: t(locale, 'prompt.chooseNext', { actor: actorFallback, after }),
         hostOnly: false,
         canViewerAct,
         viewerBadge: canViewerAct ? 'YOUR ACTION' : 'WAITING',
         lockReason: canViewerAct
           ? null
-          : `Controls locked — waiting for ${actorTag ?? 'active player'} to choose a card.`,
+          : t(locale, 'prompt.chooseLock', { actor: actorFallback }),
         loudStyleLabel: null,
       };
     }
@@ -222,30 +243,37 @@ export function deriveActionPrompt(
         ? state.players.find((p) => p.id === auction.initiatorId)
         : undefined;
       const artist = auction ? ARTIST_MAP[auction.firstCard.artist] : undefined;
-      const artistName = artist?.name ?? 'Artist';
+      const artistName = artist?.name ?? t(locale, 'prompt.defaultArtist');
       const canViewerAct = Boolean(viewerPlayerId && actor && viewerPlayerId === actor.id);
       const actorTag = actor ? formatPlayerTag(actor) : null;
+      const actorLabel = actorTag ? (locale === 'en' ? actorTag.toUpperCase() : actorTag) : t(locale, 'prompt.defaultCollector');
+      const doubleInfo = getLocalizedAuctionInfo('DOUBLE', locale);
       return {
         stage: 'DOUBLE_PAIRING',
         season: state.round,
-        kicker: `SEASON ${state.round} // DOUBLE AUCTION`,
+        kicker: t(locale, 'prompt.doubleKicker', { round: state.round }),
         headline: canViewerAct
-          ? `YOUR RESPONSE — PAIR ${artistName.toUpperCase()} OR PASS`
-          : `${actorTag ? actorTag.toUpperCase() : 'COLLECTOR'} TO PAIR DOUBLE AUCTION OR PASS`,
-        detail: `Play a non-Double ${artistName} card to become Auctioneer, or pass.`,
+          ? t(locale, 'prompt.doubleHeadlineYou', {
+              artist: locale === 'en' ? artistName.toUpperCase() : artistName,
+            })
+          : t(locale, 'prompt.doubleHeadlineOther', { actor: actorLabel }),
+        detail: t(locale, 'prompt.doubleDetail', { artist: artistName }),
         actorPlayerIds: actor ? [actor.id] : [],
         actorNames: actor ? [actor.name] : [],
         pendingActors: actor ? [toPendingActor(actor, viewerPlayerId)] : [],
-        nextUp: `Next → Pair a 2nd ${artistName} card to auction both, or if all pass ${
-          initiator ? formatPlayerTag(initiator) : 'initiator'
-        } gets it free.`,
+        nextUp: t(locale, 'prompt.doubleNext', {
+          artist: artistName,
+          initiator: initiator ? formatPlayerTag(initiator) : t(locale, 'prompt.defaultInitiator'),
+        }),
         hostOnly: false,
         canViewerAct,
         viewerBadge: canViewerAct ? 'YOUR ACTION' : 'WAITING',
         lockReason: canViewerAct
           ? null
-          : `Waiting for ${actorTag ?? 'active player'} to pair or pass.`,
-        loudStyleLabel: 'DOUBLE AUCTION',
+          : t(locale, 'prompt.doubleLock', {
+              actor: actorTag ?? t(locale, 'prompt.defaultActivePlayer'),
+            }),
+        loudStyleLabel: doubleInfo.loudTitle,
         accentColor: artist?.accentColor,
       };
     }
@@ -268,38 +296,47 @@ export function deriveActionPrompt(
       const canViewerAct = Boolean(
         viewerPlayerId && pendingSorted.some((p) => p.id === viewerPlayerId)
       );
+      const openInfo = getLocalizedAuctionInfo('OPEN', locale);
 
-      let detail = 'Bid higher than the current offer or pass.';
+      let detail = t(locale, 'prompt.openDetailDefault');
       if (isLeader) {
-        detail = 'You hold the highest bid! Waiting for other collectors to outbid or pass.';
+        detail = t(locale, 'prompt.openDetailLeader');
       } else if (hasPassed) {
-        detail = 'You passed at this price. You may still jump back in if outbid.';
+        detail = t(locale, 'prompt.openDetailPassed');
       }
 
       let lockReason: string | null = null;
       if (isLeader) {
-        lockReason = 'You already lead this Open Bid.';
+        lockReason = t(locale, 'prompt.openLockLeader');
       } else if (!canViewerAct) {
-        lockReason = 'Waiting for remaining collectors to bid or pass.';
+        lockReason = t(locale, 'prompt.openLockOther');
       }
 
       return {
         stage: 'BID_OPEN',
         season: state.round,
-        kicker: `SEASON ${state.round} // ${isDouble ? 'DOUBLE · ' : ''}OPEN BID`,
-        headline: `OPEN BID — ${auction && auction.currentBid > 0 ? `HIGH $${auction.currentBid}` : 'NO BIDS YET'}`,
+        kicker: t(locale, 'prompt.openKicker', {
+          round: state.round,
+          doublePrefix: isDouble ? doublePrefix : '',
+        }),
+        headline:
+          auction && auction.currentBid > 0
+            ? t(locale, 'prompt.openHeadlineBid', { bid: auction.currentBid })
+            : t(locale, 'prompt.openHeadlineNone'),
         detail,
         actorPlayerIds: pendingSorted.map((p) => p.id),
         actorNames: pendingSorted.map((p) => p.name),
         pendingActors: pendingSorted.map((p) => toPendingActor(p, viewerPlayerId)),
-        nextUp: `Next → Winner takes lot · Next card pick: ${
-          nextPickPlayer ? formatPlayerTag(nextPickPlayer) : 'next collector'
-        }.`,
+        nextUp: t(locale, 'prompt.nextWinnerTakesLot', {
+          next: nextPickPlayer
+            ? formatPlayerTag(nextPickPlayer)
+            : t(locale, 'prompt.defaultNextCollector'),
+        }),
         hostOnly: false,
         canViewerAct,
         viewerBadge: canViewerAct ? 'YOUR ACTION' : 'WAITING',
         lockReason,
-        loudStyleLabel: isDouble ? 'DOUBLE · OPEN BID' : 'OPEN BID',
+        loudStyleLabel: isDouble ? `${doublePrefix}${openInfo.loudTitle}` : openInfo.loudTitle,
         accentColor: artist?.accentColor,
       };
     }
@@ -314,27 +351,36 @@ export function deriveActionPrompt(
       const isDouble = Boolean(auction && auction.lotCards.length > 1);
       const canViewerAct = Boolean(viewerPlayerId && actor && viewerPlayerId === actor.id);
       const actorTag = actor ? formatPlayerTag(actor) : null;
+      const actorLabel = actorTag ? (locale === 'en' ? actorTag.toUpperCase() : actorTag) : t(locale, 'prompt.defaultCollector');
+      const onceInfo = getLocalizedAuctionInfo('ONCE_AROUND', locale);
       return {
         stage: 'BID_ONCE_AROUND',
         season: state.round,
-        kicker: `SEASON ${state.round} // ${isDouble ? 'DOUBLE · ' : ''}ONCE AROUND`,
+        kicker: t(locale, 'prompt.onceKicker', {
+          round: state.round,
+          doublePrefix: isDouble ? doublePrefix : '',
+        }),
         headline: canViewerAct
-          ? 'YOUR TURN — ONCE AROUND BID OR PASS'
-          : `${actorTag ? actorTag.toUpperCase() : 'COLLECTOR'} TO BID OR PASS (ONCE AROUND)`,
-        detail: AUCTION_LABELS.ONCE_AROUND.hint,
+          ? t(locale, 'prompt.onceHeadlineYou')
+          : t(locale, 'prompt.onceHeadlineOther', { actor: actorLabel }),
+        detail: onceInfo.hint,
         actorPlayerIds: actor ? [actor.id] : [],
         actorNames: actor ? [actor.name] : [],
         pendingActors: actor ? [toPendingActor(actor, viewerPlayerId)] : [],
-        nextUp: `Next → Winner takes lot · Next card pick: ${
-          nextPickPlayer ? formatPlayerTag(nextPickPlayer) : 'next collector'
-        }.`,
+        nextUp: t(locale, 'prompt.nextWinnerTakesLot', {
+          next: nextPickPlayer
+            ? formatPlayerTag(nextPickPlayer)
+            : t(locale, 'prompt.defaultNextCollector'),
+        }),
         hostOnly: false,
         canViewerAct,
         viewerBadge: canViewerAct ? 'YOUR ACTION' : 'WAITING',
         lockReason: canViewerAct
           ? null
-          : `Waiting for ${actorTag ?? 'active player'} to bid or pass.`,
-        loudStyleLabel: isDouble ? 'DOUBLE · ONCE AROUND' : 'ONCE AROUND',
+          : t(locale, 'prompt.onceLock', {
+              actor: actorTag ?? t(locale, 'prompt.defaultActivePlayer'),
+            }),
+        loudStyleLabel: isDouble ? `${doublePrefix}${onceInfo.loudTitle}` : onceInfo.loudTitle,
         accentColor: artist?.accentColor,
       };
     }
@@ -344,6 +390,7 @@ export function deriveActionPrompt(
       const nextPickPlayer = getNextClockwisePlayer(state.players, auction?.auctioneerId, true);
       const artist = auction ? ARTIST_MAP[auction.lotCards[0].artist] : undefined;
       const isDouble = Boolean(auction && auction.lotCards.length > 1);
+      const hiddenInfo = getLocalizedAuctionInfo('HIDDEN', locale);
 
       if (auction?.rebid) {
         const rebid = auction.rebid;
@@ -360,34 +407,42 @@ export function deriveActionPrompt(
           viewerPlayerId && pendingSorted.some((p) => p.id === viewerPlayerId)
         );
         let lockReason: string | null = null;
-        if (!isTied) lockReason = 'Tie rebid is between tied highest bidders only.';
-        else if (isLeader) lockReason = 'You hold the highest rebid.';
-        else if (!canViewerAct) lockReason = 'Waiting for remaining tied bidder(s).';
+        if (!isTied) lockReason = t(locale, 'prompt.blindRebidLockNotTied');
+        else if (isLeader) lockReason = t(locale, 'prompt.blindRebidLockLeader');
+        else if (!canViewerAct) lockReason = t(locale, 'prompt.blindRebidLockOther');
 
         const nextFallback = state.players.find((p) => p.id === rebid.tiedPlayerIds[0]);
         return {
           stage: 'BID_BLIND',
           season: state.round,
-          kicker: `SEASON ${state.round} // BLIND BID TIE REBID`,
-          headline: `TIE REBID — ${
-            rebid.highestBidderId
-              ? `HIGH $${rebid.currentBid}`
-              : `MIN $${rebid.minBid} (TIED $${rebid.baseBid})`
-          }`,
+          kicker: t(locale, 'prompt.blindRebidKicker', { round: state.round }),
+          headline: rebid.highestBidderId
+            ? t(locale, 'prompt.blindRebidHeadlineHigh', { bid: rebid.currentBid })
+            : t(locale, 'prompt.blindRebidHeadlineMin', {
+                min: rebid.minBid,
+                base: rebid.baseBid,
+              }),
           detail: canViewerAct
-            ? `Raise to $${rebid.currentBid + 1}+ or pass.`
-            : `If all tied players pass, ${nextFallback ? formatPlayerTag(nextFallback) : 'next clockwise'} wins at $${rebid.baseBid}.`,
+            ? t(locale, 'prompt.blindRebidDetailYou', { min: rebid.currentBid + 1 })
+            : t(locale, 'prompt.blindRebidDetailOther', {
+                fallback: nextFallback
+                  ? formatPlayerTag(nextFallback)
+                  : t(locale, 'prompt.defaultNextClockwise'),
+                base: rebid.baseBid,
+              }),
           actorPlayerIds: pendingSorted.map((p) => p.id),
           actorNames: pendingSorted.map((p) => p.name),
           pendingActors: pendingSorted.map((p) => toPendingActor(p, viewerPlayerId)),
-          nextUp: `Next → Winner takes lot · Next card pick: ${
-            nextPickPlayer ? formatPlayerTag(nextPickPlayer) : 'next collector'
-          }.`,
+          nextUp: t(locale, 'prompt.nextWinnerTakesLot', {
+            next: nextPickPlayer
+              ? formatPlayerTag(nextPickPlayer)
+              : t(locale, 'prompt.defaultNextCollector'),
+          }),
           hostOnly: false,
           canViewerAct,
           viewerBadge: canViewerAct ? 'YOUR ACTION' : 'WAITING',
           lockReason,
-          loudStyleLabel: 'TIE · REBID',
+          loudStyleLabel: t(locale, 'prompt.blindRebidLoud'),
           accentColor: artist?.accentColor,
         };
       }
@@ -399,27 +454,33 @@ export function deriveActionPrompt(
       const canViewerAct = Boolean(
         viewerPlayerId && pendingSorted.some((p) => p.id === viewerPlayerId)
       );
+      const namesList = pendingSorted
+        .map((p) => (locale === 'en' ? formatPlayerTag(p).toUpperCase() : formatPlayerTag(p)))
+        .join(', ');
       return {
         stage: 'BID_BLIND',
         season: state.round,
-        kicker: `SEASON ${state.round} // ${isDouble ? 'DOUBLE · ' : ''}BLIND BID`,
+        kicker: t(locale, 'prompt.blindKicker', {
+          round: state.round,
+          doublePrefix: isDouble ? doublePrefix : '',
+        }),
         headline: canViewerAct
-          ? 'BLIND BID — LOCK YOUR SECRET BID'
-          : `BLIND BID — WAITING ON ${pendingSorted.map((p) => formatPlayerTag(p).toUpperCase()).join(', ')}`,
-        detail: AUCTION_LABELS.HIDDEN.hint,
+          ? t(locale, 'prompt.blindHeadlineYou')
+          : t(locale, 'prompt.blindHeadlineOther', { names: namesList }),
+        detail: hiddenInfo.hint,
         actorPlayerIds: pendingSorted.map((p) => p.id),
         actorNames: pendingSorted.map((p) => p.name),
         pendingActors: pendingSorted.map((p) => toPendingActor(p, viewerPlayerId)),
-        nextUp: `Next → Winner takes lot · Next card pick: ${
-          nextPickPlayer ? formatPlayerTag(nextPickPlayer) : 'next collector'
-        }.`,
+        nextUp: t(locale, 'prompt.nextWinnerTakesLot', {
+          next: nextPickPlayer
+            ? formatPlayerTag(nextPickPlayer)
+            : t(locale, 'prompt.defaultNextCollector'),
+        }),
         hostOnly: false,
         canViewerAct,
         viewerBadge: canViewerAct ? 'YOUR ACTION' : 'WAITING',
-        lockReason: canViewerAct
-          ? null
-          : 'Your blind bid is locked. Waiting for other collectors.',
-        loudStyleLabel: isDouble ? 'DOUBLE · BLIND BID' : 'BLIND BID',
+        lockReason: canViewerAct ? null : t(locale, 'prompt.blindLock'),
+        loudStyleLabel: isDouble ? `${doublePrefix}${hiddenInfo.loudTitle}` : hiddenInfo.loudTitle,
         accentColor: artist?.accentColor,
       };
     }
@@ -428,7 +489,8 @@ export function deriveActionPrompt(
       const auction = state.auction?.kind === 'FIXED_PRICE' ? state.auction : null;
       const artist = auction ? ARTIST_MAP[auction.lotCards[0].artist] : undefined;
       const isDouble = Boolean(auction && auction.lotCards.length > 1);
-      const loudStyleLabel = isDouble ? 'DOUBLE · FIXED PRICE' : 'FIXED PRICE';
+      const fixedInfo = getLocalizedAuctionInfo('FIXED_PRICE', locale);
+      const loudStyleLabel = isDouble ? `${doublePrefix}${fixedInfo.loudTitle}` : fixedInfo.loudTitle;
 
       if (!auction || auction.substep === 'SET_PRICE') {
         const actor = auction
@@ -437,26 +499,34 @@ export function deriveActionPrompt(
         const firstOfferPlayer = getNextClockwisePlayer(state.players, auction?.auctioneerId);
         const canViewerAct = Boolean(viewerPlayerId && actor && viewerPlayerId === actor.id);
         const actorTag = actor ? formatPlayerTag(actor) : null;
+        const actorLabel = actorTag ? (locale === 'en' ? actorTag.toUpperCase() : actorTag) : t(locale, 'prompt.defaultAuctioneer');
         return {
           stage: 'FIXED_SET_PRICE',
           season: state.round,
-          kicker: `SEASON ${state.round} // ${isDouble ? 'DOUBLE · ' : ''}FIXED PRICE`,
+          kicker: t(locale, 'prompt.fixedKicker', {
+            round: state.round,
+            doublePrefix: isDouble ? doublePrefix : '',
+          }),
           headline: canViewerAct
-            ? 'FIXED PRICE — SET YOUR ASKING PRICE'
-            : `${actorTag ? actorTag.toUpperCase() : 'AUCTIONEER'} TO SET FIXED PRICE`,
-          detail: 'Choose a price within your cash limit. If everyone passes, you buy from the Bank.',
+            ? t(locale, 'prompt.fixedSetHeadlineYou')
+            : t(locale, 'prompt.fixedSetHeadlineOther', { actor: actorLabel }),
+          detail: t(locale, 'prompt.fixedSetDetail'),
           actorPlayerIds: actor ? [actor.id] : [],
           actorNames: actor ? [actor.name] : [],
           pendingActors: actor ? [toPendingActor(actor, viewerPlayerId)] : [],
-          nextUp: `Next → Offers go clockwise starting with ${
-            firstOfferPlayer ? formatPlayerTag(firstOfferPlayer) : 'next collector'
-          }.`,
+          nextUp: t(locale, 'prompt.fixedSetNext', {
+            first: firstOfferPlayer
+              ? formatPlayerTag(firstOfferPlayer)
+              : t(locale, 'prompt.defaultNextCollector'),
+          }),
           hostOnly: false,
           canViewerAct,
           viewerBadge: canViewerAct ? 'YOUR ACTION' : 'WAITING',
           lockReason: canViewerAct
             ? null
-            : `Waiting for ${actorTag ?? 'auctioneer'} to set the price.`,
+            : t(locale, 'prompt.fixedSetLock', {
+                actor: actorTag ?? t(locale, 'prompt.defaultAuctioneer').toLowerCase(),
+              }),
           loudStyleLabel,
           accentColor: artist?.accentColor,
         };
@@ -467,26 +537,37 @@ export function deriveActionPrompt(
       const canViewerAct = Boolean(viewerPlayerId && actor && viewerPlayerId === actor.id);
       const priceLabel = auction.price ?? 0;
       const actorTag = actor ? formatPlayerTag(actor) : null;
+      const actorLabel = actorTag ? (locale === 'en' ? actorTag.toUpperCase() : actorTag) : t(locale, 'prompt.defaultCollector');
       return {
         stage: 'FIXED_OFFER',
         season: state.round,
-        kicker: `SEASON ${state.round} // ${isDouble ? 'DOUBLE · ' : ''}FIXED PRICE`,
+        kicker: t(locale, 'prompt.fixedKicker', {
+          round: state.round,
+          doublePrefix: isDouble ? doublePrefix : '',
+        }),
         headline: canViewerAct
-          ? `FIXED PRICE ($${priceLabel}) — BUY OR PASS`
-          : `${actorTag ? actorTag.toUpperCase() : 'COLLECTOR'} TO BUY ($${priceLabel}) OR PASS`,
-        detail: `First collector to buy pays $${priceLabel} to the Auctioneer.`,
+          ? t(locale, 'prompt.fixedOfferHeadlineYou', { price: priceLabel })
+          : t(locale, 'prompt.fixedOfferHeadlineOther', {
+              actor: actorLabel,
+              price: priceLabel,
+            }),
+        detail: t(locale, 'prompt.fixedOfferDetail', { price: priceLabel }),
         actorPlayerIds: actor ? [actor.id] : [],
         actorNames: actor ? [actor.name] : [],
         pendingActors: actor ? [toPendingActor(actor, viewerPlayerId)] : [],
-        nextUp: `Next → Winner takes lot · Next card pick: ${
-          nextPickPlayer ? formatPlayerTag(nextPickPlayer) : 'next collector'
-        }.`,
+        nextUp: t(locale, 'prompt.nextWinnerTakesLot', {
+          next: nextPickPlayer
+            ? formatPlayerTag(nextPickPlayer)
+            : t(locale, 'prompt.defaultNextCollector'),
+        }),
         hostOnly: false,
         canViewerAct,
         viewerBadge: canViewerAct ? 'YOUR ACTION' : 'WAITING',
         lockReason: canViewerAct
           ? null
-          : `Waiting for ${actorTag ?? 'active player'} to buy or pass.`,
+          : t(locale, 'prompt.fixedOfferLock', {
+              actor: actorTag ?? t(locale, 'prompt.defaultActivePlayer'),
+            }),
         loudStyleLabel,
         accentColor: artist?.accentColor,
       };
@@ -496,25 +577,36 @@ export function deriveActionPrompt(
       return {
         stage: 'SEASON_END',
         season: state.round,
-        kicker: `SEASON ${state.round} OF 4 // SEASON COMPLETE`,
-        headline: `END OF SEASON ${state.round}!`,
+        kicker: t(locale, 'prompt.seasonEndKicker', { round: state.round }),
+        headline: t(locale, 'prompt.seasonEndHeadline', { round: state.round }),
         detail:
           state.round < 4
-            ? `All Season ${state.round} paintings paid out. Waiting for Host to start Season ${state.round + 1}.`
-            : 'Final Season complete! Waiting for Host to reveal final standings.',
+            ? t(locale, 'prompt.seasonEndDetailMore', {
+                round: state.round,
+                nextRound: state.round + 1,
+              })
+            : t(locale, 'prompt.seasonEndDetailFinal'),
         actorPlayerIds: [],
         actorNames: ['Host'],
         pendingActors: [],
         nextUp:
           state.round < 4
-            ? `Next → Host starts Season ${state.round + 1}${
-                state.round === 3 ? ' (final season, no new cards)' : ' (fresh cards dealt)'
-              }.`
-            : 'Next → Host reveals final Season 4 winner & cash standings.',
+            ? locale === 'en'
+              ? `Next → Host starts Season ${state.round + 1}${
+                  state.round === 3 ? ' (final season, no new cards)' : ' (fresh cards dealt)'
+                }.`
+              : t(locale, 'prompt.seasonEndNextMore', {
+                  nextRound: state.round + 1,
+                  dealNote: t(
+                    locale,
+                    state.round === 3 ? 'prompt.seasonEndDealFinal' : 'prompt.seasonEndDealFresh'
+                  ),
+                })
+            : t(locale, 'prompt.seasonEndNextFinal'),
         hostOnly: true,
         canViewerAct: isHost,
         viewerBadge: isHost ? 'HOST ACTION' : 'WAITING',
-        lockReason: isHost ? null : 'Waiting for Host to advance to the next season.',
+        lockReason: isHost ? null : t(locale, 'prompt.seasonEndLock'),
         loudStyleLabel: null,
       };
     }
@@ -524,22 +616,26 @@ export function deriveActionPrompt(
       const winners = state.players.filter((p) => (p.cash ?? 0) === topCash);
       const winnerLabel =
         winners.length > 0
-          ? winners.map((p) => formatPlayerTag(p).toUpperCase()).join(' & ')
-          : 'NOBODY';
+          ? winners
+              .map((p) =>
+                locale === 'en' ? formatPlayerTag(p).toUpperCase() : formatPlayerTag(p)
+              )
+              .join(' & ')
+          : t(locale, 'prompt.defaultNobody');
       return {
         stage: 'GAME_OVER',
         season: state.round,
-        kicker: 'ALL 4 SEASONS COMPLETE',
-        headline: `GAME OVER — ${winnerLabel} WINS!`,
-        detail: `Winning wealth: $${topCash}.`,
+        kicker: t(locale, 'prompt.gameOverKicker'),
+        headline: t(locale, 'prompt.gameOverHeadline', { winners: winnerLabel }),
+        detail: t(locale, 'prompt.gameOverDetail', { cash: topCash }),
         actorPlayerIds: [],
         actorNames: ['Host'],
         pendingActors: [],
-        nextUp: 'Next → Host can return all collectors to the Lobby for another game.',
+        nextUp: t(locale, 'prompt.gameOverNext'),
         hostOnly: true,
         canViewerAct: isHost,
         viewerBadge: isHost ? 'HOST ACTION' : 'WAITING',
-        lockReason: isHost ? null : 'Waiting for Host to reset the gallery.',
+        lockReason: isHost ? null : t(locale, 'prompt.gameOverLock'),
         loudStyleLabel: null,
       };
     }

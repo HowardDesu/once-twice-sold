@@ -4708,3 +4708,69 @@ button.view-mode-btn.active:hover:not(:disabled) {
 [data-theme='deco'] .award-detail {
   color: #c8c1b0;
 }
+
+/* =====================================================================
+   LANGUAGE PICKER & CJK FONT FALLBACKS
+   ===================================================================== */
+.lang-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 8px;
+  border: var(--border-thin);
+  border-radius: var(--btn-radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lang-picker-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.lang-picker-select {
+  appearance: auto;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 4px 2px;
+  min-height: 0;
+  box-shadow: none;
+  cursor: pointer;
+  width: auto;
+}
+
+.lang-picker-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.lang-picker-select option {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.lang-picker.is-compact {
+  min-height: 32px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+:lang(zh-CN) {
+  --font-display: 'Fredoka', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  --font-body: 'Nunito', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+}
+
+:lang(ja) {
+  --font-display: 'Fredoka', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', system-ui, sans-serif;
+  --font-body: 'Nunito', 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', system-ui, sans-serif;
+}

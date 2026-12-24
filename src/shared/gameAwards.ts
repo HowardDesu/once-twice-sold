@@ -1,3 +1,4 @@
+import { LocaleId, t } from '../i18n';
 import { ARTIST_MAP } from './constants';
 import { SanitizedGameState } from './types';
 
@@ -25,7 +26,10 @@ function formatLotLabel(artistId: keyof typeof ARTIST_MAP, count: number): strin
   return count > 1 ? `${count}× ${artistName}` : artistName;
 }
 
-export function computeGameAwards(state: SanitizedGameState): GameAward[] {
+export function computeGameAwards(
+  state: SanitizedGameState,
+  locale: LocaleId = 'en'
+): GameAward[] {
   const history = state.auctionHistory ?? [];
   if (history.length === 0 || state.players.length === 0) {
     return [];
@@ -63,12 +67,15 @@ export function computeGameAwards(state: SanitizedGameState): GameAward[] {
     awards.push({
       id: 'biggest_spender',
       icon: '💸',
-      title: 'Biggest Spender',
+      title: t(locale, 'award.biggestSpender.title'),
       playerId: player.id,
       playerName: player.name,
       joinOrder: player.joinOrder,
       stat: `$${topSpender.amount}`,
-      detail: `Across ${topSpender.lots} ${topSpender.lots === 1 ? 'lot' : 'lots'} won`,
+      detail: t(locale, 'award.biggestSpender.detail', {
+        lots: topSpender.lots,
+        lotWord: t(locale, topSpender.lots === 1 ? 'award.lotWordOne' : 'award.lotWordMany'),
+      }),
     });
   }
 
@@ -108,12 +115,17 @@ export function computeGameAwards(state: SanitizedGameState): GameAward[] {
     awards.push({
       id: 'bargain_hunter',
       icon: '🏷️',
-      title: 'Bargain Hunter',
+      title: t(locale, 'award.bargainHunter.title'),
       playerId: player.id,
       playerName: player.name,
       joinOrder: player.joinOrder,
       stat: `+$${bestBargain.profit}`,
-      detail: `${bestBargain.lotLabel} in S${bestBargain.round} (paid $${bestBargain.price}, worth $${bestBargain.lotValue})`,
+      detail: t(locale, 'award.bargainHunter.detail', {
+        lot: bestBargain.lotLabel,
+        round: bestBargain.round,
+        price: bestBargain.price,
+        value: bestBargain.lotValue,
+      }),
     });
   }
 
@@ -152,12 +164,17 @@ export function computeGameAwards(state: SanitizedGameState): GameAward[] {
     awards.push({
       id: 'most_overpaid_blind',
       icon: '🫣',
-      title: 'Most Overpaid Blind Bid',
+      title: t(locale, 'award.mostOverpaid.title'),
       playerId: player.id,
       playerName: player.name,
       joinOrder: player.joinOrder,
-      stat: `$${worstOverpay.overpay} over`,
-      detail: `Bid $${worstOverpay.price} vs $${worstOverpay.runnerUp} runner-up (S${worstOverpay.round} ${worstOverpay.lotLabel})`,
+      stat: t(locale, 'award.mostOverpaid.stat', { amount: worstOverpay.overpay }),
+      detail: t(locale, 'award.mostOverpaid.detail', {
+        price: worstOverpay.price,
+        runnerUp: worstOverpay.runnerUp,
+        round: worstOverpay.round,
+        lot: worstOverpay.lotLabel,
+      }),
     });
   }
 
@@ -189,19 +206,26 @@ export function computeGameAwards(state: SanitizedGameState): GameAward[] {
     awards.push({
       id: 'top_seller',
       icon: '🏛️',
-      title: 'Top Seller',
+      title: t(locale, 'award.topSeller.title'),
       playerId: player.id,
       playerName: player.name,
       joinOrder: player.joinOrder,
       stat: `$${topSeller.amount}`,
-      detail: `From ${topSeller.sales} ${topSeller.sales === 1 ? 'sale' : 'sales'} to rivals`,
+      detail: t(locale, 'award.topSeller.detail', {
+        sales: topSeller.sales,
+        saleWord: t(locale, topSeller.sales === 1 ? 'award.saleWordOne' : 'award.saleWordMany'),
+      }),
     });
   }
 
   return awards;
 }
 
-export function formatShareableRecap(state: SanitizedGameState, awards: GameAward[]): string {
+export function formatShareableRecap(
+  state: SanitizedGameState,
+  awards: GameAward[],
+  locale: LocaleId = 'en'
+): string {
   const standings = [...state.players].sort((a, b) => {
     const cashDiff = (b.cash ?? 0) - (a.cash ?? 0);
     if (cashDiff !== 0) return cashDiff;
@@ -209,7 +233,7 @@ export function formatShareableRecap(state: SanitizedGameState, awards: GameAwar
   });
 
   const topCash = standings[0]?.cash ?? 0;
-  const lines: string[] = ['🎨 Once, Twice, Sold! — Final Standings'];
+  const lines: string[] = [t(locale, 'recap.header')];
 
   standings.forEach((p, idx) => {
     const cash = p.cash ?? 0;
@@ -221,12 +245,20 @@ export function formatShareableRecap(state: SanitizedGameState, awards: GameAwar
           : idx === 2
             ? '🥉'
             : `${idx + 1}.`;
-    lines.push(`${rankIcon} ${p.name} [P${p.joinOrder}] — $${cash} (${p.totalPaintingsSold} sold)`);
+    lines.push(
+      t(locale, 'recap.line', {
+        rank: rankIcon,
+        name: p.name,
+        joinOrder: p.joinOrder,
+        cash,
+        sold: p.totalPaintingsSold,
+      })
+    );
   });
 
   if (awards.length > 0) {
     lines.push('');
-    lines.push('🏆 Table Awards');
+    lines.push(t(locale, 'recap.awardsHeader'));
     for (const award of awards) {
       lines.push(
         `${award.icon} ${award.title}: ${award.playerName} [P${award.joinOrder}] (${award.stat}) — ${award.detail}`
@@ -235,7 +267,7 @@ export function formatShareableRecap(state: SanitizedGameState, awards: GameAwar
   }
 
   lines.push('');
-  lines.push(`Play: ${SHARE_URL}`);
+  lines.push(t(locale, 'recap.play', { url: SHARE_URL }));
 
   return lines.join('\n');
 }

@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { getLocalizedAuctionInfo, TranslationKey } from '../i18n';
+import { useI18n } from '../i18n/I18nContext';
 import {
   ARTISTS,
-  AUCTION_LABELS,
   DEAL_SCHEDULE,
   PLACE_VALUES,
 } from '../shared/constants';
@@ -22,111 +23,15 @@ interface RulesGuideModalProps {
   videoUrl?: string | null;
 }
 
-const AUCTION_RULES: ReadonlyArray<{
-  type: AuctionType;
-  badge: string;
-  summary: string;
-  edgeCase: string;
-}> = [
-  {
-    type: 'OPEN',
-    badge: 'FREE-FOR-ALL',
-    summary:
-      'Anyone may outbid in any order. Auctioneer or table calls GOING ONCE → GOING TWICE → SOLD! Passing does not lock you out if someone raises higher.',
-    edgeCase: 'If nobody bids ($0), the Auctioneer keeps the painting for free.',
-  },
-  {
-    type: 'ONCE_AROUND',
-    badge: 'ONE CHANCE EACH',
-    summary:
-      'Clockwise starting left of the Auctioneer. Each collector gets exactly one chance to outbid the current high bid or pass. The Auctioneer acts last.',
-    edgeCase: 'If the Auctioneer wins their own painting, they pay the Bank.',
-  },
-  {
-    type: 'HIDDEN',
-    badge: 'SECRET REVEAL',
-    summary:
-      'Everyone secretly locks a bid ($0 to pass), then all hands flip open together (✊ → ✋). Highest bid wins.',
-    edgeCase:
-      'Ties trigger an open +$1 rebid between tied leaders. If all pass, closest clockwise from the seller wins at the tied bid (all-$0 goes to seller free).',
-  },
-  {
-    type: 'FIXED_PRICE',
-    badge: 'TAKE IT OR LEAVE IT',
-    summary:
-      'The Auctioneer sets one asking price. Clockwise from their left, the first collector who buys takes it immediately and ends the auction.',
-    edgeCase:
-      'Asking price is capped at your own cash — if everyone passes, you MUST buy it from the Bank yourself!',
-  },
-  {
-    type: 'DOUBLE',
-    badge: '2-CARD COMBO',
-    summary:
-      'Pair with a non-Double painting of the same artist to sell BOTH paintings together under the 2nd card’s auction type.',
-    edgeCase:
-      'If you decline to pair, the offer passes clockwise so another player can pair and take over as Auctioneer. Nobody pairs = initiator takes it free. If the 2nd card hits the season limit, NEITHER card is auctioned!',
-  },
+const AUCTION_TYPES_ORDER: readonly AuctionType[] = [
+  'OPEN',
+  'ONCE_AROUND',
+  'HIDDEN',
+  'FIXED_PRICE',
+  'DOUBLE',
 ];
 
-const DEMO_BEATS: ReadonlyArray<{
-  step: number;
-  tag: string;
-  title: string;
-  caption: string;
-  chipA: string;
-  chipB: string;
-  arrow: string;
-}> = [
-  {
-    step: 1,
-    tag: 'PLAY CARD',
-    title: '1. Pick 1 Painting from Hand',
-    caption: 'Player 1 puts a Crimson Vale [OPEN BID] card on the easel.',
-    chipA: 'P1 Hand',
-    arrow: '→',
-    chipB: 'Easel (1/5)',
-  },
-  {
-    step: 2,
-    tag: 'BIDDING',
-    title: '2. Table Bids ($10 → $25)',
-    caption: 'Collectors compete using the card’s auction style.',
-    chipA: 'P2: $10',
-    arrow: '→',
-    chipB: 'P3: $25 🔥',
-  },
-  {
-    step: 3,
-    tag: 'SOLD!',
-    title: '3. 🔨 SOLD! Winner Pays Seller',
-    caption: 'P3 gets the painting. P3 pays $25 to P1 (or Bank if P1 bought own).',
-    chipA: 'P3 (-$25)',
-    arrow: '→',
-    chipB: 'P1 (+$25)',
-  },
-  {
-    step: 4,
-    tag: 'PAYOUT',
-    title: '4. Season Ends → Cash Out!',
-    caption: 'Crimson Vale finishes 1st (+$30). Bank buys P3’s painting for $30.',
-    chipA: 'Bank ($30)',
-    arrow: '→',
-    chipB: 'P3 (+$30)',
-  },
-];
-
-const WORKED_EXAMPLE_ROWS: ReadonlyArray<{
-  season: string;
-  rank: string;
-  tile: string;
-  payout: string;
-  note: string;
-}> = [
-  { season: 'S1', rank: '2nd', tile: '+$20', payout: '$20 / card', note: 'First tile placed' },
-  { season: 'S2', rank: '1st', tile: '+$30', payout: '$50 / card', note: 'Stacks with S1 ($20 + $30)' },
-  { season: 'S3', rank: '4th', tile: '—', payout: '$0 / card', note: 'Unranked = zero this season!' },
-  { season: 'S4', rank: '3rd', tile: '+$10', payout: '$60 / card', note: 'Previous tiles come back ($20 + $30 + $10)' },
-];
+const DEMO_INDICES = [1, 2, 3, 4] as const;
 
 export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
   open,
@@ -134,6 +39,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
   config,
   videoUrl = GUIDE_VIDEO_URL,
 }) => {
+  const { locale, t } = useI18n();
   const [tab, setTab] = useState<RulesTab>('TOUR');
   const [tourStep, setTourStep] = useState(0);
   const [demoStep, setDemoStep] = useState(0);
@@ -151,7 +57,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
   useEffect(() => {
     if (!open || tab !== 'TIPS' || !demoPlaying) return;
     const id = window.setInterval(() => {
-      setDemoStep((curr) => (curr + 1) % DEMO_BEATS.length);
+      setDemoStep((curr) => (curr + 1) % DEMO_INDICES.length);
     }, 2400);
     return () => window.clearInterval(id);
   }, [open, tab, demoPlaying]);
@@ -159,41 +65,59 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
   if (!open) return null;
 
   const limit = config.fifthCardLimit;
+  const modeLabel = config.mode === 'STANDARD' ? t('app.modeStandard') : t('app.modeExpansion');
   const tourSteps = [
     {
       icon: '💰',
-      title: '1. Goal & Starting Cash',
-      visual: `$${config.startingCash} Start · 4 Seasons · 5 Artists`,
-      body: `You start in ${config.mode} mode with $${config.startingCash} hidden cash and a hand of paintings across 5 artists. Buy low, sell high — the collector with the most cash after Season 4 wins!`,
+      title: t('rules.tour1Title'),
+      visual: t('rules.tour1Visual', { cash: config.startingCash }),
+      body: t('rules.tour1Body', { mode: modeLabel, cash: config.startingCash }),
     },
     {
       icon: '🔨',
-      title: '2. Auction & Payment Flow',
-      visual: 'Winner pays Auctioneer  ·  Self-win pays Bank',
-      body: 'On your turn, play 1 painting from your hand to open an auction using its symbol. Whoever wins pays the Auctioneer — unless the Auctioneer wins their own painting, in which case they pay the Bank.',
+      title: t('rules.tour2Title'),
+      visual: t('rules.tour2Visual'),
+      body: t('rules.tour2Body'),
     },
     {
       icon: '⚠',
-      title: '3. The Season-Ending Cliffhanger',
-      visual: `${limit - 1}/${limit} on table → ${limit}th card ENDS SEASON`,
-      body: `When the ${limit}th painting of ANY artist is played on the easel, the Season ends immediately. That ${limit}th card is counted for popularity but is NOT auctioned!`,
+      title: t('rules.tour3Title'),
+      visual: t('rules.tour3Visual', { prev: limit - 1, limit }),
+      body: t('rules.tour3Body', { limit }),
     },
     {
       icon: '📈',
-      title: '4. Top-3 Stacked Payouts',
-      visual: `1st: +$${PLACE_VALUES[0]} · 2nd: +$${PLACE_VALUES[1]} · 3rd: +$${PLACE_VALUES[2]}`,
-      body: 'Only the top 3 artists played this Season receive value tiles (0-painting artists never rank). New tiles STACK on top of earlier seasons — unranked artists pay $0 for that Season only.',
+      title: t('rules.tour4Title'),
+      visual: t('rules.tour4Visual', { v1: PLACE_VALUES[0], v2: PLACE_VALUES[1], v3: PLACE_VALUES[2] }),
+      body: t('rules.tour4Body'),
     },
     {
       icon: '🔄',
-      title: '5. Cash Out & Rotate',
-      visual: 'Sell bought art → Keep hand → Deal new cards',
-      body: 'The Bank buys every painting you bought this Season at its stacked value. You keep unplayed cards in hand, receive fresh cards for the next Season, and play resumes clockwise from the player who ended the last Season.',
+      title: t('rules.tour5Title'),
+      visual: t('rules.tour5Visual'),
+      body: t('rules.tour5Body'),
     },
   ];
 
+  const demoBeats = DEMO_INDICES.map((step) => ({
+    step,
+    tag: t(`rules.demo${step}Tag` as TranslationKey),
+    title: t(`rules.demo${step}Title` as TranslationKey),
+    caption: t(`rules.demo${step}Caption` as TranslationKey),
+    chipA: t(`rules.demo${step}A` as TranslationKey),
+    chipB: t(`rules.demo${step}B` as TranslationKey),
+    arrow: '→',
+  }));
+
+  const exampleRows = [
+    { season: 'S1', rank: t('rules.ex1Rank'), tile: '+$20', payout: t('rules.ex1Payout'), note: t('rules.ex1Note') },
+    { season: 'S2', rank: t('rules.ex2Rank'), tile: '+$30', payout: t('rules.ex2Payout'), note: t('rules.ex2Note') },
+    { season: 'S3', rank: t('rules.ex3Rank'), tile: '—', payout: t('rules.ex3Payout'), note: t('rules.ex3Note') },
+    { season: 'S4', rank: t('rules.ex4Rank'), tile: '+$10', payout: t('rules.ex4Payout'), note: t('rules.ex4Note') },
+  ];
+
   const currentTour = tourSteps[tourStep];
-  const currentDemo = DEMO_BEATS[demoStep];
+  const currentDemo = demoBeats[demoStep];
   const dealCounts = [3, 4, 5, 6, 7, 8, 9, 10];
 
   const isEmbedVideo =
@@ -205,26 +129,26 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
       className="modal-backdrop"
       role="dialog"
       aria-modal="true"
-      aria-label="Game Rules & Guide"
+      aria-label={t('rules.aria')}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div className="modal-card rules-modal">
         <div className="soundboard-header">
-          <h2 style={{ margin: 0, fontSize: 18 }}>📖 RULES &amp; HOW TO PLAY</h2>
+          <h2 style={{ margin: 0, fontSize: 18 }}>{t('rules.title')}</h2>
           <button type="button" className="btn-sm" onClick={onClose}>
-            Close
+            {t('app.close')}
           </button>
         </div>
 
-        <nav className="rules-tabs" aria-label="Rules sections">
+        <nav className="rules-tabs" aria-label={t('rules.tabsAria')}>
           {(
             [
-              { id: 'TOUR', label: '⚡ Quick Tour' },
-              { id: 'AUCTIONS', label: '🔨 5 Auctions' },
-              { id: 'SCORING', label: '📈 Scoring & Artists' },
-              { id: 'TIPS', label: '🎬 Demo & Tips' },
+              { id: 'TOUR', label: t('rules.tabTour') },
+              { id: 'AUCTIONS', label: t('rules.tabAuctions') },
+              { id: 'SCORING', label: t('rules.tabScoring') },
+              { id: 'TIPS', label: t('rules.tabTips') },
             ] as const
           ).map((item) => (
             <button
@@ -240,7 +164,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
 
         {tab === 'TOUR' && (
           <div className="rules-section">
-            <div className="rules-step-dots" role="tablist" aria-label="Tour steps">
+            <div className="rules-step-dots" role="tablist" aria-label={t('rules.tabsAria')}>
               {tourSteps.map((s, idx) => (
                 <button
                   key={s.title}
@@ -271,10 +195,10 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
                 disabled={tourStep === 0}
                 onClick={() => setTourStep((s) => Math.max(0, s - 1))}
               >
-                ← Back
+                {t('rules.back')}
               </button>
               <span className="muted" style={{ fontSize: 12, fontWeight: 700 }}>
-                Step {tourStep + 1} of {tourSteps.length}
+                {t('rules.stepOf', { current: tourStep + 1, total: tourSteps.length })}
               </span>
               {tourStep < tourSteps.length - 1 ? (
                 <button
@@ -282,7 +206,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
                   className="btn-sm btn-primary"
                   onClick={() => setTourStep((s) => Math.min(tourSteps.length - 1, s + 1))}
                 >
-                  Next →
+                  {t('rules.next')}
                 </button>
               ) : (
                 <button
@@ -290,7 +214,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
                   className="btn-sm btn-primary"
                   onClick={() => setTab('AUCTIONS')}
                 >
-                  See 5 Auctions →
+                  {t('rules.seeAuctions')}
                 </button>
               )}
             </div>
@@ -300,22 +224,22 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
         {tab === 'AUCTIONS' && (
           <div className="rules-section">
             <p className="soundboard-note" style={{ marginBottom: 10 }}>
-              Every painting carries one of 5 auction symbols. When played, the whole table uses that style.
+              {t('rules.auctionsIntro')}
             </p>
             <div className="rules-auction-grid">
-              {AUCTION_RULES.map((rule) => {
-                const info = AUCTION_LABELS[rule.type];
+              {AUCTION_TYPES_ORDER.map((type) => {
+                const info = getLocalizedAuctionInfo(type, locale);
                 return (
-                  <article key={rule.type} className="rules-auction-card">
+                  <article key={type} className="rules-auction-card">
                     <div className="rules-auction-head">
                       <strong>
                         {info.symbol} {info.name}
                       </strong>
-                      <span className="badge">{rule.badge}</span>
+                      <span className="badge">{t(`rules.${type}.badge` as TranslationKey)}</span>
                     </div>
-                    <p className="rules-auction-summary">{rule.summary}</p>
+                    <p className="rules-auction-summary">{t(`rules.${type}.summary` as TranslationKey)}</p>
                     <div className="rules-auction-edge">
-                      <strong>Edge case:</strong> {rule.edgeCase}
+                      <strong>{t('rules.edgeCase')}</strong> {t(`rules.${type}.edge` as TranslationKey)}
                     </div>
                   </article>
                 );
@@ -327,10 +251,10 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
         {tab === 'SCORING' && (
           <div className="rules-section">
             <h3 className="soundboard-section-title">
-              5 Gallery Artists &amp; Tiebreaker (Left → Right)
+              {t('rules.scoringArtistsTitle')}
             </h3>
             <p className="soundboard-note" style={{ marginBottom: 8 }}>
-              If two artists tie on paintings played in a Season, the <strong>rarer artist on the left</strong> always wins the higher tile!
+              {t('rules.scoringArtistsIntro')}
             </p>
             <div className="rules-artist-rail">
               {ARTISTS.map((a, idx) => (
@@ -344,28 +268,28 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
                   </span>
                   <strong>{a.name}</strong>
                   <span className="muted" style={{ fontSize: 11 }}>
-                    {a.baseCount} cards
+                    {t('rules.cardsCount', { count: a.baseCount })}
                   </span>
                 </div>
               ))}
             </div>
 
             <h3 className="soundboard-section-title" style={{ marginTop: 14 }}>
-              Cumulative Value Example (1 Artist Across 4 Seasons)
+              {t('rules.exampleTitle')}
             </h3>
             <div className="rules-table-wrap">
               <table className="rules-table">
                 <thead>
                   <tr>
-                    <th>Season</th>
-                    <th>Rank</th>
-                    <th>Tile Added</th>
-                    <th>Bank Pays</th>
-                    <th>Why</th>
+                    <th>{t('rules.colSeason')}</th>
+                    <th>{t('rules.colRank')}</th>
+                    <th>{t('rules.colTileAdded')}</th>
+                    <th>{t('rules.colBankPays')}</th>
+                    <th>{t('rules.colWhy')}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {WORKED_EXAMPLE_ROWS.map((row) => (
+                  {exampleRows.map((row) => (
                     <tr key={row.season}>
                       <td><strong>{row.season}</strong></td>
                       <td>{row.rank}</td>
@@ -379,14 +303,14 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
             </div>
 
             <h3 className="soundboard-section-title" style={{ marginTop: 14 }}>
-              Cards Dealt Per Season (3–5P Standard · 6–10P Expansion)
+              {t('rules.dealTitle')}
             </h3>
             <div className="rules-table-wrap">
               <table className="rules-table">
                 <thead>
                   <tr>
-                    <th>Players</th>
-                    <th>Mode</th>
+                    <th>{t('rules.colPlayers')}</th>
+                    <th>{t('rules.colMode')}</th>
                     <th>S1</th>
                     <th>S2</th>
                     <th>S3</th>
@@ -399,7 +323,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
                     return (
                       <tr key={count}>
                         <td><strong>{count}P</strong></td>
-                        <td>{count <= 5 ? 'Standard' : 'Expansion'}</td>
+                        <td>{count <= 5 ? t('rules.modeStdLabel') : t('rules.modeExpLabel')}</td>
                         <td>{s1}</td>
                         <td>{s2}</td>
                         <td>{s3}</td>
@@ -417,7 +341,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
           <div className="rules-section">
             <div className="rules-demo-header">
               <h3 className="soundboard-section-title" style={{ margin: 0 }}>
-                Animated 1-Turn Loop
+                {t('rules.demoTitle')}
               </h3>
               <div className="flex-row" style={{ gap: 6 }}>
                 <button
@@ -426,7 +350,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
                   style={{ minHeight: 28, padding: '2px 10px', fontSize: 11 }}
                   onClick={() => setDemoPlaying((v) => !v)}
                 >
-                  {demoPlaying ? '⏸ Pause' : '▶ Play'}
+                  {demoPlaying ? t('rules.demoPause') : t('rules.demoPlay')}
                 </button>
               </div>
             </div>
@@ -445,7 +369,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
             </div>
 
             <div className="rules-step-dots" style={{ justifyContent: 'center', marginTop: 8 }}>
-              {DEMO_BEATS.map((beat, idx) => (
+              {demoBeats.map((beat, idx) => (
                 <button
                   key={beat.step}
                   type="button"
@@ -461,14 +385,14 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
             </div>
 
             <h3 className="soundboard-section-title" style={{ marginTop: 14 }}>
-              Walkthrough Video
+              {t('rules.videoTitle')}
             </h3>
             {videoUrl ? (
               <div className="rules-video-wrap">
                 {isEmbedVideo ? (
                   <iframe
                     src={videoUrl}
-                    title="Once, Twice, Sold! Walkthrough Video"
+                    title={t('rules.videoTitle')}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
                   />
@@ -478,28 +402,18 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
               </div>
             ) : (
               <div className="rules-video-placeholder">
-                🎥 Optional video slot ready — drop a YouTube embed or MP4 link into{' '}
-                <code>GUIDE_VIDEO_URL</code> when you record a quick table walkthrough!
+                {t('rules.videoPlaceholder')}
               </div>
             )}
 
             <h3 className="soundboard-section-title" style={{ marginTop: 14 }}>
-              Table-Night Quick Tips
+              {t('rules.tipsTitle')}
             </h3>
             <ul className="rules-tips-list">
-              <li>
-                <strong>No phone echo:</strong> Keep the Host phone/laptop on{' '}
-                <strong>SFX: ALL</strong> and guest phones on <strong>SFX: MINE</strong> so everyone hears room gavels once and their own turn buzz privately.
-              </li>
-              <li>
-                <strong>Couch privacy:</strong> Tap your <strong>cash pill</strong> in the top bar anytime to hide it as <code>$•••</code>.
-              </li>
-              <li>
-                <strong>Pacing presets:</strong> <strong>Relaxed Table (Untimed)</strong> holds every <strong>SOLD!</strong> screen so you can talk and laugh — or turn on <strong>Timed Party</strong> for fast automatic countdowns.
-              </li>
-              <li>
-                <strong>Mistake-proof Host tools:</strong> Use <strong>Undo</strong> (up to 5 steps), <strong>Pause</strong>, or disconnected <strong>Auto-Pilot</strong> if someone’s phone dies mid-Season.
-              </li>
+              <li>{t('rules.tip1')}</li>
+              <li>{t('rules.tip2')}</li>
+              <li>{t('rules.tip3')}</li>
+              <li>{t('rules.tip4')}</li>
             </ul>
           </div>
         )}

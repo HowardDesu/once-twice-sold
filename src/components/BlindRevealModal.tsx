@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n/I18nContext';
 import { ARTIST_MAP } from '../shared/constants';
 import { buildAuctionResultKey } from '../shared/sfxCues';
 import { ArtistId, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
@@ -90,6 +91,7 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
   state,
   viewerPlayerId,
 }) => {
+  const { t } = useI18n();
   const initializedRef = useRef(false);
   const lastRevealKeyRef = useRef<string | null>(null);
   const [activeReveal, setActiveReveal] = useState<RevealData | null>(null);
@@ -150,7 +152,7 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
       className="blind-reveal-backdrop"
       role="dialog"
       aria-live="assertive"
-      aria-label="Blind Bid Reveal"
+      aria-label={t('blindReveal.aria')}
       onClick={() => setActiveReveal(null)}
     >
       <div
@@ -160,7 +162,11 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
       >
         <div className="flex-row" style={{ justifyContent: 'space-between', width: '100%' }}>
           <span className="badge badge-ink">
-            {phase === 'SHAKE' ? 'BLIND BID REVEAL' : activeReveal.isTieRebid ? 'TIE! REBID!' : 'HANDS OPEN!'}
+            {phase === 'SHAKE'
+              ? t('blindReveal.kickerShake')
+              : activeReveal.isTieRebid
+                ? t('blindReveal.kickerTie')
+                : t('blindReveal.kickerOpen')}
           </span>
           <button
             type="button"
@@ -168,7 +174,7 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
             style={{ minHeight: 28, padding: '2px 10px', fontSize: 11 }}
             onClick={() => setActiveReveal(null)}
           >
-            Close
+            {t('app.close')}
           </button>
         </div>
 
@@ -178,21 +184,21 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
 
         <div className="blind-reveal-title">
           {phase === 'SHAKE'
-            ? '3… 2… 1… OPEN!'
+            ? t('blindReveal.countdown')
             : activeReveal.isTieRebid
-              ? `TIE AT $${activeReveal.maxBid}!`
+              ? t('blindReveal.tieAt', { amount: activeReveal.maxBid })
               : activeReveal.maxBid === 0
-                ? 'NO BIDS ($0)!'
+                ? t('blindReveal.noBids')
                 : viewerWon
-                  ? `YOU WON $${activeReveal.maxBid}!`
+                  ? t('blindReveal.youWon', { amount: activeReveal.maxBid })
                   : winner
-                    ? `SOLD! $${activeReveal.maxBid}`
-                    : 'REVEALED!'}
+                    ? t('blindReveal.sold', { amount: activeReveal.maxBid })
+                    : t('blindReveal.revealed')}
         </div>
 
         <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
           <span className="color-pip" style={{ background: artist.accentColor, marginRight: 5 }} />
-          <strong>{lotLabel}</strong> · Clockwise from Seller&apos;s left
+          <strong>{lotLabel}</strong> · {t('blindReveal.clockwiseFromSeller')}
         </div>
 
         <div className="blind-reveal-grid">
@@ -217,12 +223,12 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
 
         {phase === 'OPEN' && activeReveal.overpayBy > 0 && (
           <div className="badge badge-accent" style={{ marginTop: 8 }}>
-            Overpaid by ${activeReveal.overpayBy} over runner-up!
+            {t('blindReveal.overpaid', { amount: activeReveal.overpayBy })}
           </div>
         )}
         {phase === 'OPEN' && activeReveal.isTieRebid && (
           <div className="badge badge-alert" style={{ marginTop: 8 }}>
-            Rebid starts at ${activeReveal.maxBid + 1}!
+            {t('blindReveal.rebidStarts', { amount: activeReveal.maxBid + 1 })}
           </div>
         )}
       </div>

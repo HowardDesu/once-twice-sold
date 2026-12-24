@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n/I18nContext';
 import { ViewMode } from '../shared/viewMode';
 
 interface ViewModeSwitcherProps {
@@ -7,44 +8,30 @@ interface ViewModeSwitcherProps {
   compact?: boolean;
 }
 
-const OPTIONS: ReadonlyArray<{
-  mode: ViewMode;
-  icon: string;
-  label: string;
-  title: string;
-}> = [
-  {
-    mode: 'STANDARD',
-    icon: '🖥',
-    label: 'Full',
-    title: 'Standard view — everyone sees the full board and controls',
-  },
-  {
-    mode: 'CONTROLLER',
-    icon: '📱',
-    label: 'Pad',
-    title: 'Phone Controller mode — clean hand & bidding controls paired with a TV',
-  },
-  {
-    mode: 'TV',
-    icon: '📺',
-    label: 'TV',
-    title: 'TV Big Screen mode — spectator stage showing no private hands or cash',
-  },
-];
-
 export const ViewModeSwitcher: React.FC<ViewModeSwitcherProps> = ({
   viewMode,
   onChange,
   compact = false,
 }) => {
+  const { t } = useI18n();
+  const options: ReadonlyArray<{
+    mode: ViewMode;
+    icon: string;
+    label: string;
+    title: string;
+  }> = [
+    { mode: 'STANDARD', icon: '🖥', label: t('view.full'), title: t('view.fullTitle') },
+    { mode: 'CONTROLLER', icon: '📱', label: t('view.pad'), title: t('view.padTitle') },
+    { mode: 'TV', icon: '📺', label: t('view.tv'), title: t('view.tvTitle') },
+  ];
+
   return (
     <div
       className={`view-mode-switcher ${compact ? 'is-compact' : ''}`}
       role="group"
-      aria-label="Display mode"
+      aria-label={t('view.ariaLabel')}
     >
-      {OPTIONS.map((opt) => {
+      {options.map((opt) => {
         const active = viewMode === opt.mode;
         return (
           <button

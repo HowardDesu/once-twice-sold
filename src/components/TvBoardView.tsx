@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { ARTISTS, ARTIST_MAP, AUCTION_LABELS } from '../shared/constants';
+import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
+import { useI18n } from '../i18n/I18nContext';
+import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
-import { formatSfxModeLabel, getSfxModeTitle, SfxMode } from '../shared/sfxCues';
+import { SfxMode } from '../shared/sfxCues';
 import { GameAction, RoomMeta, SanitizedGameState } from '../shared/types';
 import { buildControllerJoinUrl, ViewMode } from '../shared/viewMode';
 import { unlockAudio } from '../hooks/useChime';
 import { TransportMode } from '../hooks/useGameRoom';
 import { getUiThemeMeta, UiThemeId } from '../hooks/useUiTheme';
 import { ActionPromptBanner } from './ActionPromptBanner';
+import { LanguagePicker } from './LanguagePicker';
 import { LastSaleCard } from './LastSaleCard';
 import { MarketBoard } from './MarketBoard';
 import { PaintingCard } from './PaintingCard';
@@ -63,6 +66,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
   onClaimHost,
   onAction,
 }) => {
+  const { locale, t } = useI18n();
   const themeMeta = getUiThemeMeta(theme);
   const [joinUrl, setJoinUrl] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.origin : ''
@@ -133,28 +137,37 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
     <header className="tv-topbar">
       <div className="tv-topbar-brand">
         <span className="tv-brand-title">
-          <span aria-hidden="true">{themeMeta.icon} </span>ONCE, TWICE, SOLD!
+          <span aria-hidden="true">{themeMeta.icon} </span>{t('app.title')}
         </span>
         {state.phase !== 'LOBBY' ? (
-          <span className="badge badge-ink tv-season-badge">S{state.round} / 4</span>
+          <span className="badge badge-ink tv-season-badge">
+            {t('app.seasonBadgeSpaced', { round: state.round })}
+          </span>
         ) : (
           <span className={`badge ${connected ? 'badge-ink' : 'badge-alert'}`}>
-            {transport === 'OFFLINE' ? 'OFFLINE' : connected ? 'LIVE TV STAGE' : 'RECONNECTING'}
+            {transport === 'OFFLINE'
+              ? t('app.offline')
+              : connected
+                ? t('app.liveTvStage')
+                : t('app.reconnecting')}
           </span>
         )}
-        <span className="badge">{state.config.mode}</span>
+        <span className="badge">
+          {state.config.mode === 'STANDARD' ? t('app.modeStandard') : t('app.modeExpansion')}
+        </span>
       </div>
 
       <div className="tv-topbar-controls">
+        <LanguagePicker compact />
         <ViewModeSwitcher viewMode={viewMode} onChange={onChangeViewMode} compact />
         <button
           type="button"
           className="btn-sm"
           onClick={onCycleSfxMode}
           aria-pressed={sfxMode !== 'OFF'}
-          title={getSfxModeTitle(sfxMode)}
+          title={getLocalizedSfxModeTitle(sfxMode, locale)}
         >
-          {formatSfxModeLabel(sfxMode)}
+          {getLocalizedSfxModeLabel(sfxMode, locale)}
         </button>
         <button
           type="button"
@@ -163,17 +176,17 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
             unlockAudio();
             onOpenSoundboard();
           }}
-          title="Open SFX Soundboard"
+          title={t('app.openSoundboardTitle')}
         >
-          🔊 SFX
+          {t('app.sfxShort')}
         </button>
-        <button type="button" className="btn-sm" onClick={onOpenRules} title="Game Rules">
-          📖 Rules
+        <button type="button" className="btn-sm" onClick={onOpenRules} title={t('app.rules')}>
+          {t('app.rulesIcon')}
         </button>
         <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
         {state.phase !== 'LOBBY' && isHost && room.canUndo && (
           <button type="button" className="btn-sm" onClick={onUndo}>
-            Undo
+            {t('app.undo')}
           </button>
         )}
         {state.phase !== 'LOBBY' && isHost && state.activeTimer && !state.activeTimer.manualOnly && (
@@ -182,7 +195,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
             className={`btn-sm ${state.activeTimer.paused ? 'btn-primary' : ''}`}
             onClick={onTogglePause}
           >
-            {state.activeTimer.paused ? 'Resume' : 'Pause'}
+            {state.activeTimer.paused ? t('app.resume') : t('app.pause')}
           </button>
         )}
         {state.phase !== 'LOBBY' && isHost && (
@@ -190,12 +203,12 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
             type="button"
             className="btn-sm"
             onClick={() => {
-              if (window.confirm('Return all collectors to the Lobby?')) {
+              if (window.confirm(t('app.confirmLobby'))) {
                 onResetToLobby();
               }
             }}
           >
-            Lobby
+            {t('app.lobby')}
           </button>
         )}
       </div>
@@ -212,9 +225,9 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
         <div className="tv-lobby-grid">
           <section className="panel tv-qr-card" aria-label="Scan to join as phone controller">
             <span className="badge badge-accent tv-kicker-badge">
-              📱 SCAN TO JOIN AS CONTROLLER
+              {t('tv.scanControllerBadge')}
             </span>
-            <h1 className="tv-lobby-heading">Grab your phone!</h1>
+            <h1 className="tv-lobby-heading">{t('tv.grabYourPhone')}</h1>
             <div className="tv-qr-frame">
               {qrDataUrl ? (
                 <img
@@ -223,35 +236,35 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                   className="tv-qr-img"
                 />
               ) : (
-                <div className="tv-qr-placeholder">Generating QR…</div>
+                <div className="tv-qr-placeholder">{t('lobby.qrGenerating')}</div>
               )}
             </div>
             <div className="tv-join-url">{controllerJoinUrl}</div>
             <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-              Friends automatically open in <strong>Phone Controller</strong> mode. Your secret hand &amp; cash stay private on your phone!
+              {t('tv.joinHint')}
             </p>
           </section>
 
-          <section className="panel tv-roster-panel" aria-label="Seated collectors">
+          <section className="panel tv-roster-panel" aria-label={t('collectors.aria')}>
             <div className="panel-header">
-              <span style={{ fontSize: 16 }}>COLLECTORS IN ROOM</span>
+              <span style={{ fontSize: 16 }}>{t('tv.collectorsInRoom')}</span>
               <span className="badge badge-ink">
-                {room.players.length} / {room.maxPlayers} SEATED
+                {t('tv.seatedCount', { count: room.players.length, max: room.maxPlayers })}
               </span>
             </div>
 
             <div className="tv-collector-lobby-grid">
               {room.players.length === 0 ? (
-                <div className="tv-empty-slot">Waiting for players to scan in…</div>
+                <div className="tv-empty-slot">{t('tv.waitingScanIn')}</div>
               ) : (
                 room.players.map((p, idx) => (
                   <div key={p.id} className={`tv-lobby-seat ${p.connected ? '' : 'is-offline'}`}>
                     <PlayerCard joinOrder={p.joinOrder} name={p.name} active={idx === 0} />
                     <div className="flex-row" style={{ gap: 6 }}>
-                      {idx === 0 && <span className="badge badge-ink">1ST</span>}
-                      {p.isHost && <span className="badge badge-accent">HOST</span>}
-                      {p.isTestPlayer && <span className="badge">BOT</span>}
-                      {!p.connected && !p.isTestPlayer && <span className="badge badge-alert">OFF</span>}
+                      {idx === 0 && <span className="badge badge-ink">{t('app.first')}</span>}
+                      {p.isHost && <span className="badge badge-accent">{t('app.host')}</span>}
+                      {p.isTestPlayer && <span className="badge">{t('app.bot')}</span>}
+                      {!p.connected && !p.isTestPlayer && <span className="badge badge-alert">{t('app.off')}</span>}
                     </div>
                   </div>
                 ))
@@ -260,17 +273,25 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
 
             <div className="tv-lobby-settings-summary">
               <span>
-                Mode: <strong>{room.config.mode}</strong> ({room.minPlayers}–{room.maxPlayers}P)
+                {t('tv.settingsMode')}{' '}
+                <strong>
+                  {room.config.mode === 'STANDARD' ? t('app.modeStandard') : t('app.modeExpansion')}
+                </strong>{' '}
+                ({room.minPlayers}–{room.maxPlayers}P)
               </span>
               <span>
-                Start Cash: <strong>${room.config.startingCash}</strong>
+                {t('tv.settingsCash')} <strong>${room.config.startingCash}</strong>
               </span>
               <span>
-                Season Limit: <strong>{room.config.fifthCardLimit} cards</strong>
+                {t('tv.settingsLimit')} <strong>{t('tv.cardsUnit', { count: room.config.fifthCardLimit })}</strong>
               </span>
               <span>
-                Pacing:{' '}
-                <strong>{room.config.timersEnabled ? `Timed (${room.config.timerSpeed})` : 'Relaxed'}</strong>
+                {t('tv.settingsPacing')}{' '}
+                <strong>
+                  {room.config.timersEnabled
+                    ? t('tv.pacingTimed', { speed: room.config.timerSpeed })
+                    : t('tv.pacingRelaxed')}
+                </strong>
               </span>
             </div>
 
@@ -286,17 +307,17 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                   }}
                 >
                   {canStart
-                    ? `🔨 Open Season 1 (${room.players.length} Collectors)`
-                    : `Need ${room.minPlayers - room.players.length} more collector(s)`}
+                    ? t('tv.openSeason1', { count: room.players.length })
+                    : t('tv.needMoreCollectors', { count: room.minPlayers - room.players.length })}
                 </button>
               ) : (
                 <div className="flex-row" style={{ justifyContent: 'space-between', width: '100%' }}>
                   <span className="muted" style={{ fontSize: 13 }}>
-                    Start the game from the Host phone, or unlock Host here.
+                    {t('tv.hostPhoneHint')}
                   </span>
                   {!pinOpen ? (
                     <button type="button" className="btn-sm" onClick={() => setPinOpen(true)}>
-                      Host PIN
+                      {t('lobby.hostPin')}
                     </button>
                   ) : (
                     <form
@@ -317,7 +338,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                         style={{ width: 90, minHeight: 34 }}
                       />
                       <button type="submit" className="btn-sm btn-primary">
-                        Unlock
+                        {t('lobby.unlock')}
                       </button>
                     </form>
                   )}
@@ -359,7 +380,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                 <span>
                   {count} / {limit}
                 </span>
-                {isDanger && <span className="badge badge-alert">🔥 1 LEFT</span>}
+                {isDanger && <span className="badge badge-alert">{t('tv.oneLeft')}</span>}
               </div>
             </div>
           );
@@ -384,7 +405,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
             (() => {
               const result = state.lastAuctionResult!;
               const artist = ARTIST_MAP[result.lotCards[0].artist];
-              const auctionInfo = AUCTION_LABELS[result.auctionType];
+              const auctionInfo = getLocalizedAuctionInfo(result.auctionType, locale);
               const winner = state.players.find((p) => p.id === result.winnerId);
               const seller = state.players.find((p) => p.id === result.auctioneerId);
               const nextPlayer = state.players.find((p) => p.id === state.currentTurnPlayerId);
@@ -396,7 +417,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                 >
                   <div className="tv-stage-eyebrow">
                     <span className={`badge ${isNoSale ? '' : 'badge-accent'}`}>
-                      {isNoSale ? 'NO SALE' : '🔨 SOLD!'}
+                      {isNoSale ? t('badge.noSale') : t('arena.soldBadge')}
                     </span>
                     <span className="badge">
                       {auctionInfo.symbol} {auctionInfo.name}
@@ -415,7 +436,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                         {isNoSale ? '$0' : `$${result.price}`}
                       </div>
                       <div className="tv-bid-sub">
-                        <span className="muted">WINNER</span>
+                        <span className="muted">{t('arena.winner')}</span>
                         {winner ? (
                           <PlayerCard joinOrder={winner.joinOrder} name={winner.name} active />
                         ) : (
@@ -423,11 +444,11 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                         )}
                       </div>
                       <div className="tv-bid-sub">
-                        <span className="muted">PAID TO</span>
+                        <span className="muted">{t('arena.paidTo')}</span>
                         {isNoSale ? (
-                          <strong>Free (Auctioneer keeps)</strong>
+                          <strong>{t('tv.freeKeeps')}</strong>
                         ) : result.paidToBank ? (
-                          <strong>Bank</strong>
+                          <strong>{t('app.bank')}</strong>
                         ) : seller ? (
                           <PlayerCard joinOrder={seller.joinOrder} name={seller.name} />
                         ) : (
@@ -436,7 +457,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                       </div>
                       {result.hiddenBidsRevealed && (
                         <div className="last-sale-bids" style={{ marginTop: 8 }}>
-                          <span className="last-sale-bids-label">BIDS:</span>
+                          <span className="last-sale-bids-label">{t('arena.bidsLabel')}</span>
                           {state.players.map((p) => (
                             <PlayerCard
                               key={p.id}
@@ -454,10 +475,10 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                   <div className="sale-result-footer">
                     <div className="sale-result-next">
                       {state.phase === 'ROUND_SUMMARY' ? (
-                        <span>Season {state.round} complete — payouts ready!</span>
+                        <span>{t('tv.seasonCompleteReady', { round: state.round })}</span>
                       ) : nextPlayer ? (
                         <>
-                          <span className="muted">Next to choose:</span>
+                          <span className="muted">{t('arena.nextToChoose')}</span>
                           <PlayerCard joinOrder={nextPlayer.joinOrder} name={nextPlayer.name} />
                         </>
                       ) : null}
@@ -470,7 +491,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                           onAction({ type: 'CONTINUE_AFTER_AUCTION', playerId: '' })
                         }
                       >
-                        {state.phase === 'ROUND_SUMMARY' ? 'View Payouts →' : 'Next Turn →'}
+                        {state.phase === 'ROUND_SUMMARY' ? t('tv.viewPayouts') : t('arena.nextTurn')}
                       </button>
                     )}
                   </div>
@@ -492,7 +513,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
               return (
                 <>
                   <section className="panel tv-stage-card tv-pick-stage">
-                    <span className="badge badge-ink">CHOOSING NEXT PAINTING</span>
+                    <span className="badge badge-ink">{t('tv.choosingNext')}</span>
                     <div className="tv-pick-hero">
                       {picker && (
                         <PlayerCard
@@ -502,10 +523,10 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                         />
                       )}
                       <span className="muted" style={{ fontSize: 16 }}>
-                        Pick a painting from your phone!
+                        {t('tv.pickFromPhone')}
                       </span>
                     </div>
-                    <div className="turn-rail" aria-label="Clockwise turn order">
+                    <div className="turn-rail" aria-label={t('arena.turnRailAria')}>
                       {turnOrder.map((p, idx) => (
                         <React.Fragment key={p.id}>
                           {idx > 0 && (
@@ -520,7 +541,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                               joinOrder={p.joinOrder}
                               name={p.name}
                               bare
-                              suffix={idx === 0 ? '(NOW)' : idx === 1 ? '(NEXT)' : undefined}
+                              suffix={idx === 0 ? t('app.now') : idx === 1 ? t('app.next') : undefined}
                             />
                           </span>
                         </React.Fragment>
@@ -538,8 +559,8 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
               const artist = ARTIST_MAP[lotCards[0].artist];
               const auctionLabel =
                 auction.kind === 'DOUBLE_OFFER'
-                  ? AUCTION_LABELS.DOUBLE
-                  : AUCTION_LABELS[auction.kind];
+                  ? getLocalizedAuctionInfo('DOUBLE', locale)
+                  : getLocalizedAuctionInfo(auction.kind, locale);
 
               return (
                 <section
@@ -551,7 +572,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                       {auctionLabel.symbol} {auctionLabel.loudTitle}
                     </span>
                     <span className="badge badge-ink">
-                      {lotCards.length > 1 ? 'DOUBLE LOT' : 'SINGLE LOT'}
+                      {lotCards.length > 1 ? t('arena.doubleLot') : t('arena.singleLot')}
                     </span>
                   </div>
 
@@ -566,21 +587,21 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                       {auction.kind === 'OPEN' && (
                         <>
                           {auction.gavelStage === 1 && (
-                            <span className="badge badge-alert tv-gavel-stamp">GOING ONCE!</span>
+                            <span className="badge badge-alert tv-gavel-stamp">{t('arena.goingOnce')}</span>
                           )}
                           {auction.gavelStage === 2 && (
-                            <span className="badge badge-alert tv-gavel-stamp">GOING TWICE!!</span>
+                            <span className="badge badge-alert tv-gavel-stamp">{t('arena.goingTwice')}</span>
                           )}
-                          <div className="tv-bid-label">CURRENT HIGH BID</div>
+                          <div className="tv-bid-label">{t('tv.highBidLabel')}</div>
                           <div className="tv-bid-number">
-                            {auction.currentBid > 0 ? `$${auction.currentBid}` : 'OPEN'}
+                            {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
                           </div>
                           <div className="tv-bid-sub">
-                            <span className="muted">LEADER:</span>
-                            {auction.highestBidderId ? renderSup(auction.highestBidderId) : 'No bids yet'}
+                            <span className="muted">{t('arena.leader')}</span>
+                            {auction.highestBidderId ? renderSup(auction.highestBidderId) : t('arena.noBidsYet')}
                           </div>
                           <div className="tv-bid-sub">
-                            <span className="muted">SELLER:</span>
+                            <span className="muted">{t('tv.sellerLabel')}</span>
                             {renderSup(auction.auctioneerId)}
                           </div>
                         </>
@@ -588,12 +609,12 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
 
                       {auction.kind === 'ONCE_AROUND' && (
                         <>
-                          <div className="tv-bid-label">ONCE AROUND HIGH BID</div>
+                          <div className="tv-bid-label">{t('tv.onceHighBidLabel')}</div>
                           <div className="tv-bid-number">
-                            {auction.currentBid > 0 ? `$${auction.currentBid}` : 'OPEN'}
+                            {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
                           </div>
                           <div className="tv-bid-sub">
-                            <span className="muted">BIDDING:</span>
+                            <span className="muted">{t('tv.biddingLabel')}</span>
                             {renderSup(auction.turnQueue[auction.queueIndex])}
                           </div>
                           <div className="status-pills" style={{ marginTop: 8 }}>
@@ -605,7 +626,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                                 {renderSup(pid)}
                                 {auction.actions[pid]
                                   ? auction.actions[pid].type === 'PASS'
-                                    ? ' (PASS)'
+                                    ? ` ${t('arena.passTag')}`
                                     : ` ($${auction.actions[pid].amount})`
                                   : ''}
                               </span>
@@ -616,7 +637,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
 
                       {auction.kind === 'HIDDEN' && !auction.rebid && (
                         <>
-                          <div className="tv-bid-label">BLIND BIDS LOCKED</div>
+                          <div className="tv-bid-label">{t('tv.blindLockedLabel')}</div>
                           <div className="tv-bid-number">
                             {auction.submittedPlayerIds.length} / {state.players.length}
                           </div>
@@ -626,7 +647,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                               return (
                                 <span key={p.id} className={`badge ${locked ? 'badge-ink' : ''}`}>
                                   <PlayerSup joinOrder={p.joinOrder} name={p.name} />:{' '}
-                                  {locked ? '🔒 LOCKED' : '…'}
+                                  {locked ? `🔒 ${t('arena.blindLockedState')}` : '…'}
                                 </span>
                               );
                             })}
@@ -636,11 +657,11 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
 
                       {auction.kind === 'HIDDEN' && auction.rebid && (
                         <>
-                          <span className="badge badge-alert tv-gavel-stamp">TIE REBID!</span>
-                          <div className="tv-bid-label">HIGHEST REBID</div>
+                          <span className="badge badge-alert tv-gavel-stamp">{t('tv.tieRebidStamp')}</span>
+                          <div className="tv-bid-label">{t('tv.highestRebidLabel')}</div>
                           <div className="tv-bid-number">${auction.rebid.currentBid}</div>
                           <div className="tv-bid-sub">
-                            <span className="muted">TIED:</span>
+                            <span className="muted">{t('tv.tiedLabel')}</span>
                             {auction.rebid.tiedPlayerIds.map((pid) => (
                               <span key={pid} style={{ marginRight: 6 }}>
                                 {renderSup(pid)}
@@ -652,13 +673,13 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
 
                       {auction.kind === 'FIXED_PRICE' && (
                         <>
-                          <div className="tv-bid-label">FIXED PRICE</div>
+                          <div className="tv-bid-label">{t('tv.fixedPriceLabel')}</div>
                           <div className="tv-bid-number">
-                            {auction.substep === 'SET_PRICE' ? 'SET $…' : `$${auction.price}`}
+                            {auction.substep === 'SET_PRICE' ? t('tv.setPriceDots') : `$${auction.price}`}
                           </div>
                           <div className="tv-bid-sub">
                             <span className="muted">
-                              {auction.substep === 'SET_PRICE' ? 'SELLER:' : 'OFFERED TO:'}
+                              {auction.substep === 'SET_PRICE' ? t('tv.sellerLabel') : t('arena.offeredTo')}
                             </span>
                             {auction.substep === 'SET_PRICE'
                               ? renderSup(auction.auctioneerId)
@@ -672,7 +693,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                                   className={`badge ${idx === auction.queueIndex ? 'badge-ink' : ''}`}
                                 >
                                   {renderSup(pid)}
-                                  {auction.passedPlayerIds.includes(pid) ? ' (PASS)' : ''}
+                                  {auction.passedPlayerIds.includes(pid) ? ` ${t('arena.passTag')}` : ''}
                                 </span>
                               ))}
                             </div>
@@ -682,16 +703,16 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
 
                       {auction.kind === 'DOUBLE_OFFER' && (
                         <>
-                          <div className="tv-bid-label">DOUBLE PAIRING OFFER</div>
+                          <div className="tv-bid-label">{t('tv.doublePairingLabel')}</div>
                           <div className="tv-bid-number" style={{ fontSize: 'clamp(22px, 3vw, 32px)' }}>
                             {artist.name}
                           </div>
                           <div className="tv-bid-sub">
-                            <span className="muted">DECIDING:</span>
+                            <span className="muted">{t('tv.decidingLabel')}</span>
                             {renderSup(auction.offerTurnPlayerId)}
                           </div>
                           <div className="tv-bid-sub">
-                            <span className="muted">PASSED:</span>
+                            <span className="muted">{t('tv.passedLabel')}</span>
                             <strong>
                               {auction.askedPlayerIds.length} / {state.players.length}
                             </strong>
@@ -710,10 +731,10 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
         <aside className="tv-side-rail">
           <MarketBoard state={state} />
 
-          <section className="panel tv-collector-wall" aria-label="Collectors overview">
+          <section className="panel tv-collector-wall" aria-label={t('collectors.aria')}>
             <div className="panel-header">
-              <span>COLLECTORS ({state.players.length})</span>
-              {state.config.publicCash && <span className="badge">PUBLIC CASH</span>}
+              <span>{t('collectors.title', { count: state.players.length })}</span>
+              {state.config.publicCash && <span className="badge">{t('tv.publicCash')}</span>}
             </div>
             <div className="tv-collector-grid">
               {state.players.map((p) => {
@@ -738,7 +759,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                     <div className="tv-collector-art">
                       {countsByArtist.length === 0 ? (
                         <span className="muted" style={{ fontSize: 11 }}>
-                          No paintings bought this season
+                          {t('tv.noPaintingsSeason')}
                         </span>
                       ) : (
                         countsByArtist.map(({ artist, count }) => (

@@ -8,9 +8,12 @@ import { TransportMode } from '../hooks/useGameRoom';
 import { useStoredName } from '../hooks/useStoredName';
 import { getUiThemeMeta, UiThemeId } from '../hooks/useUiTheme';
 import { ActionPrompt } from '../shared/prompts';
-import { formatSfxModeLabel, getSfxModeTitle, SfxMode } from '../shared/sfxCues';
+import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle, TranslationKey } from '../i18n';
+import { useI18n } from '../i18n/I18nContext';
+import { SfxMode } from '../shared/sfxCues';
 import { ViewMode } from '../shared/viewMode';
 import { ActionPromptBanner } from './ActionPromptBanner';
+import { LanguagePicker } from './LanguagePicker';
 import { LobbyQrCard } from './LobbyQrCard';
 import { PlayerCard } from './PlayerChip';
 import { ThemePicker } from './ThemePicker';
@@ -69,6 +72,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onClearArt,
   onStartGame,
 }) => {
+  const { locale, t } = useI18n();
   const themeMeta = getUiThemeMeta(theme);
   const { name: nameInput, setName: setNameInput, saveName } = useStoredName();
   const [pinOpen, setPinOpen] = useState(false);
@@ -139,7 +143,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       const targetArtist = artArtist === 'ALL' ? undefined : (artArtist as ArtistId);
       onUploadArt(targetArtist, processed);
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Failed to process images.');
+      setUploadError(err instanceof Error ? err.message : t('lobby.failedProcessImages'));
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -160,9 +164,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      setPackStatus(`Exported ${room.customArt.length} artwork${room.customArt.length === 1 ? '' : 's'} to JSON.`);
+      setPackStatus(t('lobby.exportedPack', { count: room.customArt.length }));
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Failed to export art pack.');
+      setUploadError(err instanceof Error ? err.message : t('lobby.failedExportPack'));
     }
   };
 
@@ -182,12 +186,16 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       for (const group of groupArtByArtist(parsed.items)) {
         onUploadArt(group.artistId, group.images);
       }
-      const skippedNote = parsed.skipped > 0 ? ` (${parsed.skipped} skipped)` : '';
+      const skippedNote = parsed.skipped > 0 ? t('lobby.skippedSuffix', { count: parsed.skipped }) : '';
       setPackStatus(
-        `Imported "${parsed.packName}" — ${parsed.items.length} artwork${parsed.items.length === 1 ? '' : 's'}${skippedNote}.`
+        t('lobby.importedPack', {
+          name: parsed.packName,
+          count: parsed.items.length,
+          skipped: skippedNote,
+        })
       );
     } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Failed to read art pack file.');
+      setUploadError(err instanceof Error ? err.message : t('lobby.failedReadPack'));
     } finally {
       e.target.value = '';
     }
@@ -199,13 +207,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         <div className="lobby-head">
           <div className="lobby-head-title">
             <h1 className="lobby-title">
-              <span aria-hidden="true">{themeMeta.icon} </span>ONCE, TWICE, SOLD!
+              <span aria-hidden="true">{themeMeta.icon} </span>{t('app.title')}
             </h1>
             <p className="lobby-subtitle">
               {room.roomName} · {themeMeta.label}
             </p>
           </div>
           <div className="lobby-head-theme">
+            <LanguagePicker />
             <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
           </div>
         </div>
@@ -215,9 +224,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             className="btn-sm"
             onClick={onCycleSfxMode}
             aria-pressed={sfxMode !== 'OFF'}
-            title={getSfxModeTitle(sfxMode)}
+            title={getLocalizedSfxModeTitle(sfxMode, locale)}
           >
-            {formatSfxModeLabel(sfxMode)}
+            {getLocalizedSfxModeLabel(sfxMode, locale)}
           </button>
           <button
             type="button"
@@ -226,20 +235,24 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               unlockAudio();
               onOpenSoundboard();
             }}
-            title="Audition all sound effects and tabletop foley"
+            title={t('app.auditionSfxTitle')}
           >
-            🔊 Test SFX
+            {t('app.testSfxFull')}
           </button>
           <button
             type="button"
             className="btn-sm"
             onClick={onOpenRules}
-            title="How to play Once, Twice, Sold!"
+            title={t('app.openRulesLobbyTitle')}
           >
-            📖 Rules
+            {t('app.rulesIcon')}
           </button>
           <span className={`badge ${connected ? 'badge-ink' : 'badge-alert'}`}>
-            {transport === 'OFFLINE' ? 'OFFLINE LOCAL' : connected ? 'LIVE ROOM' : 'CONNECTING...'}
+            {transport === 'OFFLINE'
+              ? t('app.offlineLocal')
+              : connected
+                ? t('app.liveRoom')
+                : t('app.connecting')}
           </span>
         </div>
 
@@ -262,38 +275,46 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           <form onSubmit={handleJoinSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div>
               <label className="field-label" htmlFor="player-name">
-                Collector Name
+                {t('lobby.collectorName')}
               </label>
               <input
                 id="player-name"
                 type="text"
                 maxLength={20}
-                placeholder="e.g. ALEX"
+                placeholder={t('lobby.namePlaceholder')}
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 autoFocus
               />
             </div>
             <button type="submit" className="btn-primary" disabled={!nameInput.trim() || !connected}>
-              Enter Gallery
+              {t('lobby.enterGallery')}
             </button>
           </form>
         ) : (
           <div>
             <div className="panel-header">
-              <span>Waiting for Host to Open Auction</span>
+              <span>{t('lobby.waitingForHost')}</span>
               <span className="badge">
-                {room.players.length}/{room.maxPlayers} SEATS
+                {t('lobby.seatsCount', { count: room.players.length, max: room.maxPlayers })}
               </span>
             </div>
             <p className="muted" style={{ margin: '0 0 10px', fontSize: 11 }}>
-              MODE: <strong>{room.config.mode}</strong> ({room.minPlayers}–{room.maxPlayers}P) · START CASH: $
-              {room.config.startingCash} · LIMIT: {room.config.fifthCardLimit} CARDS · ART:{' '}
-              {room.customArtCount > 0 ? `${room.customArtCount} CUSTOM` : 'GEOMETRIC PLACEHOLDERS'}
+              {t('lobby.summaryLine', {
+                mode: room.config.mode === 'STANDARD' ? t('app.modeStandard') : t('app.modeExpansion'),
+                min: room.minPlayers,
+                max: room.maxPlayers,
+                cash: room.config.startingCash,
+                limit: room.config.fifthCardLimit,
+                art:
+                  room.customArtCount > 0
+                    ? t('lobby.artCustom', { count: room.customArtCount })
+                    : t('lobby.artPlaceholder'),
+              })}
             </p>
             {viewMode === 'CONTROLLER' && (
               <div className="controller-lobby-callout">
-                ✅ You’re seated! Look up at the TV 📺 while Host starts the game.
+                {t('lobby.controllerSeatedCallout')}
               </div>
             )}
           </div>
@@ -309,7 +330,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               className="muted"
               style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.06em' }}
             >
-              PLAYER TAGS (P1..PN)
+              {t('lobby.playerTags')}
             </span>
             {isHost && room.players.length >= 2 && (
               <button
@@ -325,7 +346,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   onReorderPlayers(ids);
                 }}
               >
-                🎲 Randomize Order
+                {t('lobby.randomizeOrder')}
               </button>
             )}
           </div>
@@ -333,7 +354,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         <div className="roster-list">
           {room.players.length === 0 ? (
             <div className="roster-item muted" style={{ justifyContent: 'center' }}>
-              No collectors seated yet.
+              {t('lobby.noCollectors')}
             </div>
           ) : (
             room.players.map((p, idx) => {
@@ -347,15 +368,15 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 <div key={p.id} className="roster-item">
                   <div className="flex-row" style={{ gap: 6 }}>
                     {idx === 0 && (
-                      <span className="badge badge-accent" title="Opens Season 1">
-                        1ST
+                      <span className="badge badge-accent" title={t('lobby.opensSeason1Title')}>
+                        {t('app.first')}
                       </span>
                     )}
                     <PlayerCard joinOrder={p.joinOrder} name={p.name} />
-                    {p.id === playerId && <span className="badge badge-ink">YOU</span>}
-                    {p.isHost && <span className="badge badge-accent">HOST</span>}
-                    {p.isTestPlayer && <span className="badge">BOT</span>}
-                    {!p.connected && <span className="badge badge-alert">OFFLINE</span>}
+                    {p.id === playerId && <span className="badge badge-ink">{t('app.you')}</span>}
+                    {p.isHost && <span className="badge badge-accent">{t('app.host')}</span>}
+                    {p.isTestPlayer && <span className="badge">{t('app.bot')}</span>}
+                    {!p.connected && <span className="badge badge-alert">{t('app.offline')}</span>}
                   </div>
                   {isHost && (
                     <div className="roster-order-btns">
@@ -366,7 +387,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                             className="btn-sm"
                             style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
                             disabled={idx === 0}
-                            title="Move earlier in clockwise seat order"
+                            title={t('lobby.moveEarlierTitle')}
                             aria-label={`Move ${p.name} up`}
                             onClick={() => swapWith(idx - 1)}
                           >
@@ -377,7 +398,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                             className="btn-sm"
                             style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
                             disabled={idx === room.players.length - 1}
-                            title="Move later in clockwise seat order"
+                            title={t('lobby.moveLaterTitle')}
                             aria-label={`Move ${p.name} down`}
                             onClick={() => swapWith(idx + 1)}
                           >
@@ -390,7 +411,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                         className="btn-sm btn-danger"
                         onClick={() => onRemovePlayer(p.id)}
                       >
-                        Remove
+                        {t('lobby.remove')}
                       </button>
                     </div>
                   )}
@@ -421,12 +442,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               onChangeTransport(transport === 'ONLINE' ? 'OFFLINE' : 'ONLINE');
             }}
           >
-            {transport === 'ONLINE' ? 'Switch to Offline Sandbox' : 'Switch to Live WebSocket Room'}
+            {transport === 'ONLINE' ? t('lobby.switchOffline') : t('lobby.switchOnline')}
           </button>
 
           {!isHost && transport === 'ONLINE' && (
             <button type="button" className="btn-sm" onClick={() => setPinOpen((v) => !v)}>
-              Host PIN
+              {t('lobby.hostPin')}
             </button>
           )}
         </div>
@@ -435,12 +456,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           <form onSubmit={handlePinSubmit} className="bid-row" style={{ marginTop: 10 }}>
             <input
               type="password"
-              placeholder="Enter Host PIN (default 1234)"
+              placeholder={t('lobby.hostPinPlaceholder')}
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
             />
             <button type="submit" className="btn-primary">
-              Unlock
+              {t('lobby.unlock')}
             </button>
           </form>
         )}
@@ -449,8 +470,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         {isHost && (
           <div className="host-section">
             <div className="panel-header">
-              <span>Host Console</span>
-              <span className="badge badge-accent">UNLOCKED</span>
+              <span>{t('lobby.hostConsole')}</span>
+              <span className="badge badge-accent">{t('lobby.unlocked')}</span>
             </div>
 
             <div className="flex-row" style={{ marginBottom: 10 }}>
@@ -459,20 +480,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 className={`btn-sm ${room.config.mode === 'STANDARD' ? 'btn-primary' : ''}`}
                 onClick={() => onUpdateConfig({ mode: 'STANDARD' })}
               >
-                Standard (3–5P)
+                {t('lobby.standardRange')}
               </button>
               <button
                 type="button"
                 className={`btn-sm ${room.config.mode === 'EXPANSION' ? 'btn-primary' : ''}`}
                 onClick={() => onUpdateConfig({ mode: 'EXPANSION' })}
               >
-                Expansion (3–10P Exp.)
+                {t('lobby.expansionRange')}
               </button>
             </div>
 
             <div className="config-grid">
               <div>
-                <label className="field-label">Starting Cash ($)</label>
+                <label className="field-label">{t('lobby.startingCash')}</label>
                 <input
                   type="number"
                   min={0}
@@ -482,7 +503,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 />
               </div>
               <div>
-                <label className="field-label">Round-End Limit</label>
+                <label className="field-label">{t('lobby.roundEndLimit')}</label>
                 <input
                   type="number"
                   min={3}
@@ -492,14 +513,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 />
               </div>
               <div>
-                <label className="field-label">Deck Copies</label>
+                <label className="field-label">{t('lobby.deckCopies')}</label>
                 <select
                   value={room.config.deckMultiplier}
                   onChange={(e) => onUpdateConfig({ deckMultiplier: Number(e.target.value) })}
                 >
-                  <option value={1}>1× (70 cards)</option>
-                  <option value={2}>2× (140 cards)</option>
-                  <option value={3}>3× (210 cards)</option>
+                  <option value={1}>{t('lobby.deckOption1')}</option>
+                  <option value={2}>{t('lobby.deckOption2')}</option>
+                  <option value={3}>{t('lobby.deckOption3')}</option>
                 </select>
               </div>
             </div>
@@ -512,14 +533,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   onUpdateConfig({ timersEnabled: false, autoAdvanceSeasonSummary: false })
                 }
               >
-                Relaxed Table (Untimed)
+                {t('lobby.relaxedTable')}
               </button>
               <button
                 type="button"
                 className={`btn-sm ${room.config.timersEnabled ? 'btn-primary' : ''}`}
                 onClick={() => onUpdateConfig({ timersEnabled: true })}
               >
-                Timed Party
+                {t('lobby.timedParty')}
               </button>
             </div>
 
@@ -530,7 +551,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   checked={room.hotSeatEnabled}
                   onChange={(e) => onUpdateConfig(undefined, e.target.checked)}
                 />
-                Hot-Seat Test Bar (control seats)
+                {t('lobby.hotSeatToggle')}
               </label>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
                 <input
@@ -538,7 +559,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   checked={room.config.publicCash}
                   onChange={(e) => onUpdateConfig({ publicCash: e.target.checked })}
                 />
-                Public Cash (house rule)
+                {t('lobby.publicCashToggle')}
               </label>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
                 <input
@@ -546,7 +567,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   checked={room.config.timersEnabled}
                   onChange={(e) => onUpdateConfig({ timersEnabled: e.target.checked })}
                 />
-                Step Timers & Announcements
+                {t('lobby.timersToggle')}
               </label>
               <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer' }}>
                 <input
@@ -554,22 +575,22 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   checked={Boolean(room.config.botAutoPlay)}
                   onChange={(e) => onUpdateConfig({ botAutoPlay: e.target.checked })}
                 />
-                Bot Auto-Play
+                {t('lobby.botAutoPlayToggle')}
               </label>
             </div>
 
             {room.config.timersEnabled && (
               <div className="config-grid" style={{ marginTop: 4, marginBottom: 8 }}>
                 <div>
-                  <label className="field-label">Timer Speed</label>
+                  <label className="field-label">{t('lobby.timerSpeed')}</label>
                   <select
                     value={room.config.timerSpeed}
                     onChange={(e) =>
                       onUpdateConfig({ timerSpeed: e.target.value as GameConfig['timerSpeed'] })
                     }
                   >
-                    <option value="NORMAL">Normal (30s pick / 10–25s bid / 14s summary)</option>
-                    <option value="FAST">Fast Test (15s pick / 5–12.5s bid / 7s summary)</option>
+                    <option value="NORMAL">{t('lobby.timerNormal')}</option>
+                    <option value="FAST">{t('lobby.timerFast')}</option>
                   </select>
                 </div>
                 <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, cursor: 'pointer', alignSelf: 'end', minHeight: 44 }}>
@@ -580,7 +601,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       onUpdateConfig({ autoAdvanceSeasonSummary: e.target.checked })
                     }
                   />
-                  Auto-Advance Season Summary (14s)
+                  {t('lobby.autoAdvanceSummary')}
                 </label>
               </div>
             )}
@@ -592,17 +613,17 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 disabled={room.players.length >= room.maxPlayers}
                 onClick={() => onAddTestPlayer()}
               >
-                + Add Test Player
+                {t('lobby.addTestPlayer')}
               </button>
               <span className="muted" style={{ fontSize: 11 }}>
-                Need {room.minPlayers}–{room.maxPlayers} players to start
+                {t('lobby.needPlayersHint', { min: room.minPlayers, max: room.maxPlayers })}
               </span>
             </div>
 
             {/* Pre-game Custom Art & Preset Packs */}
             <div style={{ border: '2px solid var(--ink)', borderRadius: 14, padding: 12, background: 'var(--bg)', marginBottom: 12 }}>
               <div className="panel-header">
-                <span>Art Deck & Custom Uploads ({room.customArtCount}/70)</span>
+                <span>{t('lobby.artDeckHeader', { count: room.customArtCount })}</span>
                 <div className="flex-row" style={{ gap: 6 }}>
                   <input
                     ref={importPackInputRef}
@@ -616,7 +637,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     className="btn-sm"
                     onClick={() => importPackInputRef.current?.click()}
                   >
-                    ⬆ Import Pack
+                    {t('lobby.importPack')}
                   </button>
                   {room.customArt.length > 0 && (
                     <button
@@ -624,18 +645,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       className="btn-sm"
                       onClick={handleExportPack}
                     >
-                      ⬇ Export Pack
+                      {t('lobby.exportPack')}
                     </button>
                   )}
                   {room.customArtCount > 0 && (
                     <button type="button" className="btn-sm btn-danger" onClick={onClearArt}>
-                      Clear Art
+                      {t('lobby.clearArt')}
                     </button>
                   )}
                 </div>
               </div>
               <div style={{ marginBottom: 8 }}>
-                <label className="field-label">Preset Art Pack (Host)</label>
+                <label className="field-label">{t('lobby.presetArtPack')}</label>
                 <select
                   value={room.config.artPackId ?? 'classic_geo'}
                   onChange={(e) =>
@@ -644,28 +665,28 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 >
                   {ART_PACKS.map((pack) => (
                     <option key={pack.id} value={pack.id}>
-                      {pack.label} — {pack.description}
+                      {t(`artPack.${pack.id}.label` as TranslationKey)} — {t(`artPack.${pack.id}.desc` as TranslationKey)}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="muted" style={{ fontSize: 10, marginBottom: 8 }}>
-                12 Crimson Vale · 13 Sora Ren · 14 Mina Verde · 15 Otis Vance · 16 Nyx Moreau = 70 cards (Expansion uses 2× copies)
+                {t('lobby.artDistributionNote')}
               </div>
               <div className="config-grid">
                 <div>
-                  <label className="field-label">Assign Uploads To</label>
+                  <label className="field-label">{t('lobby.assignUploadsTo')}</label>
                   <select value={artArtist} onChange={(e) => setArtArtist(e.target.value)}>
-                    <option value="ALL">All Artists (Auto-distribute)</option>
+                    <option value="ALL">{t('lobby.allArtistsAuto')}</option>
                     {ARTISTS.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} ({a.baseCount} cards)
+                        {t('lobby.artistCardsOption', { name: a.name, count: a.baseCount })}
                       </option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <label className="field-label">Upload Images (auto-resized)</label>
+                  <label className="field-label">{t('lobby.uploadImages')}</label>
                   <input
                     type="file"
                     accept="image/*"
@@ -676,7 +697,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   />
                 </div>
               </div>
-              {uploading && <p className="muted" style={{ fontSize: 11, margin: '4px 0 0' }}>Compressing images...</p>}
+              {uploading && <p className="muted" style={{ fontSize: 11, margin: '4px 0 0' }}>{t('lobby.compressing')}</p>}
               {packStatus && <p className="muted" style={{ fontSize: 11, margin: '4px 0 0' }}>{packStatus}</p>}
               {uploadError && <p style={{ fontSize: 11, color: '#991b1b', margin: '4px 0 0' }}>{uploadError}</p>}
               {room.customArt.length > 0 && (
@@ -700,7 +721,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 onStartGame();
               }}
             >
-              Start Auction Game ({room.players.length}P)
+              {t('lobby.startGame', { count: room.players.length })}
             </button>
           </div>
         )}
