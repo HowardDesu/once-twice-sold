@@ -256,6 +256,12 @@ describe('i18n dictionaries & helpers', () => {
     expect(localizeNotice('Max 5 players for STANDARD mode.', 'zh-CN')).toBe(
       '标准模式最多支持 5 位玩家。'
     );
+    expect(localizeNotice('Reindexed seats to P1..P3.', 'zh-CN')).toBe(
+      '已将座位编号重排为 P1..P3。'
+    );
+    expect(localizeNotice('Reindexed seats to P1..P3.', 'ja')).toBe(
+      '席番号を P1..P3 に振り直しました。'
+    );
     // English passes through unchanged
     expect(localizeLogText('[1] Alice bids $20.', 'en')).toBe('[1] Alice bids $20.');
     expect(localizeNotice('Incorrect Host PIN.', 'en')).toBe('Incorrect Host PIN.');

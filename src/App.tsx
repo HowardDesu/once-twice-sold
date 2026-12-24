@@ -202,6 +202,7 @@ export const App: React.FC = () => {
           onAddTestPlayer={room.addTestPlayer}
           onRemovePlayer={room.removePlayer}
           onReorderPlayers={room.reorderPlayers}
+          onReindexPlayers={room.reindexPlayers}
           onUploadArt={room.uploadArt}
           onClearArt={room.clearArt}
           onStartGame={room.startGame}
@@ -420,7 +421,7 @@ export const App: React.FC = () => {
                   setMobileTab('HAND');
                 }}
               >
-                {t('tabs.hand', { count: activePlayer?.hand.length ?? 0 })}
+                {t('tabs.hand', { count: activePlayer?.handCount ?? 0 })}
               </button>
               <button
                 type="button"

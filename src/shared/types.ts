@@ -365,6 +365,7 @@ export type ClientMessage =
   | { type: 'HOST_ADD_TEST_PLAYER'; name?: string }
   | { type: 'HOST_REMOVE_PLAYER'; playerId: string }
   | { type: 'HOST_REORDER_PLAYERS'; playerIds: string[] }
+  | { type: 'HOST_REINDEX_PLAYERS' }
   | { type: 'HOST_UNDO' }
   | { type: 'HOST_UPLOAD_ART'; artistId?: ArtistId; images: Array<{ id: string; title: string; dataUrl: string }> }
   | { type: 'HOST_CLEAR_ART' }

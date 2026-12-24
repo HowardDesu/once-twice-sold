@@ -83,6 +83,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
     );
   }
 
+  const isHandHidden = activePlayer.hand.length === 0 && activePlayer.handCount > 0;
   const selectedCard = selectedCardId
     ? sortedHand.find((c) => c.id === selectedCardId) ?? null
     : null;
@@ -120,7 +121,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
     <section className={`panel ${hiddenOnMobile ? 'tab-hidden-mobile' : ''}`} aria-label={t('hand.aria')}>
       <div className="panel-header">
         <span>
-          {t('hand.title', { name: activePlayer.name, count: activePlayer.hand.length })}
+          {t('hand.title', { name: activePlayer.name, count: activePlayer.handCount })}
         </span>
         {isMyCardPlayTurn && <span className="badge badge-ink">{t('hand.selectCard')}</span>}
         {isLockedCardPlay && <span className="badge">[{t('app.locked')}]</span>}
@@ -134,31 +135,33 @@ export const HandPanel: React.FC<HandPanelProps> = ({
         </div>
       )}
 
-      <div className="filter-pills">
-        <button
-          type="button"
-          className={`btn-sm ${filter === 'ALL' ? 'btn-primary' : ''}`}
-          onClick={() => setFilter('ALL')}
-        >
-          {t('hand.allCount', { count: activePlayer.hand.length })}
-        </button>
-        {ARTISTS.map((a) => {
-          const count = activePlayer.hand.filter((c) => c.artist === a.id).length;
-          if (count === 0) return null;
-          return (
-            <button
-              key={a.id}
-              type="button"
-              className={`btn-sm ${filter === a.id ? 'btn-primary' : ''}`}
-              onClick={() => setFilter(a.id)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-            >
-              <span className="color-pip" style={{ background: a.accentColor }} />
-              {a.shortName} ({count})
-            </button>
-          );
-        })}
-      </div>
+      {!isHandHidden && (
+        <div className="filter-pills">
+          <button
+            type="button"
+            className={`btn-sm ${filter === 'ALL' ? 'btn-primary' : ''}`}
+            onClick={() => setFilter('ALL')}
+          >
+            {t('hand.allCount', { count: activePlayer.hand.length })}
+          </button>
+          {ARTISTS.map((a) => {
+            const count = activePlayer.hand.filter((c) => c.artist === a.id).length;
+            if (count === 0) return null;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                className={`btn-sm ${filter === a.id ? 'btn-primary' : ''}`}
+                onClick={() => setFilter(a.id)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              >
+                <span className="color-pip" style={{ background: a.accentColor }} />
+                {a.shortName} ({count})
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {selectedCard && selectedArtist && selectedAuction && (
         <div
@@ -222,7 +225,11 @@ export const HandPanel: React.FC<HandPanelProps> = ({
         </div>
       )}
 
-      {sortedHand.length === 0 ? (
+      {isHandHidden ? (
+        <div className="muted" style={{ padding: '14px 4px' }}>
+          {t('hand.hiddenCards', { count: activePlayer.handCount })}
+        </div>
+      ) : sortedHand.length === 0 ? (
         <div className="muted" style={{ padding: '14px 4px' }}>
           {t('hand.empty')}
         </div>

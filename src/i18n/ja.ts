@@ -226,6 +226,8 @@ export const JA_DICT: TranslationDict = {
   'lobby.controllerSeatedCallout': '✅ 着席完了！ホストが開始するまで TV 📺 を見てお待ちください。',
   'lobby.playerTags': 'プレイヤータグ（P1..PN）',
   'lobby.randomizeOrder': '🎲 席順シャッフル',
+  'lobby.reindexTags': '🔢 P1..P{count} 振り直し',
+  'lobby.reindexTagsTitle': '現在の席順に合わせてP1から連番を振り直す',
   'lobby.noCollectors': 'まだ参加者がいません。',
   'lobby.opensSeason1Title': 'シーズン1の最初の出品者',
   'lobby.moveEarlierTitle': '時計回りで前へ移動',
@@ -403,6 +405,7 @@ export const JA_DICT: TranslationDict = {
   'hand.endSeasonBtn': 'シーズン終了（競りなし）',
   'hand.playCard': 'このカードを出す',
   'hand.empty': '手札がありません。',
+  'hand.hiddenCards': '手札は非公開です（{count}枚）— BOTの手札を見るにはロビーでホットシートを有効にしてください。',
 
   // Market Board
   'market.title': '相場ボード // 同数は左から優先',

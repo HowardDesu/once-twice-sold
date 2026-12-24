@@ -48,6 +48,7 @@ type OfflineAction =
   | { type: 'ADD_TEST_PLAYER'; name?: string }
   | { type: 'REMOVE_PLAYER'; playerId: string }
   | { type: 'REORDER_PLAYERS'; playerIds: string[] }
+  | { type: 'REINDEX_PLAYERS' }
   | { type: 'UPLOAD_ART'; artistId?: ArtistId; images: Array<{ id: string; title: string; dataUrl: string }> }
   | { type: 'CLEAR_ART' }
   | { type: 'START_GAME' }
@@ -131,9 +132,11 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
     }
     case 'REMOVE_PLAYER': {
       if (action.playerId === state.myPlayerId) return state;
+      const remaining = state.lobbyPlayers.filter((p) => p.id !== action.playerId);
       return {
         ...state,
-        lobbyPlayers: state.lobbyPlayers.filter((p) => p.id !== action.playerId),
+        lobbyPlayers: remaining,
+        ...(remaining.length === 0 ? { nextJoinOrder: 1, testSeq: 1 } : {}),
       };
     }
     case 'REORDER_PLAYERS': {
@@ -154,6 +157,28 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
       return {
         ...state,
         lobbyPlayers: reordered as OfflineState['lobbyPlayers'],
+        error: null,
+      };
+    }
+    case 'REINDEX_PLAYERS': {
+      if (state.game.phase !== 'LOBBY') {
+        return { ...state, error: 'Can only reindex player tags in the lobby.' };
+      }
+      const reindexed = state.lobbyPlayers.map((p, idx) => ({
+        ...p,
+        joinOrder: idx + 1,
+      }));
+      const maxBotNum = reindexed.reduce((max, p) => {
+        if (!p.isTestPlayer) return max;
+        const m = p.name.match(/^Bot (\d+)$/i);
+        return m ? Math.max(max, Number(m[1])) : max;
+      }, 0);
+      return {
+        ...state,
+        lobbyPlayers: reindexed,
+        nextJoinOrder: reindexed.length + 1,
+        testSeq: maxBotNum + 1,
+        info: reindexed.length > 0 ? `Reindexed seats to P1..P${reindexed.length}.` : null,
         error: null,
       };
     }
@@ -275,6 +300,7 @@ export interface UseGameRoomResult {
   addTestPlayer: (name?: string) => void;
   removePlayer: (playerId: string) => void;
   reorderPlayers: (playerIds: string[]) => void;
+  reindexPlayers: () => void;
   uploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
   clearArt: () => void;
   startGame: () => void;
@@ -583,8 +609,18 @@ export function useGameRoom(): UseGameRoomResult {
     return () => window.clearTimeout(id);
   }, [isOffline, offline.game]);
 
-  // Keep activeSeatId valid
+  const canSwitchSeats =
+    effectiveIsHost &&
+    (isOffline ||
+      effectiveRoom.hotSeatEnabled ||
+      (effectiveState.players.some((p) => p.isTestPlayer) && !effectiveState.config.botAutoPlay));
+
+  // Keep activeSeatId valid (do not auto-attach unseated Host to Seat 1 when watching bots)
   useEffect(() => {
+    if (!canSwitchSeats) {
+      setActiveSeatId(effectivePlayerId);
+      return;
+    }
     if (effectiveState.players.length === 0) {
       setActiveSeatId(null);
       return;
@@ -593,13 +629,7 @@ export function useGameRoom(): UseGameRoomResult {
       return;
     }
     setActiveSeatId(effectivePlayerId ?? effectiveState.players[0].id);
-  }, [effectiveState.players, effectivePlayerId, activeSeatId]);
-
-  const canSwitchSeats =
-    effectiveIsHost &&
-    (isOffline ||
-      effectiveRoom.hotSeatEnabled ||
-      effectiveState.players.some((p) => p.isTestPlayer));
+  }, [canSwitchSeats, effectiveState.players, effectivePlayerId, activeSeatId]);
 
   return {
     transport,
@@ -643,6 +673,10 @@ export function useGameRoom(): UseGameRoomResult {
     reorderPlayers: (playerIds: string[]) => {
       if (isOffline) dispatchOffline({ type: 'REORDER_PLAYERS', playerIds });
       else sendWs({ type: 'HOST_REORDER_PLAYERS', playerIds });
+    },
+    reindexPlayers: () => {
+      if (isOffline) dispatchOffline({ type: 'REINDEX_PLAYERS' });
+      else sendWs({ type: 'HOST_REINDEX_PLAYERS' });
     },
     uploadArt: (artistId, images) => {
       if (isOffline) dispatchOffline({ type: 'UPLOAD_ART', artistId, images });
