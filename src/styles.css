@@ -4029,6 +4029,557 @@ button.rules-step-dot.active:hover:not(:disabled) {
 }
 
 /* =====================================================================
+   VIEW MODE SWITCHER, TV BIG SCREEN & PHONE CONTROLLER
+   ===================================================================== */
+.view-mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-pill);
+  background: var(--surface-alt);
+}
+
+.view-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 800;
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.view-mode-switcher.is-compact .view-mode-btn {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+
+button.view-mode-btn:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--ink);
+  transform: none;
+  box-shadow: none;
+}
+
+.view-mode-btn.active,
+button.view-mode-btn.active:hover:not(:disabled) {
+  background: var(--ink);
+  color: var(--on-ink);
+  border-color: var(--ink);
+  transform: none;
+  box-shadow: none;
+}
+
+.controller-lobby-callout {
+  margin-top: 8px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--ink);
+  background: var(--surface-mint);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* TV Big Screen Shell */
+.tv-shell {
+  min-height: 100vh;
+  padding: 12px 16px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tv-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-lg);
+  background: var(--topbar-bg);
+  box-shadow: var(--shadow);
+}
+
+.tv-topbar-brand {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tv-brand-title {
+  font-family: var(--font-display);
+  font-size: clamp(18px, 2.1vw, 26px);
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.tv-season-badge {
+  font-size: 14px;
+  padding: 4px 12px;
+}
+
+.tv-topbar-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* TV Lobby */
+.tv-lobby-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(300px, 420px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.tv-qr-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 14px;
+  padding: 24px;
+}
+
+.tv-kicker-badge {
+  font-size: 12px;
+  padding: 4px 12px;
+}
+
+.tv-lobby-heading {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 34px);
+  font-weight: 900;
+}
+
+.tv-qr-frame {
+  padding: 12px;
+  border: 3px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  box-shadow: var(--shadow);
+}
+
+.tv-qr-img {
+  display: block;
+  width: 240px;
+  height: 240px;
+}
+
+.tv-qr-placeholder {
+  width: 240px;
+  height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.tv-join-url {
+  font-family: var(--font-mono, monospace);
+  font-size: 13px;
+  font-weight: 700;
+  word-break: break-all;
+  padding: 6px 10px;
+  border: 2px dashed var(--divider-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+
+.tv-roster-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px;
+}
+
+.tv-collector-lobby-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+.tv-lobby-seat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  box-shadow: 0 3px 0 var(--divider);
+}
+
+.tv-lobby-seat.is-offline {
+  opacity: 0.6;
+}
+
+.tv-empty-slot {
+  grid-column: 1 / -1;
+  padding: 28px;
+  text-align: center;
+  border: 2px dashed var(--divider-strong);
+  border-radius: var(--radius-md);
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.tv-lobby-settings-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 2px dashed var(--divider-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  font-size: 13px;
+}
+
+.tv-lobby-host-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tv-start-btn {
+  width: 100%;
+  min-height: 48px;
+  font-size: 16px;
+}
+
+/* TV Live Stage */
+.tv-artist-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.tv-artist-pill {
+  padding: 8px 12px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 2px 0 var(--divider);
+}
+
+.tv-artist-pill.is-danger {
+  background: var(--surface-blush);
+  border-color: var(--danger-border);
+  animation: tvDangerPulse 1.4s ease-in-out infinite;
+}
+
+.tv-artist-pill-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.tv-artist-pill-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+@keyframes tvDangerPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.25);
+  }
+}
+
+.tv-stage-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(320px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.tv-main-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tv-prompt-scale .prompt-headline {
+  font-size: clamp(18px, 2.2vw, 26px);
+}
+
+.tv-stage-card {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tv-sold-stage.is-sold {
+  background: var(--surface-mint);
+}
+
+.tv-sold-stage.is-no-sale {
+  background: var(--surface-alt);
+}
+
+.tv-stage-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tv-auction-title {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 2.8vw, 34px);
+  font-weight: 900;
+  letter-spacing: 0.03em;
+}
+
+.tv-easel-hero {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.tv-easel-cards {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tv-bid-callout {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.tv-bid-label {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.tv-bid-number {
+  font-family: var(--font-display);
+  font-size: clamp(38px, 5.2vw, 66px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.tv-bid-sub {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.tv-gavel-stamp {
+  font-size: 14px;
+  padding: 4px 12px;
+}
+
+.tv-pick-stage {
+  align-items: center;
+  text-align: center;
+  padding: 26px 20px;
+}
+
+.tv-pick-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.tv-side-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tv-collector-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tv-collector-card {
+  padding: 9px 11px;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tv-collector-card.is-turn {
+  background: var(--surface-butter);
+  border-color: var(--accent);
+}
+
+.tv-collector-art {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tv-art-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--ink);
+  background: var(--surface);
+}
+
+/* Phone Controller Mode */
+.controller-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.controller-topbar {
+  gap: 6px;
+}
+
+.controller-topbar-actions {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.controller-main {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 720px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.controller-tv-nudge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 14px 12px;
+  background: var(--surface-alt);
+}
+
+.controller-tv-nudge-title {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.controller-peek-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.controller-peek-toggle {
+  width: 100%;
+}
+
+/* Dark theme overrides for TV / Controller / Switcher */
+[data-theme='pixel'] .view-mode-btn {
+  color: #f1f5f9;
+}
+
+[data-theme='pixel'] .view-mode-btn.active,
+[data-theme='pixel'] button.view-mode-btn.active:hover:not(:disabled) {
+  background: var(--ink);
+  color: #0f172a;
+}
+
+[data-theme='pixel'] .tv-brand-title,
+[data-theme='pixel'] .tv-auction-title,
+[data-theme='pixel'] .tv-bid-number {
+  color: #fde047;
+}
+
+[data-theme='pixel'] .controller-lobby-callout {
+  background: #163b32;
+  color: #d1fae5;
+}
+
+[data-theme='deco'] .view-mode-btn {
+  color: #f4efe2;
+}
+
+[data-theme='deco'] .view-mode-btn.active,
+[data-theme='deco'] button.view-mode-btn.active:hover:not(:disabled) {
+  background: var(--ink);
+  color: #11131a;
+}
+
+[data-theme='deco'] .tv-brand-title,
+[data-theme='deco'] .tv-auction-title,
+[data-theme='deco'] .tv-bid-number {
+  font-family: 'Cinzel', Georgia, serif;
+  color: #f3d678;
+}
+
+[data-theme='deco'] .controller-lobby-callout {
+  background: #16332c;
+  color: #d1fae5;
+}
+
+@media (max-width: 960px) {
+  .tv-lobby-grid,
+  .tv-stage-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tv-artist-strip {
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  }
+}
+
+/* =====================================================================
    END-OF-GAME AWARDS & SHAREABLE RECAP
    ===================================================================== */
 .awards-section {

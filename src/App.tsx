@@ -8,16 +8,20 @@ import { HotSeatBar } from './components/HotSeatBar';
 import { LastSaleCard } from './components/LastSaleCard';
 import { LobbyView } from './components/LobbyView';
 import { MarketBoard } from './components/MarketBoard';
+import { PhoneControllerView } from './components/PhoneControllerView';
 import { PlayerCard } from './components/PlayerChip';
 import { PlayerStatusPanel } from './components/PlayerStatusPanel';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
 import { RulesGuideModal } from './components/RulesGuideModal';
 import { SoundboardModal } from './components/SoundboardModal';
 import { ThemePicker } from './components/ThemePicker';
+import { TvBoardView } from './components/TvBoardView';
+import { ViewModeSwitcher } from './components/ViewModeSwitcher';
 import { playModeConfirmPing, unlockAudio } from './hooks/useChime';
 import { useGameAudio } from './hooks/useGameAudio';
 import { useGameRoom } from './hooks/useGameRoom';
 import { useUiTheme } from './hooks/useUiTheme';
+import { useViewMode } from './hooks/useViewMode';
 import { deriveActionPrompt } from './shared/prompts';
 import {
   cycleSfxMode,
@@ -47,6 +51,7 @@ function readStoredSfxMode(): SfxMode | null {
 export const App: React.FC = () => {
   const room = useGameRoom();
   const uiTheme = useUiTheme();
+  const { viewMode, setViewMode } = useViewMode();
   const [cashHidden, setCashHidden] = useState(false);
   const [userSfxMode, setUserSfxMode] = useState<SfxMode | null>(() => readStoredSfxMode());
   const [mobileTab, setMobileTab] = useState<MobileTab>('HAND');
@@ -54,7 +59,10 @@ export const App: React.FC = () => {
   const [rulesOpen, setRulesOpen] = useState(false);
 
   const sfxMode: SfxMode =
-    userSfxMode ?? getDefaultSfxMode(room.isHost, room.transport === 'OFFLINE');
+    userSfxMode ??
+    (viewMode === 'TV'
+      ? 'ALL'
+      : getDefaultSfxMode(room.isHost, room.transport === 'OFFLINE'));
 
   const handleCycleSfxMode = () => {
     unlockAudio();
@@ -99,7 +107,7 @@ export const App: React.FC = () => {
     state: room.state,
     prompt,
     activeTimer: room.state.activeTimer,
-    viewerPlayerId,
+    viewerPlayerId: viewMode === 'TV' ? null : viewerPlayerId,
     sfxMode,
   });
 
@@ -110,7 +118,52 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      {room.state.phase === 'LOBBY' ? (
+      {viewMode === 'TV' ? (
+        <>
+          <TvBoardView
+            state={room.state}
+            room={room.room}
+            prompt={prompt}
+            connected={room.connected}
+            transport={room.transport}
+            isHost={room.isHost}
+            theme={uiTheme.theme}
+            onSelectTheme={uiTheme.setTheme}
+            sfxMode={sfxMode}
+            onCycleSfxMode={handleCycleSfxMode}
+            viewMode={viewMode}
+            onChangeViewMode={setViewMode}
+            onOpenRules={() => setRulesOpen(true)}
+            onOpenSoundboard={() => setSoundboardOpen(true)}
+            onSkipTimer={room.skipTimer}
+            onTogglePause={room.togglePauseTimer}
+            onUndo={room.undoLastAction}
+            onResetToLobby={room.resetToLobby}
+            onStartGame={room.startGame}
+            onClaimHost={room.claimHost}
+            onAction={dispatchGameAction}
+          />
+          {room.state.phase !== 'LOBBY' && (
+            <>
+              <RoundSummaryModal
+                state={room.state}
+                isHost={room.isHost}
+                canAdvance={room.isHost}
+                onAdvance={() =>
+                  dispatchGameAction({
+                    type: 'ADVANCE_ROUND',
+                    playerId: room.activeSeatId ?? room.playerId ?? '',
+                  })
+                }
+                onTogglePause={room.togglePauseTimer}
+                onRematch={room.rematchGame}
+                onResetToLobby={room.resetToLobby}
+              />
+              <BlindRevealModal state={room.state} viewerPlayerId={null} />
+            </>
+          )}
+        </>
+      ) : room.state.phase === 'LOBBY' ? (
         <LobbyView
           prompt={prompt}
           transport={room.transport}
@@ -123,6 +176,8 @@ export const App: React.FC = () => {
           onCycleSfxMode={handleCycleSfxMode}
           onOpenSoundboard={() => setSoundboardOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
+          viewMode={viewMode}
+          onChangeViewMode={setViewMode}
           theme={uiTheme.theme}
           onSelectTheme={uiTheme.setTheme}
           onJoin={room.joinRoom}
@@ -135,6 +190,51 @@ export const App: React.FC = () => {
           onClearArt={room.clearArt}
           onStartGame={room.startGame}
         />
+      ) : viewMode === 'CONTROLLER' ? (
+        <>
+          <PhoneControllerView
+            state={room.state}
+            room={room.room}
+            activePlayer={activePlayer}
+            viewerPlayerId={viewerPlayerId}
+            prompt={prompt}
+            connected={room.connected}
+            isHost={room.isHost}
+            cashHidden={cashHidden}
+            onToggleCashHidden={() => setCashHidden((v) => !v)}
+            sfxMode={sfxMode}
+            onCycleSfxMode={handleCycleSfxMode}
+            theme={uiTheme.theme}
+            onSelectTheme={uiTheme.setTheme}
+            viewMode={viewMode}
+            onChangeViewMode={setViewMode}
+            onOpenRules={() => setRulesOpen(true)}
+            onOpenSoundboard={() => setSoundboardOpen(true)}
+            onSkipTimer={room.skipTimer}
+            onTogglePause={room.togglePauseTimer}
+            onUndo={room.undoLastAction}
+            onResetToLobby={room.resetToLobby}
+            onSelectSeat={(id) => room.setActiveSeatId(id)}
+            showHotSeatBar={showHotSeatBar}
+            activeSeatId={room.activeSeatId}
+            onAction={dispatchGameAction}
+          />
+          <RoundSummaryModal
+            state={room.state}
+            isHost={room.isHost}
+            canAdvance={room.isHost}
+            onAdvance={() =>
+              dispatchGameAction({
+                type: 'ADVANCE_ROUND',
+                playerId: room.activeSeatId ?? room.playerId ?? '',
+              })
+            }
+            onTogglePause={room.togglePauseTimer}
+            onRematch={room.rematchGame}
+            onResetToLobby={room.resetToLobby}
+          />
+          <BlindRevealModal state={room.state} viewerPlayerId={viewerPlayerId} />
+        </>
       ) : (
         <>
           <header className="top-bar">
@@ -150,6 +250,7 @@ export const App: React.FC = () => {
               <ThemePicker theme={uiTheme.theme} onSelectTheme={uiTheme.setTheme} />
             </div>
             <div className="top-bar-group top-bar-controls">
+              <ViewModeSwitcher viewMode={viewMode} onChange={setViewMode} compact />
               <button
                 type="button"
                 className="btn-sm"

@@ -9,10 +9,12 @@ import { useStoredName } from '../hooks/useStoredName';
 import { getUiThemeMeta, UiThemeId } from '../hooks/useUiTheme';
 import { ActionPrompt } from '../shared/prompts';
 import { formatSfxModeLabel, getSfxModeTitle, SfxMode } from '../shared/sfxCues';
+import { ViewMode } from '../shared/viewMode';
 import { ActionPromptBanner } from './ActionPromptBanner';
 import { LobbyQrCard } from './LobbyQrCard';
 import { PlayerCard } from './PlayerChip';
 import { ThemePicker } from './ThemePicker';
+import { ViewModeSwitcher } from './ViewModeSwitcher';
 
 interface LobbyViewProps {
   prompt: ActionPrompt;
@@ -26,6 +28,8 @@ interface LobbyViewProps {
   onCycleSfxMode: () => void;
   onOpenSoundboard: () => void;
   onOpenRules: () => void;
+  viewMode: ViewMode;
+  onChangeViewMode: (mode: ViewMode) => void;
   theme: UiThemeId;
   onSelectTheme: (theme: UiThemeId) => void;
   onJoin: (name: string) => void;
@@ -51,6 +55,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onCycleSfxMode,
   onOpenSoundboard,
   onOpenRules,
+  viewMode,
+  onChangeViewMode,
   theme,
   onSelectTheme,
   onJoin,
@@ -237,6 +243,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </span>
         </div>
 
+        <div className="flex-row" style={{ justifyContent: 'center', marginBottom: 10 }}>
+          <ViewModeSwitcher viewMode={viewMode} onChange={onChangeViewMode} />
+        </div>
+
         <div className="lobby-strip" aria-hidden="true">
           {ARTISTS.map((a) => (
             <div key={a.id} className="lobby-strip-swatch" style={{ background: a.accentColor }} title={a.name} />
@@ -281,6 +291,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               {room.config.startingCash} · LIMIT: {room.config.fifthCardLimit} CARDS · ART:{' '}
               {room.customArtCount > 0 ? `${room.customArtCount} CUSTOM` : 'GEOMETRIC PLACEHOLDERS'}
             </p>
+            {viewMode === 'CONTROLLER' && (
+              <div className="controller-lobby-callout">
+                ✅ You’re seated! Look up at the TV 📺 while Host starts the game.
+              </div>
+            )}
           </div>
         )}
 

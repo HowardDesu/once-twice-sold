@@ -637,12 +637,22 @@ export class RoomManager {
           return;
         }
         const isHost = this.isHost(session);
-        const requestedPlayerId = msg.actAsPlayerId ?? session.playerId;
+        const requestedPlayerId =
+          msg.actAsPlayerId ??
+          session.playerId ??
+          (msg.action.type === 'CONTINUE_AFTER_AUCTION' &&
+          isHost &&
+          this.state.players.length > 0
+            ? this.state.players[0].id
+            : null);
         if (!requestedPlayerId) {
           this.send(socket, { type: 'ERROR', message: 'Join the room with your name first.' });
           return;
         }
-        if (requestedPlayerId !== session.playerId) {
+        if (
+          requestedPlayerId !== session.playerId &&
+          !(msg.action.type === 'CONTINUE_AFTER_AUCTION' && isHost && session.playerId === null)
+        ) {
           const targetPlayer = this.state.players.find((p) => p.id === requestedPlayerId);
           const allowed =
             isHost &&
