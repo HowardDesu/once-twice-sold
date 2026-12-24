@@ -1,6 +1,10 @@
 # Once, Twice, Sold!
 
+![100% Vibe-Coded with Gemini](https://img.shields.io/badge/100%25_Vibe--Coded-with_Gemini-4285F4?logo=googlegemini&logoColor=white)
+
 A mobile-first React + TypeScript tabletop **art-auction** companion web app — built for playing around a real table with friends on their phones (no app install required).
+
+> **100% Vibe-Coded:** This entire repository was vibe-coded with **Google Gemini** (via Google Antigravity) — directed, playtested, and iterated by Howard without hand-writing the code.
 
 > *An independent, non-commercial open-source project inspired by classic art-auction tabletop mechanics. Not affiliated with or endorsed by any board game publisher. All artwork, artist names, audio synthesis, and code in this repository are original.*
 
