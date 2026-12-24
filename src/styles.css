@@ -3038,6 +3038,342 @@ button.hotseat-btn.active.needs-action:hover:not(:disabled) {
   line-height: 1.1;
 }
 
+/* =====================================================================
+   RULES & HOW-TO-PLAY GUIDE MODAL
+   ===================================================================== */
+.rules-modal {
+  max-width: 760px;
+}
+
+.rules-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 2px dashed var(--divider-strong);
+}
+
+.rules-tab-btn.active,
+button.rules-tab-btn.active:hover:not(:disabled),
+.rules-step-dot.active,
+button.rules-step-dot.active:hover:not(:disabled) {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  border-color: var(--ink);
+}
+
+.rules-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rules-step-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rules-step-dot {
+  min-width: 34px;
+  min-height: 32px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.rules-tour-card {
+  background: var(--surface-alt);
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: rulesFadeSlide 220ms ease-out;
+}
+
+.rules-tour-icon {
+  font-size: 36px;
+  line-height: 1;
+}
+
+.rules-tour-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.rules-tour-visual {
+  display: inline-block;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--ink);
+  background: var(--accent-gold-soft);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.rules-tour-body {
+  margin: 0;
+  max-width: 540px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.rules-tour-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rules-auction-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.rules-auction-card {
+  background: var(--surface-alt);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rules-auction-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rules-auction-summary {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.rules-auction-edge {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1.5px dashed var(--divider-strong);
+}
+
+.rules-artist-rail {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rules-artist-chip {
+  background: var(--surface-alt);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  padding: 8px 6px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.rules-table-wrap {
+  overflow-x: auto;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+}
+
+.rules-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: var(--surface);
+}
+
+.rules-table th,
+.rules-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--divider);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.rules-table thead th {
+  background: var(--surface-alt);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+
+.rules-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.rules-demo-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rules-demo-stage {
+  background: var(--surface-alt);
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  animation: rulesFadeSlide 260ms ease-out;
+}
+
+.rules-demo-title {
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.rules-demo-flow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rules-demo-node {
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  font-weight: 800;
+  font-size: 13px;
+}
+
+.rules-demo-node.is-accent {
+  background: var(--accent-gold-soft);
+  color: var(--ink);
+}
+
+.rules-demo-arrow {
+  font-weight: 900;
+  font-size: 16px;
+}
+
+.rules-demo-caption {
+  font-size: 13px;
+  color: var(--muted);
+  max-width: 480px;
+}
+
+.rules-video-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #000000;
+}
+
+.rules-video-wrap iframe,
+.rules-video-wrap video {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.rules-video-placeholder {
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 12px;
+  border: 2px dashed var(--divider-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+
+.rules-tips-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+@keyframes rulesFadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-theme='pixel'] .rules-tour-visual,
+[data-theme='pixel'] .rules-demo-node.is-accent {
+  background: #3f3611;
+  color: #fde047;
+  border-color: #fde047;
+}
+
+[data-theme='deco'] .rules-tour-visual,
+[data-theme='deco'] .rules-demo-node.is-accent {
+  background: #2e2613;
+  color: #f3d678;
+  border-color: #d4af37;
+}
+
+[data-theme='pixel'] .rules-tab-btn.active,
+[data-theme='pixel'] button.rules-tab-btn.active:hover:not(:disabled),
+[data-theme='pixel'] .rules-step-dot.active,
+[data-theme='pixel'] button.rules-step-dot.active:hover:not(:disabled) {
+  background: #22c55e;
+  color: #052e16;
+  border-color: #86efac;
+}
+
+[data-theme='deco'] .rules-tab-btn.active,
+[data-theme='deco'] button.rules-tab-btn.active:hover:not(:disabled),
+[data-theme='deco'] .rules-step-dot.active,
+[data-theme='deco'] button.rules-step-dot.active:hover:not(:disabled) {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-ink);
+  border-color: #d4af37;
+}
+
+@media (max-width: 600px) {
+  .rules-artist-rail {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rules-auction-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rules-tour-card {
+    padding: 14px 12px;
+  }
+}
+
 /* Post-Auction SOLD! / NO SALE Spotlight Stage */
 .sale-result-stage {
   display: flex;
