@@ -11,6 +11,7 @@ import { MarketBoard } from './components/MarketBoard';
 import { PlayerCard } from './components/PlayerChip';
 import { PlayerStatusPanel } from './components/PlayerStatusPanel';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
+import { RulesGuideModal } from './components/RulesGuideModal';
 import { SoundboardModal } from './components/SoundboardModal';
 import { ThemePicker } from './components/ThemePicker';
 import { playModeConfirmPing, unlockAudio } from './hooks/useChime';
@@ -50,6 +51,7 @@ export const App: React.FC = () => {
   const [userSfxMode, setUserSfxMode] = useState<SfxMode | null>(() => readStoredSfxMode());
   const [mobileTab, setMobileTab] = useState<MobileTab>('HAND');
   const [soundboardOpen, setSoundboardOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
 
   const sfxMode: SfxMode =
     userSfxMode ?? getDefaultSfxMode(room.isHost, room.transport === 'OFFLINE');
@@ -120,6 +122,7 @@ export const App: React.FC = () => {
           sfxMode={sfxMode}
           onCycleSfxMode={handleCycleSfxMode}
           onOpenSoundboard={() => setSoundboardOpen(true)}
+          onOpenRules={() => setRulesOpen(true)}
           theme={uiTheme.theme}
           onSelectTheme={uiTheme.setTheme}
           onJoin={room.joinRoom}
@@ -166,6 +169,14 @@ export const App: React.FC = () => {
                 title="Open SFX Soundboard"
               >
                 🔊 Test
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => setRulesOpen(true)}
+                title="How to play & auction rules"
+              >
+                📖 Rules
               </button>
               {activePlayer && (
                 <button
@@ -337,6 +348,11 @@ export const App: React.FC = () => {
         onClose={() => setSoundboardOpen(false)}
         sfxMode={sfxMode}
         onCycleSfxMode={handleCycleSfxMode}
+      />
+      <RulesGuideModal
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        config={room.state.config}
       />
 
       {(room.error || room.info) && (

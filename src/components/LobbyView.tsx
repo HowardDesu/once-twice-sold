@@ -24,6 +24,7 @@ interface LobbyViewProps {
   sfxMode: SfxMode;
   onCycleSfxMode: () => void;
   onOpenSoundboard: () => void;
+  onOpenRules: () => void;
   theme: UiThemeId;
   onSelectTheme: (theme: UiThemeId) => void;
   onJoin: (name: string) => void;
@@ -48,6 +49,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   sfxMode,
   onCycleSfxMode,
   onOpenSoundboard,
+  onOpenRules,
   theme,
   onSelectTheme,
   onJoin,
@@ -170,6 +172,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             title="Audition all sound effects and tabletop foley"
           >
             🔊 Test SFX
+          </button>
+          <button
+            type="button"
+            className="btn-sm"
+            onClick={onOpenRules}
+            title="How to play Once, Twice, Sold!"
+          >
+            📖 Rules
           </button>
           <span className={`badge ${connected ? 'badge-ink' : 'badge-alert'}`}>
             {transport === 'OFFLINE' ? 'OFFLINE LOCAL' : connected ? 'LIVE ROOM' : 'CONNECTING...'}
