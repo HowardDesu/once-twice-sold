@@ -22,5 +22,15 @@
       "tag": "v1",
       "new_sqlite_classes": ["ModernArtRoom"]
     }
-  ]
+  ],
+  "previews": {
+    "durable_objects": {
+      "bindings": [
+        {
+          "name": "MODERN_ART_ROOM",
+          "class_name": "ModernArtRoom"
+        }
+      ]
+    }
+  }
 }

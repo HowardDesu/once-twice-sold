@@ -22,6 +22,38 @@ export interface SocketLike {
   send(data: string): void;
 }
 
+export interface RoomSnapshot {
+  version: 1;
+  state: GameState;
+  hostSessionToken: string | null;
+  hotSeatEnabled: boolean;
+  customArt: CustomArtItem[];
+  lobbyPlayers: Array<{
+    id: string;
+    name: string;
+    joinOrder: number;
+    sessionToken: string | null;
+    isTestPlayer: boolean;
+    connected: boolean;
+  }>;
+  sessions: Array<{ sessionToken: string; playerId: string | null }>;
+  testPlayerSeq: number;
+  nextJoinOrder: number;
+  undoStack: GameState[];
+  lastActivityAt: number;
+}
+
+export interface RoomManagerOptions {
+  hostPin?: string;
+  roomName?: string;
+  externalScheduler?: boolean;
+  idleTimeoutMs?: number;
+  hardIdleTimeoutMs?: number;
+  onStateChange?: () => void;
+  onScheduleNextWake?: (wakeAtMs: number | null) => void;
+  onSessionBound?: (socket: SocketLike, sessionToken: string) => void;
+}
+
 interface ClientSession {
   sessionToken: string;
   playerId: string | null;
@@ -30,6 +62,9 @@ interface ClientSession {
 
 const MAX_CUSTOM_ART_ITEMS = 70;
 const MAX_DATA_URL_LENGTH = 350_000;
+const DEFAULT_IDLE_TIMEOUT_MS = 6 * 60 * 60 * 1000; // 6h with 0 connected sockets
+const DEFAULT_HARD_IDLE_TIMEOUT_MS = 24 * 60 * 60 * 1000; // 24h absolute cap
+const MAX_TIMEOUT_MS = 2_147_000_000;
 
 function randomToken(prefix: string): string {
   const bytes = new Uint8Array(8);
@@ -47,6 +82,12 @@ function randomToken(prefix: string): string {
 export class RoomManager {
   private readonly hostPin: string;
   private readonly roomName: string;
+  private readonly externalScheduler: boolean;
+  private readonly idleTimeoutMs: number;
+  private readonly hardIdleTimeoutMs: number;
+  private readonly onStateChange?: () => void;
+  private readonly onScheduleNextWake?: (wakeAtMs: number | null) => void;
+  private readonly onSessionBound?: (socket: SocketLike, sessionToken: string) => void;
   private state: GameState;
   private hostSessionToken: string | null = null;
   private hotSeatEnabled = false;
@@ -64,10 +105,21 @@ export class RoomManager {
   private socketToToken = new Map<SocketLike, string>();
   private testPlayerSeq = 1;
   private nextJoinOrder = 1;
+  private lastActivityAt = Date.now();
   private timerHandle: ReturnType<typeof setTimeout> | null = null;
   private autoActHandle: ReturnType<typeof setTimeout> | null = null;
+  private idleHandle: ReturnType<typeof setTimeout> | null = null;
   private undoStack: GameState[] = [];
   private static readonly MAX_UNDO_STEPS = 5;
+
+  private touchActivity(now = Date.now()): void {
+    this.lastActivityAt = now;
+  }
+
+  private notifyStateChanged(): void {
+    this.onStateChange?.();
+    this.syncSchedule();
+  }
 
   private pushUndoSnapshot(): void {
     this.undoStack.push(structuredClone(this.state));
@@ -76,9 +128,15 @@ export class RoomManager {
     }
   }
 
-  constructor(options: { hostPin?: string; roomName?: string } = {}) {
+  constructor(options: RoomManagerOptions = {}) {
     this.hostPin = options.hostPin?.trim() || '1234';
     this.roomName = options.roomName || 'PRIVATE GALLERY';
+    this.externalScheduler = Boolean(options.externalScheduler);
+    this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
+    this.hardIdleTimeoutMs = options.hardIdleTimeoutMs ?? DEFAULT_HARD_IDLE_TIMEOUT_MS;
+    this.onStateChange = options.onStateChange;
+    this.onScheduleNextWake = options.onScheduleNextWake;
+    this.onSessionBound = options.onSessionBound;
     this.state = createLobbyState();
   }
 
@@ -86,11 +144,95 @@ export class RoomManager {
     return this.hostPin;
   }
 
+  public getActiveConnectionCount(): number {
+    return this.socketToToken.size;
+  }
+
+  public isEmptyRoom(): boolean {
+    return (
+      this.state.phase === 'LOBBY' &&
+      this.lobbyPlayers.length === 0 &&
+      !this.hostSessionToken &&
+      this.customArt.length === 0
+    );
+  }
+
+  public exportSnapshot(): RoomSnapshot {
+    return {
+      version: 1,
+      state: structuredClone(this.state),
+      hostSessionToken: this.hostSessionToken,
+      hotSeatEnabled: this.hotSeatEnabled,
+      customArt: structuredClone(this.customArt),
+      lobbyPlayers: structuredClone(this.lobbyPlayers),
+      sessions: Array.from(this.sessions.values()).map((s) => ({
+        sessionToken: s.sessionToken,
+        playerId: s.playerId,
+      })),
+      testPlayerSeq: this.testPlayerSeq,
+      nextJoinOrder: this.nextJoinOrder,
+      undoStack: structuredClone(this.undoStack),
+      lastActivityAt: this.lastActivityAt,
+    };
+  }
+
+  public loadSnapshot(snapshot: RoomSnapshot): void {
+    if (!snapshot || snapshot.version !== 1) return;
+    this.clearActiveTimer();
+    this.state = structuredClone(snapshot.state);
+    this.hostSessionToken = snapshot.hostSessionToken;
+    this.hotSeatEnabled = Boolean(snapshot.hotSeatEnabled);
+    this.customArt = structuredClone(snapshot.customArt ?? []);
+    this.lobbyPlayers = structuredClone(snapshot.lobbyPlayers ?? []).map((p) => ({
+      ...p,
+      connected: p.isTestPlayer ? true : false,
+    }));
+    for (const gp of this.state.players) {
+      if (!gp.isTestPlayer) {
+        gp.connected = false;
+      }
+    }
+    this.sessions.clear();
+    this.socketToToken.clear();
+    for (const s of snapshot.sessions ?? []) {
+      this.sessions.set(s.sessionToken, {
+        sessionToken: s.sessionToken,
+        playerId: s.playerId,
+        socket: null,
+      });
+    }
+    this.testPlayerSeq = snapshot.testPlayerSeq ?? 1;
+    this.nextJoinOrder = snapshot.nextJoinOrder ?? 1;
+    this.undoStack = structuredClone(snapshot.undoStack ?? []).slice(-RoomManager.MAX_UNDO_STEPS);
+    this.lastActivityAt = snapshot.lastActivityAt ?? Date.now();
+  }
+
+  public reattachSocket(socket: SocketLike, sessionToken: string): void {
+    let session = this.sessions.get(sessionToken);
+    if (!session) {
+      session = { sessionToken, playerId: null, socket };
+      this.sessions.set(sessionToken, session);
+    } else {
+      if (session.socket && session.socket !== socket) {
+        this.socketToToken.delete(session.socket);
+      }
+      session.socket = socket;
+    }
+    this.socketToToken.set(socket, sessionToken);
+    if (session.playerId) {
+      const lp = this.lobbyPlayers.find((p) => p.id === session!.playerId);
+      if (lp) lp.connected = true;
+      const gp = this.state.players.find((p) => p.id === session!.playerId);
+      if (gp) gp.connected = true;
+    }
+  }
+
   public handleOpen(socket: SocketLike): void {
     const tempToken = randomToken('sess');
     const session: ClientSession = { sessionToken: tempToken, playerId: null, socket };
     this.sessions.set(tempToken, session);
     this.socketToToken.set(socket, tempToken);
+    this.onSessionBound?.(socket, tempToken);
     this.sendWelcome(session);
   }
 
@@ -100,7 +242,9 @@ export class RoomManager {
     if (!token) return;
     const session = this.sessions.get(token);
     if (!session) return;
-    session.socket = null;
+    if (session.socket === socket) {
+      session.socket = null;
+    }
 
     if (session.playerId) {
       const lp = this.lobbyPlayers.find((p) => p.id === session.playerId);
@@ -112,6 +256,9 @@ export class RoomManager {
         gp.connected = false;
       }
       this.broadcast();
+      this.notifyStateChanged();
+    } else {
+      this.syncSchedule();
     }
   }
 
@@ -121,6 +268,11 @@ export class RoomManager {
       msg = JSON.parse(raw) as ClientMessage;
     } catch {
       this.send(socket, { type: 'ERROR', message: 'Invalid JSON payload.' });
+      return;
+    }
+
+    if (msg.type === 'PING') {
+      this.send(socket, { type: 'PONG' });
       return;
     }
 
@@ -135,8 +287,12 @@ export class RoomManager {
         const existing = this.sessions.get(msg.sessionToken)!;
         if (existing !== session) {
           this.sessions.delete(currentToken);
+          if (existing.socket && existing.socket !== socket) {
+            this.socketToToken.delete(existing.socket);
+          }
           existing.socket = socket;
           this.socketToToken.set(socket, existing.sessionToken);
+          this.onSessionBound?.(socket, existing.sessionToken);
           session = existing;
           if (existing.playerId) {
             const lp = this.lobbyPlayers.find((p) => p.id === existing.playerId);
@@ -151,6 +307,7 @@ export class RoomManager {
       }
       this.sendWelcome(session);
       this.broadcast();
+      this.notifyStateChanged();
       return;
     }
 
@@ -165,8 +322,10 @@ export class RoomManager {
           return;
         }
         this.hostSessionToken = session.sessionToken;
+        this.touchActivity();
         this.send(socket, { type: 'INFO', message: 'Host controls unlocked.' });
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_UPDATE_CONFIG': {
@@ -193,7 +352,9 @@ export class RoomManager {
           this.state.config.fifthCardLimit = Math.max(3, Math.min(12, Math.floor(this.state.config.fifthCardLimit)));
           this.state.config.deckMultiplier = Math.max(1, Math.min(3, Math.floor(this.state.config.deckMultiplier)));
         }
+        this.touchActivity();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_ADD_TEST_PLAYER': {
@@ -216,7 +377,9 @@ export class RoomManager {
           isTestPlayer: true,
           connected: true,
         });
+        this.touchActivity();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_REMOVE_PLAYER': {
@@ -232,7 +395,9 @@ export class RoomManager {
           const s = this.sessions.get(target.sessionToken);
           if (s) s.playerId = null;
         }
+        this.touchActivity();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_REORDER_PLAYERS': {
@@ -256,7 +421,9 @@ export class RoomManager {
           return;
         }
         this.lobbyPlayers = reordered as typeof this.lobbyPlayers;
+        this.touchActivity();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_UNDO': {
@@ -284,9 +451,11 @@ export class RoomManager {
           kind: 'SYSTEM',
         });
         this.state = prev;
+        this.touchActivity(now);
         this.scheduleActiveTimer();
         this.send(socket, { type: 'INFO', message: 'Undid last action.' });
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_UPLOAD_ART': {
@@ -305,14 +474,18 @@ export class RoomManager {
           added += 1;
         }
         this.send(socket, { type: 'INFO', message: `Uploaded ${added} artwork${added === 1 ? '' : 's'}.` });
+        this.touchActivity();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_CLEAR_ART': {
         if (!this.requireHost(session, socket)) return;
         this.customArt = [];
+        this.touchActivity();
         this.send(socket, { type: 'INFO', message: 'Cleared custom artwork. Reverted to colored placeholders.' });
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_START_GAME': {
@@ -334,8 +507,10 @@ export class RoomManager {
         }
         this.undoStack = [];
         this.state = result.state;
+        this.touchActivity();
         this.scheduleActiveTimer();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_REMATCH': {
@@ -365,9 +540,11 @@ export class RoomManager {
         this.clearActiveTimer();
         this.undoStack = [];
         this.state = result.state;
+        this.touchActivity();
         this.scheduleActiveTimer();
         this.send(socket, { type: 'INFO', message: 'Rematch started — rotated 1st seat!' });
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_RESET_TO_LOBBY': {
@@ -375,7 +552,9 @@ export class RoomManager {
         this.clearActiveTimer();
         this.undoStack = [];
         this.state = createLobbyState(this.state.config);
+        this.touchActivity();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'HOST_SKIP_TIMER': {
@@ -385,8 +564,10 @@ export class RoomManager {
         const result = advanceTimer(this.state, Date.now());
         if (result.ok) {
           this.state = result.state;
+          this.touchActivity();
           this.scheduleActiveTimer();
           this.broadcast();
+          this.notifyStateChanged();
         }
         return;
       }
@@ -397,8 +578,10 @@ export class RoomManager {
         const result = togglePauseTimer(this.state, Date.now());
         if (result.ok) {
           this.state = result.state;
+          this.touchActivity();
           this.scheduleActiveTimer();
           this.broadcast();
+          this.notifyStateChanged();
         }
         return;
       }
@@ -414,6 +597,7 @@ export class RoomManager {
           return;
         }
         target.autoPilot = msg.enabled;
+        this.touchActivity();
         this.send(socket, {
           type: 'INFO',
           message: msg.enabled
@@ -422,6 +606,7 @@ export class RoomManager {
         });
         this.scheduleAutoPilotAction();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       case 'GAME_ACTION': {
@@ -445,8 +630,10 @@ export class RoomManager {
           }
           this.pushUndoSnapshot();
           this.state = result.state;
+          this.touchActivity();
           this.scheduleActiveTimer();
           this.broadcast();
+          this.notifyStateChanged();
           return;
         }
         const isHost = this.isHost(session);
@@ -478,8 +665,10 @@ export class RoomManager {
           this.pushUndoSnapshot();
         }
         this.state = result.state;
+        this.touchActivity();
         this.scheduleActiveTimer();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
     }
@@ -501,7 +690,9 @@ export class RoomManager {
       }
       const gp = this.state.players.find((p) => p.id === session.playerId);
       if (gp) gp.connected = true;
+      this.touchActivity();
       this.broadcast();
+      this.notifyStateChanged();
       return;
     }
 
@@ -519,7 +710,9 @@ export class RoomManager {
           gp.connected = true;
           gp.autoPilot = false;
         }
+        this.touchActivity();
         this.broadcast();
+        this.notifyStateChanged();
         return;
       }
       if (session.socket) {
@@ -549,7 +742,9 @@ export class RoomManager {
       isTestPlayer: false,
       connected: true,
     });
+    this.touchActivity();
     this.broadcast();
+    this.notifyStateChanged();
   }
 
   private isHost(session: ClientSession): boolean {
@@ -660,6 +855,10 @@ export class RoomManager {
       clearTimeout(this.autoActHandle);
       this.autoActHandle = null;
     }
+    if (this.idleHandle !== null) {
+      clearTimeout(this.idleHandle);
+      this.idleHandle = null;
+    }
   }
 
   private getSafeAutoPilotAction(playerId: string) {
@@ -704,11 +903,184 @@ export class RoomManager {
     return null;
   }
 
+  public getNextWakeTime(now = Date.now()): number | null {
+    let next: number | null = null;
+    const consider = (ts: number) => {
+      if (next === null || ts < next) {
+        next = ts;
+      }
+    };
+
+    if (!this.isEmptyRoom()) {
+      const threshold =
+        this.socketToToken.size === 0 ? this.idleTimeoutMs : this.hardIdleTimeoutMs;
+      consider(this.lastActivityAt + threshold);
+    }
+
+    const timer = this.state.activeTimer;
+    if (
+      this.state.config.timersEnabled &&
+      timer &&
+      !timer.paused &&
+      !timer.manualOnly
+    ) {
+      consider(Math.max(now + 20, timer.endsAt));
+    }
+
+    if (!timer?.paused && timer?.kind !== 'BEAT') {
+      const autoIds = this.state.players.filter((p) => p.autoPilot).map((p) => p.id);
+      if (autoIds.some((id) => this.getSafeAutoPilotAction(id) !== null)) {
+        consider(now + 1200);
+      } else if (this.state.config.botAutoPlay) {
+        const botIds = new Set(
+          this.state.players.filter((p) => p.isTestPlayer).map((p) => p.id)
+        );
+        if (botIds.size > 0) {
+          const pendingBotId = getPendingBotPlayerId(this.state, botIds);
+          if (pendingBotId && chooseBotAction(this.state, pendingBotId)) {
+            consider(now + 950);
+          }
+        }
+      }
+    }
+
+    return next;
+  }
+
+  public resetIfIdle(now = Date.now()): boolean {
+    if (this.isEmptyRoom()) return false;
+    const threshold =
+      this.socketToToken.size === 0 ? this.idleTimeoutMs : this.hardIdleTimeoutMs;
+    if (now - this.lastActivityAt < threshold) return false;
+
+    this.clearActiveTimer();
+    this.state = createLobbyState();
+    this.hostSessionToken = null;
+    this.hotSeatEnabled = false;
+    this.customArt = [];
+    this.lobbyPlayers = [];
+    this.undoStack = [];
+    this.testPlayerSeq = 1;
+    this.nextJoinOrder = 1;
+    this.lastActivityAt = now;
+
+    // Keep live sockets attached to clean fresh sessions; prune disconnected ones
+    const activeSessions = new Map<string, ClientSession>();
+    for (const [token, session] of this.sessions.entries()) {
+      if (session.socket) {
+        session.playerId = null;
+        activeSessions.set(token, session);
+      }
+    }
+    this.sessions = activeSessions;
+
+    this.broadcast();
+    this.notifyStateChanged();
+    return true;
+  }
+
+  public handleScheduledWake(now = Date.now()): boolean {
+    if (this.resetIfIdle(now)) return true;
+
+    const timer = this.state.activeTimer;
+    if (
+      this.state.config.timersEnabled &&
+      timer &&
+      !timer.paused &&
+      !timer.manualOnly &&
+      now >= timer.endsAt
+    ) {
+      const result = advanceTimer(this.state, now);
+      if (result.ok) {
+        this.state = result.state;
+        this.touchActivity(now);
+        this.scheduleActiveTimer();
+        this.broadcast();
+        this.notifyStateChanged();
+        return true;
+      }
+    }
+
+    if (!timer?.paused && timer?.kind !== 'BEAT') {
+      const autoIds = this.state.players.filter((p) => p.autoPilot).map((p) => p.id);
+      for (const id of autoIds) {
+        const action = this.getSafeAutoPilotAction(id);
+        if (action) {
+          const res = applyGameAction(this.state, action);
+          if (res.ok) {
+            this.state = res.state;
+            this.touchActivity(now);
+            this.scheduleActiveTimer();
+            this.broadcast();
+            this.notifyStateChanged();
+            return true;
+          }
+        }
+      }
+
+      if (this.state.config.botAutoPlay) {
+        const botIds = new Set(
+          this.state.players.filter((p) => p.isTestPlayer).map((p) => p.id)
+        );
+        if (botIds.size > 0) {
+          const pendingBotId = getPendingBotPlayerId(this.state, botIds);
+          if (pendingBotId) {
+            const fresh = chooseBotAction(this.state, pendingBotId);
+            if (fresh) {
+              const res = applyGameAction(this.state, fresh);
+              if (res.ok) {
+                this.pushUndoSnapshot();
+                this.state = res.state;
+                this.touchActivity(now);
+                this.scheduleActiveTimer();
+                this.broadcast();
+                this.notifyStateChanged();
+                return true;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    this.syncSchedule();
+    return false;
+  }
+
+  private scheduleIdleTimer(): void {
+    if (this.idleHandle !== null) {
+      clearTimeout(this.idleHandle);
+      this.idleHandle = null;
+    }
+    if (this.externalScheduler || this.isEmptyRoom()) return;
+    const threshold =
+      this.socketToToken.size === 0 ? this.idleTimeoutMs : this.hardIdleTimeoutMs;
+    const delay = Math.min(
+      MAX_TIMEOUT_MS,
+      Math.max(50, this.lastActivityAt + threshold - Date.now())
+    );
+    this.idleHandle = setTimeout(() => {
+      this.idleHandle = null;
+      if (!this.resetIfIdle(Date.now())) {
+        this.scheduleIdleTimer();
+      }
+    }, delay);
+    if (typeof (this.idleHandle as { unref?: () => void }).unref === 'function') {
+      (this.idleHandle as { unref: () => void }).unref();
+    }
+  }
+
+  private syncSchedule(): void {
+    this.scheduleIdleTimer();
+    this.onScheduleNextWake?.(this.getNextWakeTime());
+  }
+
   private scheduleAutoPilotAction(): void {
     if (this.autoActHandle !== null) {
       clearTimeout(this.autoActHandle);
       this.autoActHandle = null;
     }
+    if (this.externalScheduler) return;
     if (this.state.activeTimer?.paused || this.state.activeTimer?.kind === 'BEAT') return;
 
     // 1. Disconnected humans placed in safe auto-pilot mode by Host
@@ -722,8 +1094,10 @@ export class RoomManager {
           const res = applyGameAction(this.state, action);
           if (res.ok) {
             this.state = res.state;
+            this.touchActivity();
             this.scheduleActiveTimer();
             this.broadcast();
+            this.notifyStateChanged();
           }
         }, 1200);
         return;
@@ -748,14 +1122,18 @@ export class RoomManager {
       if (res.ok) {
         this.pushUndoSnapshot();
         this.state = res.state;
+        this.touchActivity();
         this.scheduleActiveTimer();
         this.broadcast();
+        this.notifyStateChanged();
       }
     }, 950);
   }
 
   private scheduleActiveTimer(): void {
     this.clearActiveTimer();
+    this.syncSchedule();
+    if (this.externalScheduler) return;
     const timer = this.state.activeTimer;
     if (timer?.paused) return;
     this.scheduleAutoPilotAction();
@@ -768,8 +1146,10 @@ export class RoomManager {
       const result = advanceTimer(this.state, Date.now());
       if (result.ok) {
         this.state = result.state;
+        this.touchActivity();
         this.scheduleActiveTimer();
         this.broadcast();
+        this.notifyStateChanged();
       }
     }, delay);
   }

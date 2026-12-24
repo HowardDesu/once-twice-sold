@@ -283,4 +283,178 @@ describe('RoomManager Batch B (Seat Reorder & Host Undo)', () => {
 
     room.dispose();
   });
+
+  it('responds to PING with PONG without broadcasting or triggering onStateChange', () => {
+    let stateChanges = 0;
+    const room = new RoomManager({
+      hostPin: '1234',
+      externalScheduler: true,
+      onStateChange: () => {
+        stateChanges += 1;
+      },
+    });
+    const host = createMockSocket();
+    room.handleOpen(host.socket);
+    const countBefore = host.messages.length;
+    const changesBefore = stateChanges;
+
+    send(room, host.socket, { type: 'PING' });
+
+    expect(host.messages.length).toBe(countBefore + 1);
+    expect(host.messages[host.messages.length - 1].type).toBe('PONG');
+    expect(stateChanges).toBe(changesBefore);
+    room.dispose();
+  });
+
+  it('persists and restores snapshots across hibernated RoomManager restarts with socket reattach', () => {
+    const bound = new Map<unknown, string>();
+    const room1 = new RoomManager({
+      hostPin: '9999',
+      externalScheduler: true,
+      onSessionBound: (socket, token) => bound.set(socket, token),
+    });
+
+    const host = createMockSocket();
+    const g1 = createMockSocket();
+    const g2 = createMockSocket();
+
+    room1.handleOpen(host.socket);
+    room1.handleOpen(g1.socket);
+    room1.handleOpen(g2.socket);
+
+    send(room1, host.socket, { type: 'CLAIM_HOST', pin: '9999' });
+    send(room1, host.socket, { type: 'JOIN_ROOM', name: 'Howard' });
+    send(room1, g1.socket, { type: 'JOIN_ROOM', name: 'Alex' });
+    send(room1, g2.socket, { type: 'JOIN_ROOM', name: 'James' });
+    send(room1, host.socket, {
+      type: 'HOST_UPLOAD_ART',
+      images: [{ id: 'art-1', title: 'Sunset', dataUrl: 'data:image/png;base64,AA==' }],
+    });
+    send(room1, host.socket, { type: 'HOST_START_GAME' });
+
+    const beforeRestart = host.lastOf('ROOM_UPDATE')!;
+    const p1 = beforeRestart.state.players[0];
+    send(room1, host.socket, {
+      type: 'GAME_ACTION',
+      action: { type: 'PLAY_CARD', playerId: p1.id, cardId: p1.hand[0].id },
+    });
+
+    const afterPlay = host.lastOf('ROOM_UPDATE')!;
+    const snap = room1.exportSnapshot();
+    const hostToken = bound.get(host.socket)!;
+    const g1Token = bound.get(g1.socket)!;
+    const g2Token = bound.get(g2.socket)!;
+    room1.dispose();
+
+    // Simulate Durable Object eviction + restart with hibernated sockets reattached
+    const room2 = new RoomManager({ hostPin: '9999', externalScheduler: true });
+    room2.loadSnapshot(snap);
+    const host2 = createMockSocket();
+    const g1b = createMockSocket();
+    const g2b = createMockSocket();
+    room2.reattachSocket(host2.socket, hostToken);
+    room2.reattachSocket(g1b.socket, g1Token);
+    room2.reattachSocket(g2b.socket, g2Token);
+
+    expect(room2.getActiveConnectionCount()).toBe(3);
+
+    // Host status, game phase, custom art, and undo stack all survived
+    send(room2, host2.socket, { type: 'HELLO', sessionToken: hostToken });
+    const restored = host2.lastOf('WELCOME')!;
+    expect(restored.isHost).toBe(true);
+    expect(restored.room.customArtCount).toBe(1);
+    expect(restored.room.canUndo).toBe(true);
+    expect(restored.state.phase).toBe(afterPlay.state.phase);
+    expect(restored.state.players.every((p) => p.connected)).toBe(true);
+
+    // Host can still undo the pre-restart move seamlessly
+    send(room2, host2.socket, { type: 'HOST_UNDO' });
+    expect(host2.lastOf('ROOM_UPDATE')!.state.phase).toBe('AWAITING_CARD_PLAY');
+    room2.dispose();
+  });
+
+  it('advances Timed Party beats and Bot Auto-Play via external handleScheduledWake', () => {
+    const wakes: Array<number | null> = [];
+    const room = new RoomManager({
+      hostPin: '1234',
+      externalScheduler: true,
+      onScheduleNextWake: (ts) => wakes.push(ts),
+    });
+
+    const host = createMockSocket();
+    room.handleOpen(host.socket);
+    send(room, host.socket, { type: 'CLAIM_HOST', pin: '1234' });
+    send(room, host.socket, {
+      type: 'HOST_UPDATE_CONFIG',
+      configPatch: { timersEnabled: true, timerSpeed: 'NORMAL', botAutoPlay: true },
+    });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Howard' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 1' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 2' });
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+
+    const started = host.lastOf('ROOM_UPDATE')!;
+    expect(started.state.activeTimer?.kind).toBe('BEAT');
+    const firstEnd = started.state.activeTimer!.endsAt;
+    expect(wakes[wakes.length - 1]).not.toBeNull();
+
+    // Advance past intro beats via external scheduler alarm
+    expect(room.handleScheduledWake(firstEnd + 10)).toBe(true);
+    const beat2 = host.lastOf('ROOM_UPDATE')!;
+    expect(beat2.state.announcement?.kind).toBe('PLAYER_SEQUENCE');
+
+    expect(room.handleScheduledWake(beat2.state.activeTimer!.endsAt + 10)).toBe(true);
+    const beat3 = host.lastOf('ROOM_UPDATE')!;
+    expect(beat3.state.announcement?.kind).toBe('CURRENT_PLAYER');
+
+    expect(room.handleScheduledWake(beat3.state.activeTimer!.endsAt + 10)).toBe(true);
+    const cardSelect = host.lastOf('ROOM_UPDATE')!;
+    expect(cardSelect.state.activeTimer?.kind).toBe('CARD_SELECT');
+    room.dispose();
+  });
+
+  it('auto-resets abandoned rooms after idleTimeoutMs and preserves active rooms until hardIdleTimeoutMs', () => {
+    const room = new RoomManager({
+      hostPin: '1234',
+      externalScheduler: true,
+      idleTimeoutMs: 5_000,
+      hardIdleTimeoutMs: 20_000,
+    });
+
+    const host = createMockSocket();
+    room.handleOpen(host.socket);
+    send(room, host.socket, { type: 'CLAIM_HOST', pin: '1234' });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Howard' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 1' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 2' });
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+
+    const snap = room.exportSnapshot();
+    const baseTime = snap.lastActivityAt;
+
+    // While connected, room does NOT reset at idleTimeoutMs (5s)
+    expect(room.resetIfIdle(baseTime + 6_000)).toBe(false);
+    expect(room.isEmptyRoom()).toBe(false);
+
+    // After everyone disconnects, still does NOT reset before 5s
+    room.handleClose(host.socket);
+    expect(room.resetIfIdle(baseTime + 4_000)).toBe(false);
+
+    // At >= 5s with 0 connections, handleScheduledWake resets to clean lobby
+    expect(room.handleScheduledWake(baseTime + 5_500)).toBe(true);
+    expect(room.isEmptyRoom()).toBe(true);
+
+    // With an active socket connected, hard cap (20s) still resets abandoned sessions
+    const host2 = createMockSocket();
+    room.handleOpen(host2.socket);
+    send(room, host2.socket, { type: 'CLAIM_HOST', pin: '1234' });
+    send(room, host2.socket, { type: 'JOIN_ROOM', name: 'Howard' });
+    const base2 = room.exportSnapshot().lastActivityAt;
+    expect(room.resetIfIdle(base2 + 10_000)).toBe(false);
+    expect(room.resetIfIdle(base2 + 21_000)).toBe(true);
+    expect(room.isEmptyRoom()).toBe(true);
+    expect(host2.lastOf('ROOM_UPDATE')!.state.phase).toBe('LOBBY');
+    expect(host2.lastOf('ROOM_UPDATE')!.room.players.length).toBe(0);
+    room.dispose();
+  });
 });

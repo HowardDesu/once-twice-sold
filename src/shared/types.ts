@@ -371,7 +371,8 @@ export type ClientMessage =
   | { type: 'HOST_SKIP_TIMER' }
   | { type: 'HOST_TOGGLE_PAUSE' }
   | { type: 'HOST_SET_AUTOPILOT'; playerId: string; enabled: boolean }
-  | { type: 'GAME_ACTION'; action: GameAction; actAsPlayerId?: string };
+  | { type: 'GAME_ACTION'; action: GameAction; actAsPlayerId?: string }
+  | { type: 'PING' };
 
 export type ServerMessage =
   | {
@@ -396,4 +397,7 @@ export type ServerMessage =
   | {
       type: 'INFO';
       message: string;
+    }
+  | {
+      type: 'PONG';
     };
