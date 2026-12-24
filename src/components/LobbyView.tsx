@@ -243,7 +243,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </span>
         </div>
 
-        <div className="flex-row" style={{ justifyContent: 'center', marginBottom: 10 }}>
+        <div className="flex-row" style={{ justifyContent: 'center', marginTop: 12, marginBottom: 14 }}>
           <ViewModeSwitcher viewMode={viewMode} onChange={onChangeViewMode} />
         </div>
 
