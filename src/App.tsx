@@ -89,7 +89,9 @@ export const App: React.FC = () => {
   const showHotSeatBar =
     room.isHost &&
     room.state.players.length > 0 &&
-    (room.transport === 'OFFLINE' || room.room.hotSeatEnabled || hasTestPlayers);
+    (room.transport === 'OFFLINE' ||
+      room.room.hotSeatEnabled ||
+      (hasTestPlayers && !room.state.config.botAutoPlay));
   const isShowingSaleResult = Boolean(
     room.state.activeTimer?.kind === 'BEAT' &&
       room.state.announcement?.kind === 'BID_WINNER' &&

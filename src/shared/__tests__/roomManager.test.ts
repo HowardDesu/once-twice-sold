@@ -511,4 +511,35 @@ describe('RoomManager Batch B (Seat Reorder & Host Undo)', () => {
     expect(tvHost.lastOf('ROOM_UPDATE')!.state.phase).toBe('AWAITING_CARD_PLAY');
     room.dispose();
   });
+
+  it('hides both friends and bots cash/hands from Host when botAutoPlay is enabled', () => {
+    const room = new RoomManager({ hostPin: '8888', externalScheduler: true });
+    const host = createMockSocket();
+    const friend = createMockSocket();
+
+    room.handleOpen(host.socket);
+    room.handleOpen(friend.socket);
+
+    send(room, host.socket, { type: 'CLAIM_HOST', pin: '8888' });
+    send(room, host.socket, {
+      type: 'HOST_UPDATE_CONFIG',
+      configPatch: { botAutoPlay: true },
+    });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Howard' });
+    send(room, friend.socket, { type: 'JOIN_ROOM', name: 'Alex' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 1' });
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+
+    const hostView = host.lastOf('ROOM_UPDATE')!;
+    const hostPlayer = hostView.state.players.find((p) => p.name === 'Howard')!;
+    const friendPlayer = hostView.state.players.find((p) => p.name === 'Alex')!;
+    const botPlayer = hostView.state.players.find((p) => p.name === 'Bot 1')!;
+
+    expect(hostPlayer.cash).toBe(100);
+    expect(friendPlayer.cash).toBeNull();
+    expect(friendPlayer.hand).toEqual([]);
+    expect(botPlayer.cash).toBeNull();
+    expect(botPlayer.hand).toEqual([]);
+    room.dispose();
+  });
 });

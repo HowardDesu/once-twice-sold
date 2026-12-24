@@ -35,7 +35,6 @@ function seatNeedsAction(state: SanitizedGameState, playerId: string): boolean {
 export const HotSeatBar: React.FC<HotSeatBarProps> = ({
   state,
   activeSeatId,
-  cashHidden = false,
   onSelectSeat,
 }) => {
   return (
@@ -56,7 +55,6 @@ export const HotSeatBar: React.FC<HotSeatBarProps> = ({
               joinOrder={p.joinOrder}
               name={p.name}
               bare
-              suffix={!cashHidden && p.cash !== null ? `($${p.cash})` : undefined}
             />
           </button>
         );
