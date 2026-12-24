@@ -9,9 +9,11 @@ function translateNotePhrase(note: string, locale: LocaleId): string {
     'All passed': '全部跳过',
     'Won tie rebid': '平局重拍胜出',
     'All tied players passed — next clockwise from seller': '平局玩家全跳过 — 卖家左手顺时针最近者胜',
+    'All tied players passed — seller or closest clockwise': '平局玩家全跳过 — 卖家优先，否则左手顺时针最近者胜',
     'All passed — Auctioneer must buy': '全部跳过 — 拍卖师须向银行买下',
     'Time up — won tie rebid': '时间到 — 平局重拍胜出',
     'Time up — next clockwise from seller': '时间到 — 卖家左手顺时针最近者胜',
+    'Time up — seller or closest clockwise': '时间到 — 卖家优先，否则左手顺时针最近者胜',
     'Time up': '时间到',
     'Time up — No bids': '时间到 — 无人出价',
     'No bids placed': '无人出价',
@@ -24,9 +26,11 @@ function translateNotePhrase(note: string, locale: LocaleId): string {
     'All passed': '全員パス',
     'Won tie rebid': '同額再入札で落札',
     'All tied players passed — next clockwise from seller': '同額者全員パス — 競売人の左隣優先で落札',
+    'All tied players passed — seller or closest clockwise': '同額者全員パス — 競売人優先、それ以外は左隣から近い人が落札',
     'All passed — Auctioneer must buy': '全員パス — 競売人が銀行から購入',
     'Time up — won tie rebid': '時間切れ — 同額再入札で落札',
     'Time up — next clockwise from seller': '時間切れ — 競売人の左隣優先で落札',
+    'Time up — seller or closest clockwise': '時間切れ — 競売人優先、それ以外は左隣から近い人が落札',
     'Time up': '時間切れ',
     'Time up — No bids': '時間切れ — 入札なし',
     'No bids placed': '入札なし',
@@ -190,7 +194,7 @@ export function localizeAnnouncement(
     }
 
     case 'GAME_OVER': {
-      const mWin = ann.title.match(/^(.+?)\s+WINS!$/i);
+      const mWin = ann.title.match(/^(.+?)\s+WINS?!$/i);
       if (mWin) {
         title = isZh ? `${mWin[1]} 获胜！` : `${mWin[1]} の勝利！`;
       }
@@ -231,6 +235,11 @@ export function localizeLogText(text: string, locale: LocaleId): string {
   if (text === 'Tie rebid clock expired with no raise — next clockwise from seller wins.') {
     return isZh ? '平局重拍无人加价超时 — 卖家左手顺时针最近者胜。' : '同額再入札で上乗せなし時間切れ — 競売人の左隣優先で落札。';
   }
+  if (text === 'Tie rebid clock expired with no raise — seller or closest clockwise wins.') {
+    return isZh
+      ? '平局重拍无人加价超时 — 卖家优先，否则左手顺时针最近者胜。'
+      : '同額再入札で上乗せなし時間切れ — 競売人優先、それ以外は左隣から近い人が落札。';
+  }
 
   let m: RegExpMatchArray | null;
 
@@ -255,7 +264,7 @@ export function localizeLogText(text: string, locale: LocaleId): string {
       : `シーズン ${m[1]} 終了！${m[2]}`;
   }
 
-  m = text.match(/^Game Over! Winner: (.+?) \(\$(\d+)\)\.$/);
+  m = text.match(/^Game Over! Winners?: (.+?) \(\$(\d+)\)\.$/);
   if (m) {
     return isZh
       ? `游戏结束！冠军：${m[1]}（$${m[2]}）。`

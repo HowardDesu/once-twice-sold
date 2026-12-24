@@ -600,4 +600,178 @@ describe('RoomManager Batch B (Seat Reorder & Host Undo)', () => {
 
     room.dispose();
   });
+
+  it('allows unseated Host to CONTINUE_AFTER_AUCTION even with empty actAsPlayerId string', () => {
+    const room = new RoomManager({ hostPin: '8888', externalScheduler: true });
+    const tvHost = createMockSocket();
+    const p1 = createMockSocket();
+    const p2 = createMockSocket();
+    const p3 = createMockSocket();
+
+    for (const s of [tvHost, p1, p2, p3]) room.handleOpen(s.socket);
+    send(room, tvHost.socket, { type: 'CLAIM_HOST', pin: '8888' });
+    send(room, tvHost.socket, {
+      type: 'HOST_UPDATE_CONFIG',
+      configPatch: { timersEnabled: false, pauseOnAuctionResult: true },
+    });
+    send(room, p1.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+    send(room, p2.socket, { type: 'JOIN_ROOM', name: 'Bob' });
+    send(room, p3.socket, { type: 'JOIN_ROOM', name: 'Cara' });
+    send(room, tvHost.socket, { type: 'HOST_START_GAME' });
+
+    const snap = room.exportSnapshot();
+    const firstPlayer = snap.state.players[0];
+    send(room, p1.socket, {
+      type: 'GAME_ACTION',
+      action: { type: 'PLAY_CARD', playerId: firstPlayer.id, cardId: firstPlayer.hand[0].id },
+    });
+    // Settle whatever auction opened
+    const afterPlay = room.exportSnapshot().state;
+    if (afterPlay.phase === 'AUCTION_OPEN') {
+      for (const sock of [p1, p2, p3]) {
+        send(room, sock.socket, { type: 'GAME_ACTION', action: { type: 'OPEN_PASS', playerId: '' } });
+      }
+    } else {
+      // Force sale beat cleanly
+      const snap2 = room.exportSnapshot();
+      snap2.state.announcement = {
+        seq: 99,
+        kind: 'BID_WINNER',
+        season: 1,
+        kicker: 'TEST',
+        title: 'SOLD!',
+        subtitle: 'Test',
+      };
+      snap2.state.activeTimer = {
+        id: snap2.state.nextTimerId++,
+        kind: 'BEAT',
+        label: 'Test',
+        durationMs: 0,
+        startedAt: Date.now(),
+        endsAt: Date.now(),
+        manualOnly: true,
+      };
+      room.loadSnapshot(snap2);
+    }
+
+    send(room, tvHost.socket, {
+      type: 'GAME_ACTION',
+      actAsPlayerId: '',
+      action: { type: 'CONTINUE_AFTER_AUCTION', playerId: '' },
+    });
+    expect(tvHost.lastOf('ERROR')).toBeUndefined();
+    expect(tvHost.lastOf('ROOM_UPDATE')!.state.activeTimer).toBeNull();
+    room.dispose();
+  });
+
+  it('clears non-manual timers when HOST_UPDATE_CONFIG disables timers mid-game and preserves live state on HOST_UNDO', () => {
+    const room = new RoomManager({ hostPin: '8888', externalScheduler: true });
+    const host = createMockSocket();
+    const guest = createMockSocket();
+    room.handleOpen(host.socket);
+    room.handleOpen(guest.socket);
+    send(room, host.socket, { type: 'CLAIM_HOST', pin: '8888' });
+    send(room, host.socket, {
+      type: 'HOST_UPDATE_CONFIG',
+      configPatch: { timersEnabled: true },
+    });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Howard' });
+    send(room, guest.socket, { type: 'JOIN_ROOM', name: 'Alex' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 1' });
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+
+    expect(room.exportSnapshot().state.activeTimer?.kind).toBe('BEAT');
+
+    // Disabling timers mid-game drains non-manual beats and clears active timer
+    send(room, host.socket, {
+      type: 'HOST_UPDATE_CONFIG',
+      configPatch: { timersEnabled: false },
+    });
+    const afterDisable = room.exportSnapshot();
+    expect(afterDisable.state.activeTimer).toBeNull();
+    expect(afterDisable.state.phase).toBe('AWAITING_CARD_PLAY');
+
+    // Perform an action to populate undo stack while guest is connected
+    const p1 = afterDisable.state.players[0];
+    send(room, host.socket, {
+      type: 'GAME_ACTION',
+      action: { type: 'PLAY_CARD', playerId: p1.id, cardId: p1.hand[0].id },
+    });
+
+    // Disconnect guest and enable autoPilot, then reconnect guest, then undo
+    room.handleClose(guest.socket);
+    const guestId = room.exportSnapshot().state.players[1].id;
+    send(room, host.socket, { type: 'HOST_SET_AUTOPILOT', playerId: guestId, enabled: true });
+    const guestToken = room.exportSnapshot().sessions.find((s) => s.playerId === guestId)!.sessionToken;
+    const guest2 = createMockSocket();
+    room.handleOpen(guest2.socket);
+    send(room, guest2.socket, { type: 'HELLO', sessionToken: guestToken });
+    send(room, host.socket, {
+      type: 'HOST_UPDATE_CONFIG',
+      configPatch: { publicCash: true },
+    });
+    send(room, host.socket, { type: 'HOST_UNDO' });
+
+    const afterUndo = room.exportSnapshot();
+    const guestAfterUndo = afterUndo.state.players.find((p) => p.id === guestId)!;
+    expect(guestAfterUndo.connected).toBe(true);
+    expect(guestAfterUndo.autoPilot).toBe(false);
+    expect(afterUndo.state.config.publicCash).toBe(true);
+    room.dispose();
+  });
+
+  it('does not rotate lobbyPlayers when HOST_REMATCH fails startNewGame', () => {
+    const room = new RoomManager({ hostPin: '8888', externalScheduler: true });
+    const host = createMockSocket();
+    room.handleOpen(host.socket);
+    send(room, host.socket, { type: 'CLAIM_HOST', pin: '8888' });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 1' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 2' });
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+
+    const snap = room.exportSnapshot();
+    const originalOrder = snap.lobbyPlayers.map((p) => p.id);
+    snap.state.phase = 'GAME_OVER';
+    // Force failure by dropping a player from lobbyPlayers so startNewGame rejects <3 players
+    snap.lobbyPlayers = snap.lobbyPlayers.slice(0, 2);
+    room.loadSnapshot(snap);
+    room.reattachSocket(host.socket, snap.hostSessionToken!);
+
+    send(room, host.socket, { type: 'HOST_REMATCH' });
+    expect(host.lastOf('ERROR')).toBeDefined();
+    expect(room.exportSnapshot().lobbyPlayers.map((p) => p.id)).toEqual(originalOrder.slice(0, 2));
+    room.dispose();
+  });
+
+  it('refreshes idle grace clock on last socket disconnect and prunes unseated non-host sessions', () => {
+    const room = new RoomManager({
+      hostPin: '8888',
+      externalScheduler: true,
+      idleTimeoutMs: 60_000,
+      hardIdleTimeoutMs: 24 * 60 * 60_000,
+    });
+    const host = createMockSocket();
+    const lurker = createMockSocket();
+    room.handleOpen(host.socket);
+    room.handleOpen(lurker.socket);
+    send(room, host.socket, { type: 'CLAIM_HOST', pin: '8888' });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Howard' });
+
+    // Closing unseated non-host lurker prunes its session
+    const sessionCountBefore = room.exportSnapshot().sessions.length;
+    room.handleClose(lurker.socket);
+    expect(room.exportSnapshot().sessions.length).toBe(sessionCountBefore - 1);
+
+    // Simulate room having been active for > idleTimeoutMs before last socket drops
+    const snap = room.exportSnapshot();
+    snap.lastActivityAt = Date.now() - 120_000;
+    room.loadSnapshot(snap);
+    room.reattachSocket(host.socket, snap.hostSessionToken!);
+
+    room.handleClose(host.socket);
+    // Should NOT reset immediately because touchActivity() restarted the grace window
+    expect(room.resetIfIdle(Date.now())).toBe(false);
+    room.dispose();
+  });
 });

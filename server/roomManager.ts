@@ -5,6 +5,7 @@ import {
   advanceTimer,
   applyGameAction,
   createLobbyState,
+  getCumulativeArtistValue,
   sanitizeStateForViewer,
   startNewGame,
   togglePauseTimer,
@@ -255,9 +256,18 @@ export class RoomManager {
       if (gp && !gp.isTestPlayer) {
         gp.connected = false;
       }
+      if (this.socketToToken.size === 0 && !this.isEmptyRoom()) {
+        this.touchActivity();
+      }
       this.broadcast();
       this.notifyStateChanged();
     } else {
+      if (this.hostSessionToken !== token) {
+        this.sessions.delete(token);
+      }
+      if (this.socketToToken.size === 0 && !this.isEmptyRoom()) {
+        this.touchActivity();
+      }
       this.syncSchedule();
     }
   }
@@ -305,6 +315,8 @@ export class RoomManager {
           }
         }
       }
+      this.scheduleAutoPilotAction();
+      this.syncSchedule();
       this.sendWelcome(session);
       this.broadcast();
       this.notifyStateChanged();
@@ -351,8 +363,25 @@ export class RoomManager {
           this.state.config.startingCash = Math.max(0, Math.min(10000, Math.floor(this.state.config.startingCash)));
           this.state.config.fifthCardLimit = Math.max(3, Math.min(12, Math.floor(this.state.config.fifthCardLimit)));
           this.state.config.deckMultiplier = Math.max(1, Math.min(3, Math.floor(this.state.config.deckMultiplier)));
+
+          if (this.state.phase !== 'LOBBY' && !this.state.config.timersEnabled) {
+            let guard = 0;
+            while (
+              this.state.activeTimer?.kind === 'BEAT' &&
+              !this.state.activeTimer.manualOnly &&
+              guard++ < 20
+            ) {
+              const res = advanceTimer(this.state, Date.now());
+              if (!res.ok) break;
+              this.state = res.state;
+            }
+            if (this.state.activeTimer && !this.state.activeTimer.manualOnly) {
+              this.state.activeTimer = null;
+            }
+          }
         }
         this.touchActivity();
+        this.scheduleActiveTimer();
         this.broadcast();
         this.notifyStateChanged();
         return;
@@ -465,9 +494,20 @@ export class RoomManager {
           return;
         }
         this.clearActiveTimer();
+        const liveConnected = new Map(this.state.players.map((p) => [p.id, p.connected]));
+        const liveAutoPilot = new Map(this.state.players.map((p) => [p.id, Boolean(p.autoPilot)]));
+        const liveConfig = { ...this.state.config };
         const prev = this.undoStack.pop()!;
         const now = Date.now();
-        if (prev.activeTimer && !prev.activeTimer.paused) {
+        prev.config = liveConfig;
+        prev.players = prev.players.map((p) => ({
+          ...p,
+          connected: liveConnected.has(p.id) ? liveConnected.get(p.id)! : p.connected,
+          autoPilot: liveAutoPilot.has(p.id) ? liveAutoPilot.get(p.id)! : p.autoPilot,
+        }));
+        if (!liveConfig.timersEnabled && prev.activeTimer && !prev.activeTimer.manualOnly) {
+          prev.activeTimer = null;
+        } else if (prev.activeTimer && !prev.activeTimer.paused) {
           prev.activeTimer = {
             ...prev.activeTimer,
             id: prev.nextTimerId++,
@@ -551,11 +591,12 @@ export class RoomManager {
           this.send(socket, { type: 'ERROR', message: 'Rematch is only available after Game Over.' });
           return;
         }
-        if (this.lobbyPlayers.length > 1) {
-          this.lobbyPlayers = [...this.lobbyPlayers.slice(1), this.lobbyPlayers[0]];
-        }
+        const rotated =
+          this.lobbyPlayers.length > 1
+            ? [...this.lobbyPlayers.slice(1), this.lobbyPlayers[0]]
+            : this.lobbyPlayers;
         const result = startNewGame({
-          players: this.lobbyPlayers.map((p) => ({
+          players: rotated.map((p) => ({
             id: p.id,
             name: p.name,
             joinOrder: p.joinOrder,
@@ -569,6 +610,7 @@ export class RoomManager {
           this.send(socket, { type: 'ERROR', message: result.error });
           return;
         }
+        this.lobbyPlayers = rotated;
         this.clearActiveTimer();
         this.undoStack = [];
         this.state = result.state;
@@ -652,10 +694,14 @@ export class RoomManager {
             this.send(socket, { type: 'ERROR', message: 'No active players in room.' });
             return;
           }
-          const result = applyGameAction(this.state, {
-            ...msg.action,
-            playerId: actorPlayerId,
-          });
+          const result = applyGameAction(
+            this.state,
+            {
+              ...msg.action,
+              playerId: actorPlayerId,
+            },
+            { isHost: true }
+          );
           if (!result.ok) {
             this.send(socket, { type: 'ERROR', message: result.error });
             return;
@@ -670,7 +716,7 @@ export class RoomManager {
         }
         const isHost = this.isHost(session);
         const requestedPlayerId =
-          msg.actAsPlayerId ??
+          (msg.actAsPlayerId || undefined) ??
           session.playerId ??
           (msg.action.type === 'CONTINUE_AFTER_AUCTION' &&
           isHost &&
@@ -753,6 +799,8 @@ export class RoomManager {
           gp.autoPilot = false;
         }
         this.touchActivity();
+        this.scheduleAutoPilotAction();
+        this.syncSchedule();
         this.broadcast();
         this.notifyStateChanged();
         return;
@@ -936,7 +984,17 @@ export class RoomManager {
     if (a.kind === 'FIXED_PRICE') {
       if (a.substep === 'SET_PRICE' && a.auctioneerId === playerId) {
         const minPrice = p.cash > 0 ? 1 : 0;
-        return { type: 'FIXED_SET_PRICE' as const, playerId, price: Math.min(p.cash, Math.max(minPrice, 10)) };
+        const artistVal = getCumulativeArtistValue(
+          this.state.marketValues,
+          a.lotCards[0].artist,
+          this.state.round
+        );
+        const heuristic = (10 + Math.floor(artistVal / 2)) * a.lotCards.length;
+        return {
+          type: 'FIXED_SET_PRICE' as const,
+          playerId,
+          price: Math.min(p.cash, Math.max(minPrice, heuristic)),
+        };
       }
       if (a.substep === 'OFFER_AROUND' && a.turnQueue[a.queueIndex] === playerId) {
         return { type: 'FIXED_PASS' as const, playerId };
@@ -1133,7 +1191,11 @@ export class RoomManager {
         this.autoActHandle = setTimeout(() => {
           this.autoActHandle = null;
           if (this.state.activeTimer?.paused || this.state.activeTimer?.kind === 'BEAT') return;
-          const res = applyGameAction(this.state, action);
+          const livePlayer = this.state.players.find((p) => p.id === id);
+          if (!livePlayer?.autoPilot) return;
+          const freshAction = this.getSafeAutoPilotAction(id);
+          if (!freshAction) return;
+          const res = applyGameAction(this.state, freshAction);
           if (res.ok) {
             this.state = res.state;
             this.touchActivity();
@@ -1158,6 +1220,9 @@ export class RoomManager {
     this.autoActHandle = setTimeout(() => {
       this.autoActHandle = null;
       if (this.state.activeTimer?.paused || this.state.activeTimer?.kind === 'BEAT') return;
+      if (!this.state.config.botAutoPlay) return;
+      const liveBot = this.state.players.find((p) => p.id === pendingBotId);
+      if (!liveBot?.isTestPlayer) return;
       const fresh = chooseBotAction(this.state, pendingBotId);
       if (!fresh) return;
       const res = applyGameAction(this.state, fresh);
@@ -1184,6 +1249,7 @@ export class RoomManager {
     const delay = Math.max(20, timer.endsAt - Date.now());
     this.timerHandle = setTimeout(() => {
       this.timerHandle = null;
+      if (!this.state.config.timersEnabled) return;
       if (this.state.activeTimer?.id !== expectedId) return;
       const result = advanceTimer(this.state, Date.now());
       if (result.ok) {

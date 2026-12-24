@@ -8,6 +8,13 @@ import { GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/
 import { PaintingCard } from './PaintingCard';
 import { PlayerCard, PlayerSup, RichPlayerText } from './PlayerChip';
 
+function parseWholeDollar(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const n = Number(trimmed);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
 const PendingRosterBox: React.FC<{
   prompt: ActionPrompt;
   players: Array<{ joinOrder: number; name: string }>;
@@ -88,9 +95,10 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
       setHiddenInput('');
     }
     if (auction?.kind === 'FIXED_PRICE' && auction.substep === 'SET_PRICE') {
-      setFixedInput('');
+      const cash = activePlayer?.cash ?? 0;
+      setFixedInput(cash === 0 ? '0' : '');
     }
-  }, [auction?.kind, state.phase, activePlayer?.id]);
+  }, [auction?.kind, state.phase, activePlayer?.id, activePlayer?.cash]);
 
   const renderSup = (id: string | null | undefined): React.ReactNode => {
     const p = state.players.find((pl) => pl.id === id);
@@ -127,10 +135,10 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
     const winner = state.players.find((p) => p.id === result.winnerId);
     const seller = state.players.find((p) => p.id === result.auctioneerId);
     const effectiveViewerId = viewerPlayerId ?? activePlayer?.id ?? null;
+    const isNoSale = result.price === 0 && result.winnerId === result.auctioneerId;
     const isViewerWinner = Boolean(
-      effectiveViewerId && result.winnerId === effectiveViewerId && result.price > 0
+      effectiveViewerId && result.winnerId === effectiveViewerId && !isNoSale
     );
-    const isNoSale = result.price === 0;
     const lotLabel =
       result.lotCards.length > 1 ? `${result.lotCards.length}× ${artist.name}` : artist.name;
     const nextPlayer = state.players.find((p) => p.id === state.currentTurnPlayerId);
@@ -552,30 +560,38 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                       <div className="bid-row">
                         <input
                           type="number"
+                          step={1}
                           min={auction.currentBid + 1}
                           max={myCash}
                           value={bidInput}
                           onChange={(e) => setBidInput(e.target.value)}
                           disabled={!canBidOpen}
                         />
-                        <button
-                          type="button"
-                          className="btn-primary"
-                          disabled={
-                            !canBidOpen ||
-                            Number(bidInput) <= auction.currentBid ||
-                            Number(bidInput) > myCash
-                          }
-                          onClick={() =>
-                            onAction({
-                              type: 'OPEN_BID',
-                              playerId: activePlayer.id,
-                              amount: Math.floor(Number(bidInput)),
-                            })
-                          }
-                        >
-                          {isAuctioneer ? t('app.bidPayBank') : t('app.bid')}
-                        </button>
+                        {(() => {
+                          const parsedOpenBid = parseWholeDollar(bidInput);
+                          const canSubmitOpenBid =
+                            canBidOpen &&
+                            parsedOpenBid !== null &&
+                            parsedOpenBid > auction.currentBid &&
+                            parsedOpenBid <= myCash;
+                          return (
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              disabled={!canSubmitOpenBid}
+                              onClick={() => {
+                                if (parsedOpenBid === null) return;
+                                onAction({
+                                  type: 'OPEN_BID',
+                                  playerId: activePlayer.id,
+                                  amount: parsedOpenBid,
+                                });
+                              }}
+                            >
+                              {isAuctioneer ? t('app.bidPayBank') : t('app.bid')}
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           disabled={isAuctionBusy || isLeader || hasPassed}
@@ -687,6 +703,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                   <div className="bid-row">
                     <input
                       type="number"
+                      step={1}
                       min={auction.currentBid + 1}
                       max={myCash}
                       value={bidInput}
@@ -696,25 +713,32 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                       }
                       onChange={(e) => setBidInput(e.target.value)}
                     />
-                    <button
-                      type="button"
-                      className="btn-primary"
-                      disabled={
-                        !prompt.canViewerAct ||
-                        auction.turnQueue[auction.queueIndex] !== activePlayer.id ||
-                        Number(bidInput) <= auction.currentBid ||
-                        Number(bidInput) > myCash
-                      }
-                      onClick={() =>
-                        onAction({
-                          type: 'ONCE_BID',
-                          playerId: activePlayer.id,
-                          amount: Math.floor(Number(bidInput)),
-                        })
-                      }
-                    >
-                      {auction.auctioneerId === activePlayer.id ? t('app.bidPayBank') : t('app.bid')}
-                    </button>
+                    {(() => {
+                      const parsedOnceBid = parseWholeDollar(bidInput);
+                      const canSubmitOnceBid =
+                        prompt.canViewerAct &&
+                        auction.turnQueue[auction.queueIndex] === activePlayer.id &&
+                        parsedOnceBid !== null &&
+                        parsedOnceBid > auction.currentBid &&
+                        parsedOnceBid <= myCash;
+                      return (
+                        <button
+                          type="button"
+                          className="btn-primary"
+                          disabled={!canSubmitOnceBid}
+                          onClick={() => {
+                            if (parsedOnceBid === null) return;
+                            onAction({
+                              type: 'ONCE_BID',
+                              playerId: activePlayer.id,
+                              amount: parsedOnceBid,
+                            });
+                          }}
+                        >
+                          {auction.auctioneerId === activePlayer.id ? t('app.bidPayBank') : t('app.bid')}
+                        </button>
+                      );
+                    })()}
                     <button
                       type="button"
                       disabled={
@@ -795,31 +819,39 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                     <div className="bid-row">
                       <input
                         type="number"
+                        step={1}
                         min={rebid.currentBid + 1}
                         max={myCash}
                         value={bidInput}
                         disabled={!prompt.canViewerAct || isLeader}
                         onChange={(e) => setBidInput(e.target.value)}
                       />
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        disabled={
-                          !prompt.canViewerAct ||
-                          isLeader ||
-                          Number(bidInput) <= rebid.currentBid ||
-                          Number(bidInput) > myCash
-                        }
-                        onClick={() =>
-                          onAction({
-                            type: 'HIDDEN_REBID',
-                            playerId: activePlayer.id,
-                            amount: Math.floor(Number(bidInput)),
-                          })
-                        }
-                      >
-                        {t('app.rebid')}
-                      </button>
+                      {(() => {
+                        const parsedRebid = parseWholeDollar(bidInput);
+                        const canSubmitRebid =
+                          prompt.canViewerAct &&
+                          !isLeader &&
+                          parsedRebid !== null &&
+                          parsedRebid > rebid.currentBid &&
+                          parsedRebid <= myCash;
+                        return (
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            disabled={!canSubmitRebid}
+                            onClick={() => {
+                              if (parsedRebid === null) return;
+                              onAction({
+                                type: 'HIDDEN_REBID',
+                                playerId: activePlayer.id,
+                                amount: parsedRebid,
+                              });
+                            }}
+                          >
+                            {t('app.rebid')}
+                          </button>
+                        );
+                      })()}
                       <button
                         type="button"
                         disabled={!prompt.canViewerAct || isLeader || hasPassed}
@@ -878,16 +910,14 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                 </div>
               ) : activePlayer ? (
                 (() => {
-                  const trimmed = hiddenInput.trim();
-                  const parsed = Number(trimmed);
+                  const parsed = parseWholeDollar(hiddenInput);
                   const canLock =
                     prompt.canViewerAct &&
-                    trimmed !== '' &&
-                    !Number.isNaN(parsed) &&
+                    parsed !== null &&
                     parsed >= 0 &&
                     parsed <= myCash;
                   const nudgeHidden = (delta: number) => {
-                    const base = trimmed === '' || Number.isNaN(parsed) ? 0 : parsed;
+                    const base = parsed ?? 0;
                     const next = Math.max(0, Math.min(myCash, base + delta));
                     setHiddenInput(String(next));
                   };
@@ -925,6 +955,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                       <div className="bid-row">
                         <input
                           type="number"
+                          step={1}
                           placeholder={t('arena.amountPlaceholder')}
                           min={0}
                           max={myCash}
@@ -936,13 +967,14 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                           type="button"
                           className="btn-primary"
                           disabled={!canLock}
-                          onClick={() =>
+                          onClick={() => {
+                            if (parsed === null) return;
                             onAction({
                               type: 'HIDDEN_SUBMIT_BID',
                               playerId: activePlayer.id,
-                              amount: Math.floor(parsed),
-                            })
-                          }
+                              amount: parsed,
+                            });
+                          }}
                         >
                           {t('arena.lockBlindBid')}
                         </button>
@@ -980,16 +1012,14 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                     (() => {
                       const minFixed = myCash > 0 ? 1 : 0;
                       const lotScale = auction.lotCards.length > 1 ? 2 : 1;
-                      const trimmed = fixedInput.trim();
-                      const parsed = Number(trimmed);
+                      const parsed = parseWholeDollar(fixedInput);
                       const canSet =
                         prompt.canViewerAct &&
-                        trimmed !== '' &&
-                        !Number.isNaN(parsed) &&
+                        parsed !== null &&
                         parsed >= minFixed &&
                         parsed <= myCash;
                       const nudgeFixed = (delta: number) => {
-                        const base = trimmed === '' || Number.isNaN(parsed) ? 0 : parsed;
+                        const base = parsed ?? minFixed;
                         const next = Math.max(minFixed, Math.min(myCash, base + delta));
                         setFixedInput(String(next));
                       };
@@ -1001,6 +1031,16 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                               : t('arena.fixedSetHintVisible', { min: minFixed, max: myCash })}
                           </div>
                           <div className="quick-bids">
+                            {myCash === 0 && (
+                              <button
+                                type="button"
+                                className="btn-sm"
+                                disabled={!prompt.canViewerAct}
+                                onClick={() => setFixedInput('0')}
+                              >
+                                $0
+                              </button>
+                            )}
                             {[10, 20, 30, 40, 50].map((v) => {
                               const amt = v * lotScale;
                               return (
@@ -1035,6 +1075,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                           <div className="bid-row">
                             <input
                               type="number"
+                              step={1}
                               placeholder={t('arena.pricePlaceholder')}
                               min={minFixed}
                               max={myCash}
@@ -1046,13 +1087,14 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                               type="button"
                               className="btn-primary"
                               disabled={!canSet}
-                              onClick={() =>
+                              onClick={() => {
+                                if (parsed === null) return;
                                 onAction({
                                   type: 'FIXED_SET_PRICE',
                                   playerId: activePlayer.id,
-                                  price: Math.floor(parsed),
-                                })
-                              }
+                                  price: parsed,
+                                });
+                              }}
                             >
                               {t('arena.setPrice')}
                             </button>

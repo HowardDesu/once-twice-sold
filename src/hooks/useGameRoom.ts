@@ -101,15 +101,35 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
     case 'CLAIM_HOST':
       return { ...state, isHost: true, info: 'Offline host unlocked.', error: null };
     case 'UPDATE_CONFIG': {
-      const nextConfig = action.patch
+      const nextConfig: GameConfig = action.patch
         ? action.patch.mode && action.patch.mode !== state.game.config.mode
           ? { ...DEFAULT_CONFIG_FOR_MODE[action.patch.mode], publicCash: state.game.config.publicCash, ...action.patch }
           : { ...state.game.config, ...action.patch }
-        : state.game.config;
+        : { ...state.game.config };
+      nextConfig.startingCash = Math.max(0, Math.min(10000, Math.floor(Number.isFinite(nextConfig.startingCash) ? nextConfig.startingCash : 100)));
+      nextConfig.fifthCardLimit = Math.max(3, Math.min(12, Math.floor(Number.isFinite(nextConfig.fifthCardLimit) ? nextConfig.fifthCardLimit : 5)));
+      nextConfig.deckMultiplier = Math.max(1, Math.min(3, Math.floor(Number.isFinite(nextConfig.deckMultiplier) ? nextConfig.deckMultiplier : 1)));
+
+      let nextGame: GameState = { ...state.game, config: nextConfig };
+      if (nextGame.phase !== 'LOBBY' && !nextConfig.timersEnabled) {
+        let guard = 0;
+        while (
+          nextGame.activeTimer?.kind === 'BEAT' &&
+          !nextGame.activeTimer.manualOnly &&
+          guard++ < 20
+        ) {
+          const res = advanceTimer(nextGame, Date.now());
+          if (!res.ok) break;
+          nextGame = res.state;
+        }
+        if (nextGame.activeTimer && !nextGame.activeTimer.manualOnly) {
+          nextGame = { ...nextGame, activeTimer: null };
+        }
+      }
       return {
         ...state,
         hotSeatEnabled: action.hotSeatEnabled ?? state.hotSeatEnabled,
-        game: { ...state.game, config: nextConfig },
+        game: nextGame,
         error: null,
       };
     }
@@ -615,7 +635,7 @@ export function useGameRoom(): UseGameRoomResult {
       effectiveRoom.hotSeatEnabled ||
       (effectiveState.players.some((p) => p.isTestPlayer) && !effectiveState.config.botAutoPlay));
 
-  // Keep activeSeatId valid (do not auto-attach unseated Host to Seat 1 when watching bots)
+  // Keep activeSeatId valid (do not auto-attach unseated Host to a human Seat 1)
   useEffect(() => {
     if (!canSwitchSeats) {
       setActiveSeatId(effectivePlayerId);
@@ -625,11 +645,44 @@ export function useGameRoom(): UseGameRoomResult {
       setActiveSeatId(null);
       return;
     }
-    if (activeSeatId && effectiveState.players.some((p) => p.id === activeSeatId)) {
+    const isUnseatedHost = effectivePlayerId === null;
+    const canActAs = (pid: string): boolean => {
+      const target = effectiveState.players.find((p) => p.id === pid);
+      if (!target) return false;
+      if (!isUnseatedHost) return true;
+      const hasOtherHumans = effectiveState.players.some((p) => !p.isTestPlayer && p.connected);
+      return (
+        target.isTestPlayer ||
+        Boolean(target.autoPilot) ||
+        (effectiveRoom.hotSeatEnabled && !hasOtherHumans)
+      );
+    };
+    if (activeSeatId && canActAs(activeSeatId)) {
       return;
     }
-    setActiveSeatId(effectivePlayerId ?? effectiveState.players[0].id);
-  }, [canSwitchSeats, effectiveState.players, effectivePlayerId, activeSeatId]);
+    if (isUnseatedHost) {
+      const firstBot = effectiveState.players.find((p) => p.isTestPlayer);
+      if (firstBot && !effectiveState.config.botAutoPlay) {
+        setActiveSeatId(firstBot.id);
+        return;
+      }
+      const hasOtherHumans = effectiveState.players.some((p) => !p.isTestPlayer && p.connected);
+      if (effectiveRoom.hotSeatEnabled && !hasOtherHumans) {
+        setActiveSeatId(effectiveState.players[0].id);
+        return;
+      }
+      setActiveSeatId(null);
+      return;
+    }
+    setActiveSeatId(effectivePlayerId);
+  }, [
+    canSwitchSeats,
+    effectiveState.players,
+    effectivePlayerId,
+    activeSeatId,
+    effectiveRoom.hotSeatEnabled,
+    effectiveState.config.botAutoPlay,
+  ]);
 
   return {
     transport,
@@ -715,14 +768,20 @@ export function useGameRoom(): UseGameRoomResult {
     },
     sendGameAction: (action: GameAction, actAsPlayerId?: string) => {
       const fallbackAdvanceId = effectivePlayerId ?? effectiveState.players[0]?.id ?? '';
-      const targetId =
+      const rawTargetId =
         action.type === 'ADVANCE_ROUND'
-          ? (actAsPlayerId ?? (action.playerId || fallbackAdvanceId))
-          : (actAsPlayerId ?? action.playerId);
+          ? (actAsPlayerId || action.playerId || fallbackAdvanceId)
+          : action.type === 'CONTINUE_AFTER_AUCTION'
+            ? (actAsPlayerId || action.playerId || effectivePlayerId || '')
+            : (actAsPlayerId ?? action.playerId);
       if (isOffline) {
-        dispatchOffline({ type: 'GAME_ACTION', action: { ...action, playerId: targetId } });
+        dispatchOffline({ type: 'GAME_ACTION', action: { ...action, playerId: rawTargetId } });
       } else {
-        sendWs({ type: 'GAME_ACTION', action: { ...action, playerId: targetId }, actAsPlayerId: targetId });
+        sendWs({
+          type: 'GAME_ACTION',
+          action: { ...action, playerId: rawTargetId },
+          actAsPlayerId: rawTargetId || undefined,
+        });
       }
     },
   };

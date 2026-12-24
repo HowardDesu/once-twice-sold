@@ -22,8 +22,8 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
   const winner = state.players.find((p) => p.id === result.winnerId);
   const seller = state.players.find((p) => p.id === result.auctioneerId);
 
-  const isViewerWinner = Boolean(viewerPlayerId && result.winnerId === viewerPlayerId && result.price > 0);
-  const isNoSale = result.price === 0;
+  const isNoSale = result.price === 0 && result.winnerId === result.auctioneerId;
+  const isViewerWinner = Boolean(viewerPlayerId && result.winnerId === viewerPlayerId && !isNoSale);
   const lotLabel =
     result.lotCards.length > 1 ? `${result.lotCards.length}× ${artist.name}` : artist.name;
   const titles = result.lotCards.map((c) => c.title).join(' + ');

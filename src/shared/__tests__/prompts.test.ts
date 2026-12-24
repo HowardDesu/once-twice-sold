@@ -711,4 +711,46 @@ describe('Non-alphabetical join order in BID_OPEN and BID_BLIND', () => {
     expect(wrapPrompt.stage).toBe('BID_OPEN');
     expect(wrapPrompt.nextUp).toContain('[1] Howard');
   });
+
+  it('shows paused prompt even when paused during an active BEAT announcement', () => {
+    const room = makeRoomMeta();
+    const state = buildControlledGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    state.activeTimer = {
+      id: 99,
+      kind: 'BEAT',
+      label: 'Test Beat',
+      durationMs: 3000,
+      startedAt: 1000,
+      endsAt: 4000,
+      paused: true,
+      pausedRemainingMs: 2000,
+    };
+    state.announcement = {
+      seq: 1,
+      kind: 'BID_WINNER',
+      season: 1,
+      kicker: 'RESULT',
+      title: 'SOLD!',
+      subtitle: 'Details',
+    };
+    const prompt = deriveActionPrompt(sanitizeStateForViewer(state, 'p1'), room, 'p1', true);
+    expect(prompt.headline).toContain('PAUSED');
+    expect(prompt.stage).toBe('ANNOUNCING');
+  });
+
+  it('includes current seat in getNextClockwisePlayer fallback when only that seat has cards', () => {
+    const room = makeRoomMeta();
+    const state = buildControlledGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('c2', 'yoko', 'OPEN')],
+      p2: [],
+      p3: [],
+    });
+    const prompt = deriveActionPrompt(sanitizeStateForViewer(state, 'p1'), room, 'p1', true);
+    expect(prompt.stage).toBe('CHOOSE_CARD');
+    expect(prompt.nextUp).toContain('[1] Alice');
+  });
 });

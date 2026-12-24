@@ -323,7 +323,7 @@ describe('Timed Pacing & Waiting Sequence', () => {
     expect(applyGameAction(pass.state, { type: 'RESELECT_DOUBLE_CARD', playerId: 'p1' }).ok).toBe(false);
   });
 
-  it('settles Blind Bid tie rebid on timeout to next player clockwise from seller if no raise', () => {
+  it('settles Blind Bid tie rebid on timeout to seller first under official rules if no raise', () => {
     let s = startTimedGame({
       p1: [makeCard('h1', 'christin_p', 'HIDDEN'), makeCard('x1', 'yoko', 'OPEN')],
       p2: [makeCard('h2', 'yoko', 'OPEN')],
@@ -349,10 +349,11 @@ describe('Timed Pacing & Waiting Sequence', () => {
     expect(s.activeTimer?.kind).toBe('OPEN_BID');
     expect(s.activeTimer?.durationMs).toBe(10_000);
 
-    // Timeout with no raises -> next clockwise from seller p1 is p2 at $50
+    // Timeout with no raises -> seller p1 wins tie at $50 (pays Bank) under official rules
     s = tick(s, 20_000);
-    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.winnerId).toBe('p1');
     expect(s.lastAuctionResult?.price).toBe(50);
+    expect(s.lastAuctionResult?.paidToBank).toBe(true);
   });
 
   it('defaults SEASON_SUMMARY to manual Host advance even when timersEnabled is true', () => {

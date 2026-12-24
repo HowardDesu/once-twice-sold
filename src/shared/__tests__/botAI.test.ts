@@ -311,4 +311,55 @@ describe('botAI', () => {
     expect(state.phase).toBe('GAME_OVER');
     expect(state.roundSummaries.length).toBe(4);
   });
+
+  it('prefers non-DOUBLE cards over unpaired solo DOUBLE cards', () => {
+    const state = buildControlledGame({
+      p1: [makeCard('d1', 'yoko', 'DOUBLE'), makeCard('o1', 'krypto', 'OPEN')],
+      p2: [makeCard('c2', 'lite_metal', 'OPEN')],
+      p3: [makeCard('c3', 'karl_gitter', 'OPEN')],
+    });
+    // Even with rng=0 pointing at index 0 (the solo DOUBLE), bot picks o1
+    const action = chooseBotAction(state, 'p1', () => 0.0);
+    expect(action).toEqual({ type: 'PLAY_CARD', playerId: 'p1', cardId: 'o1' });
+  });
+
+  it('heavily discounts unplayed 0-card artists late in Season 4', () => {
+    const state = buildControlledGame({
+      p1: [makeCard('c1', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'krypto', 'OPEN')],
+      p3: [makeCard('c3', 'lite_metal', 'OPEN')],
+    });
+    state.round = 4;
+    state.marketValues.yoko = [30, 30, 30, 0];
+    state.roundArtistCounts = {
+      lite_metal: 3,
+      yoko: 0,
+      christin_p: 2,
+      karl_gitter: 2,
+      krypto: 0,
+    };
+    const openState = mustApply(state, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    // Now yoko count is 1; revert to 0 in a synthetic state to verify dead unplayed valuation
+    if (openState.auction?.kind === 'OPEN') {
+      openState.roundArtistCounts.yoko = 0;
+      openState.auction.currentBid = 25;
+    }
+    const action = chooseBotAction(openState, 'p2', () => 0.5);
+    expect(action).toEqual({ type: 'OPEN_PASS', playerId: 'p2' });
+  });
+
+  it('allows +$1 step when right below cash cap in OPEN auction', () => {
+    const state = buildControlledGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    state.players[1].cash = 11;
+    const openState = mustApply(state, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    if (openState.auction?.kind === 'OPEN') {
+      openState.auction.currentBid = 10;
+    }
+    const action = chooseBotAction(openState, 'p2', () => 0.9);
+    expect(action).toEqual({ type: 'OPEN_BID', playerId: 'p2', amount: 11 });
+  });
 });

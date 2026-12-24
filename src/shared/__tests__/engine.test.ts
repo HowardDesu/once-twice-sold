@@ -3,9 +3,11 @@ import { DEFAULT_CONFIG_FOR_MODE } from '../constants';
 import { generateDeck } from '../deck';
 import {
   applyGameAction,
+  getCurrentArtistPayout,
   getDealCountForRound,
   sanitizeStateForViewer,
   startNewGame,
+  togglePauseTimer,
 } from '../engine';
 import { ArtistId, AuctionType, Card, GameState } from '../types';
 
@@ -215,7 +217,7 @@ describe('Sealed Bid (Hidden) Auction', () => {
     expect(s.players[0].cash).toBe(132);
   });
 
-  it('awards Blind Bid tie to next player clockwise from seller when all tied players pass', () => {
+  it('awards Blind Bid tie to seller first under official rules (and closest clockwise if seller not tied)', () => {
     let s = buildControlledGame({
       p1: [makeCard('c1', 'christin_p', 'HIDDEN'), makeCard('x1', 'krypto', 'OPEN')],
       p2: [makeCard('c2', 'yoko', 'OPEN')],
@@ -226,18 +228,39 @@ describe('Sealed Bid (Hidden) Auction', () => {
     s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 10 });
     s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 30 });
 
-    // Tied between seller p1 and p2 -> clockwise from seller puts p2 first
+    // Official Modern Art rules: seller p1 wins ties first
     expect(s.auction?.kind).toBe('HIDDEN');
     if (s.auction?.kind === 'HIDDEN') {
-      expect(s.auction.rebid?.tiedPlayerIds).toEqual(['p2', 'p1']);
+      expect(s.auction.rebid?.tiedPlayerIds).toEqual(['p1', 'p2']);
     }
 
     s = mustApply(s, { type: 'HIDDEN_REBID_PASS', playerId: 'p1' });
     s = mustApply(s, { type: 'HIDDEN_REBID_PASS', playerId: 'p2' });
-    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.winnerId).toBe('p1');
     expect(s.lastAuctionResult?.price).toBe(30);
-    expect(s.players[1].cash).toBe(70); // p2 pays tied $30 to seller p1
-    expect(s.players[0].cash).toBe(130);
+    expect(s.lastAuctionResult?.paidToBank).toBe(true);
+    expect(s.players[0].cash).toBe(70); // seller p1 pays $30 to Bank
+    expect(s.players[1].cash).toBe(100);
+  });
+
+  it('awards non-seller Blind Bid tie to closest clockwise left of seller when all tied players pass', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('c1', 'christin_p', 'HIDDEN'), makeCard('x1', 'krypto', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'yoko', 'OPEN')],
+    });
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 25 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 25 });
+    s = mustApply(s, { type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 10 });
+
+    expect(s.auction?.kind === 'HIDDEN' && s.auction.rebid?.tiedPlayerIds).toEqual(['p2', 'p3']);
+    s = mustApply(s, { type: 'HIDDEN_REBID_PASS', playerId: 'p2' });
+    s = mustApply(s, { type: 'HIDDEN_REBID_PASS', playerId: 'p3' });
+    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.price).toBe(25);
+    expect(s.players[1].cash).toBe(75);
+    expect(s.players[0].cash).toBe(125);
   });
 
   it('skips rebid when all tied players are already all-in at max cash', () => {
@@ -854,5 +877,196 @@ describe('Batch C Open Bid Gavel Flow', () => {
     s.phase = 'GAME_OVER';
     const endView = sanitizeStateForViewer(s, 'p2');
     expect(endView.roundSummaries[0].playerPayouts.every((pp) => pp.endingCash !== null)).toBe(true);
+  });
+});
+
+describe('Game Loop Audit P0/P1 Fixes', () => {
+  it('guards generateDeck against NaN deckMultiplier and enforces 2x deck for 6-10P Expansion', () => {
+    const nanDeck = generateDeck({ deckMultiplier: Number.NaN, shuffle: false });
+    expect(nanDeck.length).toBe(70);
+
+    const sixPlayers = Array.from({ length: 6 }, (_, i) => ({
+      id: `p${i + 1}`,
+      name: `P${i + 1}`,
+    }));
+    const startRes = startNewGame({
+      players: sixPlayers,
+      config: {
+        ...DEFAULT_CONFIG_FOR_MODE.EXPANSION,
+        deckMultiplier: 1, // deliberately under-specified for 6P
+        timersEnabled: false,
+        pauseOnAuctionResult: false,
+      },
+    });
+    expect(startRes.ok).toBe(true);
+    if (!startRes.ok) return;
+    expect(startRes.state.config.deckMultiplier).toBe(2);
+    expect(startRes.state.players.every((p) => p.hand.length > 0)).toBe(true);
+    expect(startRes.state.deck.length).toBeGreaterThan(0);
+  });
+
+  it('refuses to pause manualOnly timers and allows ADVANCE_ROUND while ROUND_SUMMARY timer is paused', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s.config.timersEnabled = false;
+    s.config.pauseOnAuctionResult = true;
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p1' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p2' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p3' });
+    expect(s.activeTimer?.manualOnly).toBe(true);
+
+    const pausedRes = togglePauseTimer(s, Date.now());
+    expect(pausedRes.ok).toBe(true);
+    if (pausedRes.ok) {
+      expect(pausedRes.state.activeTimer?.paused).toBeFalsy();
+    }
+
+    // ADVANCE_ROUND works even if ROUND_SUMMARY timer is paused
+    let r = buildControlledGame({
+      p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('x2', 'yoko', 'OPEN')],
+      p3: [makeCard('x3', 'krypto', 'OPEN')],
+    });
+    r.config.timersEnabled = true;
+    r.roundArtistCounts.lite_metal = 4;
+    r = mustApply(r, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'end1' });
+    r.beatQueue = [];
+    r.activeTimer = {
+      id: r.nextTimerId++,
+      kind: 'SEASON_SUMMARY',
+      label: 'Season Summary',
+      durationMs: 10000,
+      startedAt: Date.now(),
+      endsAt: Date.now() + 10000,
+      paused: true,
+      pausedRemainingMs: 5000,
+    };
+    const adv = applyGameAction(r, { type: 'ADVANCE_ROUND', playerId: 'p1' });
+    expect(adv.ok).toBe(true);
+    if (adv.ok) {
+      expect(adv.state.round).toBe(2);
+      expect(adv.state.phase).toBe('AWAITING_CARD_PLAY');
+    }
+  });
+
+  it('clears auction timer when timersEnabled and pauseOnAuctionResult are both false', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s.config.timersEnabled = false;
+    s.config.pauseOnAuctionResult = false;
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s.activeTimer = {
+      id: s.nextTimerId++,
+      kind: 'OPEN_BID',
+      label: 'Open Clock',
+      durationMs: 10000,
+      startedAt: Date.now(),
+      endsAt: Date.now() + 10000,
+    };
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p1' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p2' });
+    s = mustApply(s, { type: 'OPEN_PASS', playerId: 'p3' });
+    expect(s.activeTimer).toBeNull();
+  });
+
+  it('marks rival $0 Fixed Price purchase as sold (isNoSale=false) and keeps auctioneer $0 as no sale', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('c1', 'karl_gitter', 'FIXED_PRICE'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s.config.pauseOnAuctionResult = true;
+    s.players[0].cash = 0;
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s = mustApply(s, { type: 'FIXED_SET_PRICE', playerId: 'p1', price: 0 });
+    s = mustApply(s, { type: 'FIXED_BUY', playerId: 'p2' });
+    expect(s.lastAuctionResult?.winnerId).toBe('p2');
+    expect(s.lastAuctionResult?.price).toBe(0);
+    expect(s.announcement?.isNoSale).toBe(false);
+    expect(s.announcement?.title).toContain('SOLD!');
+
+    let s2 = buildControlledGame({
+      p1: [makeCard('c1', 'karl_gitter', 'FIXED_PRICE'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('c2', 'yoko', 'OPEN')],
+      p3: [makeCard('c3', 'krypto', 'OPEN')],
+    });
+    s2.config.pauseOnAuctionResult = true;
+    s2.players[0].cash = 0;
+    s2 = mustApply(s2, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s2 = mustApply(s2, { type: 'FIXED_SET_PRICE', playerId: 'p1', price: 0 });
+    s2 = mustApply(s2, { type: 'FIXED_PASS', playerId: 'p2' });
+    s2 = mustApply(s2, { type: 'FIXED_PASS', playerId: 'p3' });
+    expect(s2.lastAuctionResult?.winnerId).toBe('p1');
+    expect(s2.announcement?.isNoSale).toBe(true);
+    expect(s2.announcement?.title).toContain('NO SALE');
+  });
+
+  it('uses DECK EXHAUSTED (not FINAL SEASON) kicker when deck runs out before Season 4', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('x2', 'yoko', 'OPEN')],
+      p3: [makeCard('x3', 'krypto', 'OPEN')],
+    });
+    s.roundArtistCounts.lite_metal = 4;
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'end1' });
+    s = mustApply(s, { type: 'ADVANCE_ROUND', playerId: 'p1' });
+    expect(s.round).toBe(2);
+    expect(s.announcement?.kicker).toBe('DECK EXHAUSTED — NO NEW CARDS');
+  });
+
+  it('keeps DOUBLE AUCTION BEAT timer intact when initiator plays DOUBLE as their last card', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('d1', 'krypto', 'DOUBLE')],
+      p2: [makeCard('k2', 'krypto', 'OPEN')],
+      p3: [makeCard('x3', 'yoko', 'OPEN')],
+    });
+    s.config.timersEnabled = true;
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'd1' });
+    expect(s.phase).toBe('AUCTION_DOUBLE_OFFER');
+    expect(s.auction?.kind === 'DOUBLE_OFFER' && s.auction.offerTurnPlayerId).toBe('p2');
+    expect(s.activeTimer?.kind).toBe('BEAT');
+    expect(s.announcement?.title).toBe('DOUBLE AUCTION!');
+  });
+
+  it('sorts tied GAME_OVER co-winners by joinOrder and uses plural grammar', () => {
+    let s = buildControlledGame({
+      p1: [makeCard('end1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
+      p2: [makeCard('x2', 'yoko', 'OPEN')],
+      p3: [makeCard('x3', 'krypto', 'OPEN')],
+    });
+    s.players[0].joinOrder = 5;
+    s.players[0].name = 'Zoe';
+    s.players[1].joinOrder = 2;
+    s.players[1].name = 'Amy';
+    s.players[0].cash = 200;
+    s.players[1].cash = 200;
+    s.players[2].cash = 100;
+    s.round = 4;
+    s.roundArtistCounts.lite_metal = 4;
+    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'end1' });
+    s = mustApply(s, { type: 'ADVANCE_ROUND', playerId: 'p1' });
+    expect(s.phase).toBe('GAME_OVER');
+    expect(s.announcement?.title).toBe('AMY & ZOE WIN!');
+    expect(s.log.some((e) => e.text.includes('Winners: [2] Amy & [5] Zoe ($200).'))).toBe(true);
+  });
+
+  it('stacks non-contiguous multi-season market values (S1 + S3 without S2)', () => {
+    const mv = {
+      lite_metal: [30, 0, 20, 0] as [number, number, number, number],
+      yoko: [20, 30, 10, 0] as [number, number, number, number],
+      christin_p: [10, 20, 0, 0] as [number, number, number, number],
+      karl_gitter: [0, 10, 30, 0] as [number, number, number, number],
+      krypto: [0, 0, 0, 0] as [number, number, number, number],
+    };
+    expect(getCurrentArtistPayout(mv, 'lite_metal', 1)).toBe(30);
+    expect(getCurrentArtistPayout(mv, 'lite_metal', 2)).toBe(0);
+    expect(getCurrentArtistPayout(mv, 'lite_metal', 3)).toBe(50);
   });
 });
