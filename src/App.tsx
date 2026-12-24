@@ -23,7 +23,7 @@ import { useGameAudio } from './hooks/useGameAudio';
 import { useGameRoom } from './hooks/useGameRoom';
 import { useUiTheme } from './hooks/useUiTheme';
 import { useViewMode } from './hooks/useViewMode';
-import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from './i18n';
+import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle, TranslationKey } from './i18n';
 import { useI18n } from './i18n/I18nContext';
 import { deriveActionPrompt } from './shared/prompts';
 import {
@@ -84,6 +84,12 @@ export const App: React.FC = () => {
     const t = window.setTimeout(() => room.clearNotice(), 3500);
     return () => clearTimeout(t);
   }, [room.info]);
+
+  // Keep browser tab title localized and synced with active theme
+  useEffect(() => {
+    const themeLabel = t(`theme.${uiTheme.theme}.label` as TranslationKey);
+    document.title = `${uiTheme.themeMeta.icon} ${t('app.title')} — ${themeLabel}`;
+  }, [uiTheme.theme, uiTheme.themeMeta.icon, locale, t]);
 
   const activePlayer = room.state.players.find((p) => p.id === room.activeSeatId);
   const viewerPlayerId = room.activeSeatId ?? room.playerId;
@@ -254,10 +260,10 @@ export const App: React.FC = () => {
               {!room.connected && <span className="badge badge-alert">{t('app.reconnecting')}</span>}
             </div>
             <div className="top-bar-theme">
+              <LanguagePicker compact />
               <ThemePicker theme={uiTheme.theme} onSelectTheme={uiTheme.setTheme} />
             </div>
             <div className="top-bar-group top-bar-controls">
-              <LanguagePicker compact />
               <ViewModeSwitcher viewMode={viewMode} onChange={setViewMode} compact />
               <button
                 type="button"

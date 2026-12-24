@@ -210,11 +210,16 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               <span aria-hidden="true">{themeMeta.icon} </span>{t('app.title')}
             </h1>
             <p className="lobby-subtitle">
-              {room.roomName} · {themeMeta.label}
+              {room.roomName === 'PRIVATE GALLERY'
+                ? t('lobby.roomPrivateGallery')
+                : room.roomName === 'OFFLINE SANDBOX'
+                  ? t('lobby.roomOfflineSandbox')
+                  : room.roomName}{' '}
+              · {t(`theme.${theme}.label` as TranslationKey)}
             </p>
           </div>
           <div className="lobby-head-theme">
-            <LanguagePicker />
+            <LanguagePicker compact />
             <ThemePicker theme={theme} onSelectTheme={onSelectTheme} />
           </div>
         </div>
@@ -388,7 +393,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                             style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
                             disabled={idx === 0}
                             title={t('lobby.moveEarlierTitle')}
-                            aria-label={`Move ${p.name} up`}
+                            aria-label={t('lobby.moveUpAria', { name: p.name })}
                             onClick={() => swapWith(idx - 1)}
                           >
                             ▲
@@ -399,7 +404,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                             style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
                             disabled={idx === room.players.length - 1}
                             title={t('lobby.moveLaterTitle')}
-                            aria-label={`Move ${p.name} down`}
+                            aria-label={t('lobby.moveDownAria', { name: p.name })}
                             onClick={() => swapWith(idx + 1)}
                           >
                             ▼

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useCountdown } from '../hooks/useCountdown';
+import { TranslationKey } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { ActiveTimer } from '../shared/types';
 
@@ -22,6 +23,12 @@ export const TimerBar: React.FC<TimerBarProps> = ({
   const countdown = useCountdown(timer);
   if (!timer || !countdown) return null;
 
+  const localizedLabel =
+    labelOverride ??
+    (timer.label === 'TIE REBID CLOCK'
+      ? t('timer.TIE_REBID')
+      : t(`timer.${timer.kind}` as TranslationKey));
+
   return (
     <div
       className={`timer-bar-wrap ${countdown.urgent ? 'is-urgent' : ''} ${compact ? 'is-compact' : ''}`}
@@ -29,7 +36,7 @@ export const TimerBar: React.FC<TimerBarProps> = ({
     >
       <div className="timer-bar-head">
         <span className="timer-bar-label">
-          {labelOverride ?? timer.label}
+          {localizedLabel}
           {countdown.paused ? t('app.pausedSuffix') : ''}
         </span>
         <div className="flex-row" style={{ gap: 6 }}>

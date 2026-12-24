@@ -818,7 +818,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                           })
                         }
                       >
-                        Rebid
+                        {t('app.rebid')}
                       </button>
                       <button
                         type="button"

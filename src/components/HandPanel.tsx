@@ -6,6 +6,7 @@ import { getCumulativeArtistValue } from '../shared/engine';
 import { ActionPrompt } from '../shared/prompts';
 import { ArtistId, GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
+import { RichPlayerText } from './PlayerChip';
 
 interface HandPanelProps {
   state: SanitizedGameState;
@@ -128,8 +129,8 @@ export const HandPanel: React.FC<HandPanelProps> = ({
       </div>
 
       {isLockedCardPlay && prompt.lockReason && (
-        <div className="prompt-lock-line" style={{ marginBottom: 8 }}>
-          [{t('app.locked')}] {prompt.lockReason}
+        <div className="lock-box" style={{ marginBottom: 8 }}>
+          [{t('app.locked')}] <RichPlayerText text={prompt.lockReason} players={state.players} />
         </div>
       )}
 

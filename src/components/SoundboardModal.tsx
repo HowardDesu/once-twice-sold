@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
+import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle, TranslationKey } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import {
   playCueSpec,
@@ -22,11 +22,11 @@ interface SoundboardModalProps {
   onCycleSfxMode: () => void;
 }
 
-const FOLEY_PADS: ReadonlyArray<{ kind: SfxFoleyKind; label: string }> = [
-  { kind: 'GAVEL_BANG', label: '🔨 Wooden Gavel' },
-  { kind: 'CARD_SNAP', label: '🃏 Card Snap' },
-  { kind: 'COIN_CLINK', label: '🪙 Coin Clink' },
-  { kind: 'BLIND_COUNTDOWN', label: '✊ Blind Countdown' },
+const FOLEY_PADS: ReadonlyArray<SfxFoleyKind> = [
+  'GAVEL_BANG',
+  'CARD_SNAP',
+  'COIN_CLINK',
+  'BLIND_COUNTDOWN',
 ];
 
 const FLOOR_FOLEY_CUES: readonly SfxCueId[] = [
@@ -64,10 +64,15 @@ const STYLE_BEAT_CUES: readonly SfxCueId[] = [
   'GAME_OVER',
 ];
 
-function getCueMeta(cueId: SfxCueId): string {
+function getCueMeta(
+  cueId: SfxCueId,
+  tFn: (key: TranslationKey, params?: Record<string, string | number>) => string
+): string {
   const spec = SFX_CUES[cueId];
+  const scopeLabel =
+    spec.scope === 'ROOM' ? tFn('soundboard.scopeRoom') : tFn('soundboard.scopePersonal');
   const hasFoley = Boolean(spec.foley && spec.foley.length > 0);
-  return hasFoley ? `${spec.scope} + FOLEY` : spec.scope;
+  return hasFoley ? tFn('soundboard.metaFoley', { scope: scopeLabel }) : scopeLabel;
 }
 
 export const SoundboardModal: React.FC<SoundboardModalProps> = ({
@@ -172,13 +177,12 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
       <h3 className="soundboard-section-title">{title}</h3>
       <div className="soundboard-grid">
         {cueIds.map((cueId) => {
-          const spec = SFX_CUES[cueId];
-          const label = cueId === 'TICK_URGENT' ? t('soundboard.urgentTicks') : spec.label;
+          const label =
+            cueId === 'TICK_URGENT'
+              ? t('soundboard.urgentTicks')
+              : t(`sfxCue.${cueId}` as TranslationKey);
           const isPlaying = lastPlayedId === `CUE:${cueId}`;
-          const meta =
-            spec.foley && spec.foley.length > 0
-              ? t('soundboard.metaFoley', { scope: spec.scope })
-              : getCueMeta(cueId);
+          const meta = getCueMeta(cueId, t);
           return (
             <button
               key={cueId}
@@ -233,25 +237,25 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
         <section className="soundboard-section">
           <h3 className="soundboard-section-title">{t('soundboard.sectionFoley')}</h3>
           <div className="soundboard-grid">
-            {FOLEY_PADS.map((pad) => {
-              const isPlaying = lastPlayedId === `FOLEY:${pad.kind}`;
+            {FOLEY_PADS.map((kind) => {
+              const isPlaying = lastPlayedId === `FOLEY:${kind}`;
               const padLabel =
-                pad.kind === 'GAVEL_BANG'
+                kind === 'GAVEL_BANG'
                   ? t('soundboard.foleyGavel')
-                  : pad.kind === 'CARD_SNAP'
+                  : kind === 'CARD_SNAP'
                     ? t('soundboard.foleyCard')
-                    : pad.kind === 'COIN_CLINK'
+                    : kind === 'COIN_CLINK'
                       ? t('soundboard.foleyCoin')
                       : t('soundboard.foleyBlind');
               return (
                 <button
-                  key={pad.kind}
+                  key={kind}
                   type="button"
                   className={`soundboard-pad ${isPlaying ? 'is-playing' : ''}`}
-                  onClick={() => triggerFoley(pad.kind)}
+                  onClick={() => triggerFoley(kind)}
                 >
                   <span className="soundboard-pad-title">{padLabel}</span>
-                  <span className="soundboard-pad-meta">FOLEY</span>
+                  <span className="soundboard-pad-meta">{t('soundboard.foleyTag')}</span>
                 </button>
               );
             })}
