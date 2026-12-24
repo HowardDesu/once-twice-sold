@@ -321,6 +321,7 @@ export function createLobbyState(config?: Partial<GameConfig>): GameState {
     marketValues: createEmptyMarketValues(),
     auction: null,
     lastAuctionResult: null,
+    auctionHistory: [],
     roundSummaries: [],
     announcement: null,
     beatQueue: [],
@@ -385,6 +386,7 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
     marketValues: createEmptyMarketValues(),
     auction: null,
     lastAuctionResult: null,
+    auctionHistory: [],
     roundSummaries: [],
     announcement: null,
     beatQueue: [],
@@ -740,6 +742,7 @@ function settleAuction(
     note,
   };
   state.lastAuctionResult = result;
+  (state.auctionHistory ??= []).push(result);
   state.auction = null;
 
   const artistName = artist.name;
@@ -1903,6 +1906,7 @@ export function sanitizeStateForViewer(
     marketValues: state.marketValues,
     auction,
     lastAuctionResult: state.lastAuctionResult,
+    auctionHistory: state.auctionHistory ?? [],
     roundSummaries: sanitizedRoundSummaries,
     announcement: state.announcement,
     beatQueueLength: state.beatQueue.length,

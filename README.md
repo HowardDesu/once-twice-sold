@@ -1,6 +1,11 @@
 # Once, Twice, Sold!
 
+[![Play Live](https://img.shields.io/badge/Play_Live-Cloudflare_Workers-F38020?logo=cloudflare&logoColor=white)](https://once-twice-sold.howardata-py.workers.dev/)
+[![CI](https://github.com/HowardDesu/once-twice-sold/actions/workflows/ci.yml/badge.svg)](https://github.com/HowardDesu/once-twice-sold/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![100% Vibe-Coded with Gemini](https://img.shields.io/badge/100%25_Vibe--Coded-with_Gemini-4285F4?logo=googlegemini&logoColor=white)
+
+**Play now:** https://once-twice-sold.howardata-py.workers.dev/
 
 A mobile-first React + TypeScript tabletop **art-auction** companion web app — built for playing around a real table with friends on their phones (no app install required).
 
@@ -17,17 +22,19 @@ A mobile-first React + TypeScript tabletop **art-auction** companion web app —
   - **Double Auction** (pair with a matching artist or pass clockwise for takeover)
 - **70-Card Original Gallery Deck** (`12 Crimson Vale · 13 Sora Ren · 14 Mina Verde · 15 Otis Vance · 16 Nyx Moreau`) with `$30 / $20 / $10` seasonal top-3 payouts and left-to-right tiebreakers.
 - **Standard (3–5P) & Experimental Expansion (3–10P)** modes with configurable deal counts, round-end limit, deck multiplier (`1× / 2× / 3×`), and starting cash.
+- **Interactive 📖 Rules & How-to-Play Guide**: 5-step onboarding tour, all 5 auction rules, tiebreakers, a worked scoring example, and an animated turn demo right inside the app.
+- **End-of-Game Awards & Shareable Recap**: automated superlatives (`Biggest Spender`, `Bargain Hunter`, `Most Overpaid Blind Bid`, `Top Seller`) plus 1-tap **Copy Recap** for sharing results after game night.
+- **Reusable Custom Art Packs**: upload your own artwork and export/import reusable JSON art packs for `12/13/14/15/16` themed decks, alongside **3 Preset Art Packs** (Classic Bauhaus, Cozy Gallery Motifs, 8-Bit Pixel Gallery).
+- **PWA "Add to Home Screen"**: installable mobile web app support for full-screen, distraction-free play on iOS and Android.
 - **Built for Real Table Nights**:
   - **Relaxed Table (Untimed)** default with manual post-auction **SOLD! / NO SALE** spotlight hold, plus optional **Timed Party** mode with countdowns.
   - **8 Switchable UI Themes**: Cozy Gallery, Woodland Table, Sakura Café, Retro Toybox, Original Mono, 8-Bit Arcade, Animated Pop, and Art Deco Gala.
   - **Procedural Web Audio Tabletop Foley + In-App SFX Soundboard**: wooden gavel bang, card snap, coin clink, blind reveal countdown, `ALL / MINE / OFF` modes, and mobile haptics.
   - **Lobby QR Code**, seat reordering / randomize, returning player name memory, **Host 5-step Undo**, **Pause / Resume**, disconnected auto-pilot, **Test Bots** (optional Bot Auto-Play), and one-tap **Rematch (Rotate 1st Seat)**.
-  - **Custom Art Upload** + **3 Preset Art Packs** (Classic Bauhaus, Cozy Gallery Motifs, 8-Bit Pixel Gallery).
-- **Shared Pure TypeScript Engine** running across:
-  - Local PC + Wi-Fi mobile play (embedded Vite WebSocket server)
-  - Offline Hot-Seat sandbox (pure React `useReducer`, zero backend)
-  - Standalone Node HTTP + WebSocket server (`server/index.ts`, ready for AWS Free Tier)
-  - Cloudflare Worker + Durable Object (`cloudflare/worker.ts`, single private room)
+- **Resilient Hosting & Sync**:
+  - **Cloudflare Durable Object SQLite Persistence, WebSocket Hibernation & Idle Auto-Reset** for low-cost, durable room state across deployments and quiet periods.
+  - **Mobile Lock-Screen Auto-Reconnect** so players seamlessly rejoin the table after waking their phones.
+  - **Shared Pure TypeScript Engine** running across local PC + Wi-Fi (embedded Vite WebSocket server), Offline Hot-Seat sandbox (pure React `useReducer`, zero backend), standalone Node server (`server/index.ts`, ready for AWS Free Tier), and Cloudflare Workers + Durable Objects (`cloudflare/worker.ts`, single private room).
 
 ## Quick Start (Local PC & Mobile Wi-Fi)
 ```bash
@@ -61,6 +68,13 @@ npm run build
 HOST_PIN=your-secret-pin PORT=8787 npm start
 ```
 Put Caddy or Nginx in front with HTTPS so phones connect over `wss://`.
+
+## Contributing / Development Workflow
+Changes follow a safe PR flow before going live:
+
+`Feature branch → Pull Request → GitHub CI (typecheck, tests, build) → Merge to main → Cloudflare Workers auto-deploy`
+
+Before opening a PR, run `npm run typecheck`, `npm test`, and `npm run build` locally.
 
 ## License
 Released under the [MIT License](LICENSE).

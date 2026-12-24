@@ -280,6 +280,7 @@ export interface GameState {
   marketValues: Record<ArtistId, [number, number, number, number]>;
   auction: AuctionState | null;
   lastAuctionResult: AuctionResult | null;
+  auctionHistory?: AuctionResult[];
   roundSummaries: RoundSummary[];
   announcement: GameAnnouncement | null;
   beatQueue: GameAnnouncement[];
@@ -303,6 +304,7 @@ export interface SanitizedGameState {
   marketValues: Record<ArtistId, [number, number, number, number]>;
   auction: SanitizedAuctionState | null;
   lastAuctionResult: AuctionResult | null;
+  auctionHistory?: AuctionResult[];
   roundSummaries: RoundSummary[];
   announcement: GameAnnouncement | null;
   beatQueueLength: number;
