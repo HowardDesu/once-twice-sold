@@ -224,6 +224,8 @@ export const EN_DICT = {
   'lobby.controllerSeatedCallout': '✅ You’re seated! Look up at the TV 📺 while Host starts the game.',
   'lobby.playerTags': 'PLAYER TAGS (P1..PN)',
   'lobby.randomizeOrder': '🎲 Randomize Order',
+  'lobby.reindexTags': '🔢 Reindex P1..P{count}',
+  'lobby.reindexTagsTitle': 'Renumber seated players sequentially from P1',
   'lobby.noCollectors': 'No collectors seated yet.',
   'lobby.opensSeason1Title': 'Opens Season 1',
   'lobby.moveEarlierTitle': 'Move earlier in clockwise seat order',
@@ -401,6 +403,7 @@ export const EN_DICT = {
   'hand.endSeasonBtn': 'End Season (No Auction)',
   'hand.playCard': 'Play Card',
   'hand.empty': 'No cards in hand.',
+  'hand.hiddenCards': 'Hand hidden ({count} cards) — enable Hot-Seat Test Bar to inspect bot hands.',
 
   // Market Board
   'market.title': 'Market Board // Ties Break Left → Right',

@@ -395,6 +395,10 @@ export class RoomManager {
           const s = this.sessions.get(target.sessionToken);
           if (s) s.playerId = null;
         }
+        if (this.lobbyPlayers.length === 0) {
+          this.nextJoinOrder = 1;
+          this.testPlayerSeq = 1;
+        }
         this.touchActivity();
         this.broadcast();
         this.notifyStateChanged();
@@ -421,6 +425,34 @@ export class RoomManager {
           return;
         }
         this.lobbyPlayers = reordered as typeof this.lobbyPlayers;
+        this.touchActivity();
+        this.broadcast();
+        this.notifyStateChanged();
+        return;
+      }
+      case 'HOST_REINDEX_PLAYERS': {
+        if (!this.requireHost(session, socket)) return;
+        if (this.state.phase !== 'LOBBY') {
+          this.send(socket, { type: 'ERROR', message: 'Can only reindex player tags in the lobby.' });
+          return;
+        }
+        this.lobbyPlayers = this.lobbyPlayers.map((p, idx) => ({
+          ...p,
+          joinOrder: idx + 1,
+        }));
+        this.nextJoinOrder = this.lobbyPlayers.length + 1;
+        const maxBotNum = this.lobbyPlayers.reduce((max, p) => {
+          if (!p.isTestPlayer) return max;
+          const m = p.name.match(/^Bot (\d+)$/i);
+          return m ? Math.max(max, Number(m[1])) : max;
+        }, 0);
+        this.testPlayerSeq = maxBotNum + 1;
+        if (this.lobbyPlayers.length > 0) {
+          this.send(socket, {
+            type: 'INFO',
+            message: `Reindexed seats to P1..P${this.lobbyPlayers.length}.`,
+          });
+        }
         this.touchActivity();
         this.broadcast();
         this.notifyStateChanged();

@@ -542,4 +542,62 @@ describe('RoomManager Batch B (Seat Reorder & Host Undo)', () => {
     expect(botPlayer.hand).toEqual([]);
     room.dispose();
   });
+
+  it('reindexes player tags P1..PN on HOST_REINDEX_PLAYERS and resets counters when lobby empties', () => {
+    const room = new RoomManager({ hostPin: '8888', externalScheduler: true });
+    const host = createMockSocket();
+    const guest = createMockSocket();
+
+    room.handleOpen(host.socket);
+    room.handleOpen(guest.socket);
+    send(room, host.socket, { type: 'CLAIM_HOST', pin: '8888' });
+
+    // Create gaps by adding and removing players
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER' }); // P1 Bot 1
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER' }); // P2 Bot 2
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER' }); // P3 Bot 3
+    const snap1 = host.lastOf('ROOM_UPDATE')!;
+    const bot1Id = snap1.room.players[0].id;
+    const bot2Id = snap1.room.players[1].id;
+    const bot3Id = snap1.room.players[2].id;
+
+    // Remove Bot 1 and Bot 2 -> only P3 Bot 3 left
+    send(room, host.socket, { type: 'HOST_REMOVE_PLAYER', playerId: bot1Id });
+    send(room, host.socket, { type: 'HOST_REMOVE_PLAYER', playerId: bot2Id });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Alice' }); // P4
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER' }); // P5 Bot 4
+
+    // Non-host rejected
+    send(room, guest.socket, { type: 'HOST_REINDEX_PLAYERS' });
+    expect(guest.lastOf('ERROR')?.message).toBe('Host PIN required.');
+
+    // Host reindexes P3, P4, P5 -> P1, P2, P3
+    send(room, host.socket, { type: 'HOST_REINDEX_PLAYERS' });
+    const afterReindex = host.lastOf('ROOM_UPDATE')!;
+    expect(afterReindex.room.players.map((p) => p.joinOrder)).toEqual([1, 2, 3]);
+    expect(afterReindex.room.players[0].id).toBe(bot3Id);
+    expect(host.lastOf('INFO')?.message).toBe('Reindexed seats to P1..P3.');
+
+    // Next player gets P4
+    send(room, guest.socket, { type: 'JOIN_ROOM', name: 'Bob' });
+    const afterJoin = host.lastOf('ROOM_UPDATE')!;
+    expect(afterJoin.room.players.find((p) => p.name === 'Bob')?.joinOrder).toBe(4);
+
+    // Mid-game reindex rejected
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+    send(room, host.socket, { type: 'HOST_REINDEX_PLAYERS' });
+    expect(host.lastOf('ERROR')?.message).toBe('Can only reindex player tags in the lobby.');
+
+    // Return to lobby & remove all -> counters reset cleanly to P1 / Bot 1
+    send(room, host.socket, { type: 'HOST_RESET_TO_LOBBY' });
+    for (const p of host.lastOf('ROOM_UPDATE')!.room.players) {
+      send(room, host.socket, { type: 'HOST_REMOVE_PLAYER', playerId: p.id });
+    }
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER' });
+    const freshBot = host.lastOf('ROOM_UPDATE')!.room.players[0];
+    expect(freshBot.joinOrder).toBe(1);
+    expect(freshBot.name).toBe('Bot 1');
+
+    room.dispose();
+  });
 });

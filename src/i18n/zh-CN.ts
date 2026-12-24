@@ -226,6 +226,8 @@ export const ZH_CN_DICT: TranslationDict = {
   'lobby.controllerSeatedCallout': '✅ 已入座！请抬头看电视大屏 📺，等待房主开始游戏。',
   'lobby.playerTags': '玩家编号（P1..PN）',
   'lobby.randomizeOrder': '🎲 随机座次',
+  'lobby.reindexTags': '🔢 重排 P1..P{count}',
+  'lobby.reindexTagsTitle': '按当前座次将玩家编号重新排为 P1..PN',
   'lobby.noCollectors': '暂时还没有收藏家入座。',
   'lobby.opensSeason1Title': '第 1 季率先出牌',
   'lobby.moveEarlierTitle': '顺时针座位前移',
@@ -403,6 +405,7 @@ export const ZH_CN_DICT: TranslationDict = {
   'hand.endSeasonBtn': '结束本季（不拍卖）',
   'hand.playCard': '打出此牌',
   'hand.empty': '手牌已空。',
+  'hand.hiddenCards': '手牌已隐藏（共 {count} 张）— 如需查看机器人手牌，请在大厅开启“热座测试栏”。',
 
   // Market Board
   'market.title': '市场行情板 // 平局从左向右判优',

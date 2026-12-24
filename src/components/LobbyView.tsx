@@ -41,6 +41,7 @@ interface LobbyViewProps {
   onAddTestPlayer: (name?: string) => void;
   onRemovePlayer: (playerId: string) => void;
   onReorderPlayers: (playerIds: string[]) => void;
+  onReindexPlayers: () => void;
   onUploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
   onClearArt: () => void;
   onStartGame: () => void;
@@ -68,6 +69,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onAddTestPlayer,
   onRemovePlayer,
   onReorderPlayers,
+  onReindexPlayers,
   onUploadArt,
   onClearArt,
   onStartGame,
@@ -337,22 +339,36 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             >
               {t('lobby.playerTags')}
             </span>
-            {isHost && room.players.length >= 2 && (
-              <button
-                type="button"
-                className="btn-sm"
-                style={{ minHeight: 28, padding: '2px 8px', fontSize: 11 }}
-                onClick={() => {
-                  const ids = room.players.map((p) => p.id);
-                  for (let i = ids.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [ids[i], ids[j]] = [ids[j], ids[i]];
-                  }
-                  onReorderPlayers(ids);
-                }}
-              >
-                {t('lobby.randomizeOrder')}
-              </button>
+            {isHost && room.players.length >= 1 && (
+              <div className="flex-row" style={{ gap: 6 }}>
+                <button
+                  type="button"
+                  className="btn-sm"
+                  style={{ minHeight: 28, padding: '2px 8px', fontSize: 11 }}
+                  disabled={room.players.every((p, idx) => p.joinOrder === idx + 1)}
+                  title={t('lobby.reindexTagsTitle')}
+                  onClick={onReindexPlayers}
+                >
+                  {t('lobby.reindexTags', { count: room.players.length })}
+                </button>
+                {room.players.length >= 2 && (
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    style={{ minHeight: 28, padding: '2px 8px', fontSize: 11 }}
+                    onClick={() => {
+                      const ids = room.players.map((p) => p.id);
+                      for (let i = ids.length - 1; i > 0; i--) {
+                        const j = Math.floor(Math.random() * (i + 1));
+                        [ids[i], ids[j]] = [ids[j], ids[i]];
+                      }
+                      onReorderPlayers(ids);
+                    }}
+                  >
+                    {t('lobby.randomizeOrder')}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}

@@ -394,6 +394,7 @@ const NOTICE_EXACT_ZH: Record<string, string> = {
   'Cleared custom artwork.': '已清空自定义画作。',
   'Cleared custom artwork. Reverted to colored placeholders.': '已清空自定义画作，已恢复默认几何画。',
   'Can only reorder seats in the lobby.': '仅可在大厅调整座位顺序。',
+  'Can only reindex player tags in the lobby.': '仅可在大厅重新整理玩家编号。',
   'Can only add test players in the lobby.': '仅可在大厅添加测试玩家。',
   'Return to lobby before removing players.': '请先返回大厅再移除玩家。',
   'Invalid player order.': '无效的玩家顺序。',
@@ -422,6 +423,7 @@ const NOTICE_EXACT_JA: Record<string, string> = {
   'Cleared custom artwork.': 'カスタムアートをクリアしました。',
   'Cleared custom artwork. Reverted to colored placeholders.': 'カスタムアートをクリアし、デフォルトに戻しました。',
   'Can only reorder seats in the lobby.': '席順の変更はロビー内でのみ可能です。',
+  'Can only reindex player tags in the lobby.': '番号の振り直しはロビー内でのみ可能です。',
   'Can only add test players in the lobby.': 'テストプレイヤーの追加はロビー内でのみ可能です。',
   'Return to lobby before removing players.': 'プレイヤー削除はロビーに戻ってから行ってください。',
   'Invalid player order.': '無効なプレイヤー順です。',
@@ -446,6 +448,13 @@ export function localizeNotice(message: string, locale: LocaleId): string {
   let m = message.match(/^(Added|Uploaded) (\d+) artworks?\.$/);
   if (m) {
     return isZh ? `已添加 ${m[2]} 幅画作。` : `${m[2]} 枚のアートを追加しました。`;
+  }
+
+  m = message.match(/^Reindexed seats to P1\.\.P(\d+)\.$/);
+  if (m) {
+    return isZh
+      ? `已将座位编号重排为 P1..P${m[1]}。`
+      : `席番号を P1..P${m[1]} に振り直しました。`;
   }
 
   m = message.match(/^Max (\d+) players (?:in|for) (\w+)/);
