@@ -316,7 +316,7 @@ export function useGameRoom(): UseGameRoomResult {
   const [offline, dispatchOffline] = useReducer(offlineReducer, undefined, createInitialOfflineState);
   const wsRef = useRef<WebSocket | null>(null);
 
-  // Connect WebSocket when in ONLINE mode
+  // Connect WebSocket when in ONLINE mode with heartbeat watchdog + mobile wake-up reconnect
   useEffect(() => {
     if (transport !== 'ONLINE') {
       wsRef.current?.close();
@@ -327,16 +327,65 @@ export function useGameRoom(): UseGameRoomResult {
 
     let cancelled = false;
     let reconnectTimer: number | null = null;
+    let pingInterval: number | null = null;
+    let watchdogTimer: number | null = null;
+    let backoffMs = 500;
+    let hiddenAt: number | null = null;
+
+    const clearWatchdog = () => {
+      if (watchdogTimer !== null) {
+        window.clearTimeout(watchdogTimer);
+        watchdogTimer = null;
+      }
+    };
+
+    const clearReconnectTimer = () => {
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    };
+
+    const sendHeartbeat = (timeoutMs: number) => {
+      const socket = wsRef.current;
+      if (!socket || socket.readyState !== WebSocket.OPEN) return;
+      try {
+        socket.send(JSON.stringify({ type: 'PING' } satisfies ClientMessage));
+      } catch {
+        socket.close();
+        return;
+      }
+      clearWatchdog();
+      watchdogTimer = window.setTimeout(() => {
+        watchdogTimer = null;
+        const curr = wsRef.current;
+        if (curr === socket && curr.readyState === WebSocket.OPEN) {
+          curr.close();
+        }
+      }, timeoutMs);
+    };
 
     const connect = () => {
       if (cancelled) return;
+      clearReconnectTimer();
+      clearWatchdog();
+
+      const existing = wsRef.current;
+      if (
+        existing &&
+        (existing.readyState === WebSocket.OPEN || existing.readyState === WebSocket.CONNECTING)
+      ) {
+        return;
+      }
+
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsUrl = `${protocol}//${window.location.host}/ws`;
       const socket = new WebSocket(wsUrl);
       wsRef.current = socket;
 
       socket.onopen = () => {
-        if (cancelled) return;
+        if (cancelled || wsRef.current !== socket) return;
+        backoffMs = 500;
         setConnected(true);
         setWsError(null);
         const savedToken = localStorage.getItem(SESSION_KEY) || undefined;
@@ -345,9 +394,13 @@ export function useGameRoom(): UseGameRoomResult {
       };
 
       socket.onmessage = (event) => {
-        if (cancelled) return;
+        if (cancelled || wsRef.current !== socket) return;
+        clearWatchdog();
         try {
           const msg = JSON.parse(String(event.data)) as ServerMessage;
+          if (msg.type === 'PONG') {
+            return;
+          }
           if (msg.type === 'WELCOME') {
             localStorage.setItem(SESSION_KEY, msg.sessionToken);
             setWsPlayerId(msg.playerId);
@@ -370,9 +423,14 @@ export function useGameRoom(): UseGameRoomResult {
       };
 
       socket.onclose = () => {
-        if (cancelled) return;
+        if (cancelled || wsRef.current !== socket) return;
+        wsRef.current = null;
+        clearWatchdog();
         setConnected(false);
-        reconnectTimer = window.setTimeout(connect, 1800);
+        const delay = backoffMs;
+        backoffMs = Math.min(5000, backoffMs * 2);
+        clearReconnectTimer();
+        reconnectTimer = window.setTimeout(connect, delay);
       };
 
       socket.onerror = () => {
@@ -380,13 +438,70 @@ export function useGameRoom(): UseGameRoomResult {
       };
     };
 
+    const handleWake = (forceResync: boolean) => {
+      if (cancelled) return;
+      const socket = wsRef.current;
+      if (
+        !socket ||
+        socket.readyState === WebSocket.CLOSED ||
+        socket.readyState === WebSocket.CLOSING
+      ) {
+        backoffMs = 500;
+        clearReconnectTimer();
+        connect();
+        return;
+      }
+      if (socket.readyState === WebSocket.OPEN) {
+        sendHeartbeat(2500);
+        if (forceResync) {
+          const savedToken = localStorage.getItem(SESSION_KEY) || undefined;
+          const hello: ClientMessage = { type: 'HELLO', sessionToken: savedToken };
+          try {
+            socket.send(JSON.stringify(hello));
+          } catch {
+            socket.close();
+          }
+        }
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        clearWatchdog();
+        return;
+      }
+      const sleptMs = hiddenAt !== null ? Date.now() - hiddenAt : 0;
+      hiddenAt = null;
+      handleWake(sleptMs >= 4000);
+    };
+
+    const onOnline = () => handleWake(true);
+    const onPageShow = () => handleWake(true);
+
+    pingInterval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        sendHeartbeat(6000);
+      }
+    }, 25_000);
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('pageshow', onPageShow);
+
     connect();
 
     return () => {
       cancelled = true;
-      if (reconnectTimer !== null) clearTimeout(reconnectTimer);
-      wsRef.current?.close();
+      clearReconnectTimer();
+      clearWatchdog();
+      if (pingInterval !== null) window.clearInterval(pingInterval);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('pageshow', onPageShow);
+      const socket = wsRef.current;
       wsRef.current = null;
+      socket?.close();
     };
   }, [transport]);
 
