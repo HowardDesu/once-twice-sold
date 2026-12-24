@@ -40,6 +40,8 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
           state.auction.kind !== 'DOUBLE_OFFER' &&
           state.auction.auctioneerId === p.id;
         const isMe = p.id === activeSeatId;
+        const showBalance =
+          isMe || state.phase === 'GAME_OVER' || Boolean(state.config.publicCash);
 
         return (
           <div key={p.id} className={`player-card ${isTurn ? 'active-turn' : ''}`}>
@@ -63,9 +65,11 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
                     {p.autoPilot ? t('collectors.release') : t('collectors.takeOver')}
                   </button>
                 )}
-                <span className="badge collector-cash">
-                  {isMe && cashHidden ? '$•••' : p.cash !== null ? `$${p.cash}` : t('collectors.hiddenCash')}
-                </span>
+                {showBalance && p.cash !== null && (
+                  <span className="badge collector-cash">
+                    {isMe && cashHidden ? '$•••' : `$${p.cash}`}
+                  </span>
+                )}
               </div>
             </div>
 

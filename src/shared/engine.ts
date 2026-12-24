@@ -1889,7 +1889,7 @@ export function sanitizeStateForViewer(
     ...summary,
     playerPayouts: summary.playerPayouts.map((pp) => ({
       ...pp,
-      endingCash: showAllCash || pp.playerId === viewerPlayerId ? pp.endingCash : null,
+      endingCash: state.phase === 'GAME_OVER' ? pp.endingCash : null,
     })),
   }));
 
