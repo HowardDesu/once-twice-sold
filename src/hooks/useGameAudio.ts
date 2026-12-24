@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { ActionPrompt } from '../shared/prompts';
 import {
+  BLIND_REVEAL_DELAY_MS,
   buildAuctionResultKey,
   isTimeoutLogText,
   SfxMode,
@@ -190,6 +191,16 @@ export function useGameAudio({
   const lastLogIdRef = useRef<string | null>(null);
   const prevAuctionRef = useRef<AuctionSnapshot | null>(null);
   const firedTicksRef = useRef<Set<string>>(new Set());
+  const pendingTimersRef = useRef<number[]>([]);
+
+  const clearPendingAudioTimers = () => {
+    for (const id of pendingTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    pendingTimersRef.current = [];
+  };
+
+  useEffect(() => () => clearPendingAudioTimers(), []);
 
   // Global passive unlock/resume listener so mobile Safari recovers from 'interrupted' state
   useEffect(() => {
@@ -238,6 +249,7 @@ export function useGameAudio({
         lastResultKeyRef.current = null;
         lastLogIdRef.current = nextLatestLogId;
         firedTicksRef.current.clear();
+        clearPendingAudioTimers();
       }
       prevPhaseRef.current = state.phase;
       prevViewerIdRef.current = viewerPlayerId;
@@ -279,7 +291,16 @@ export function useGameAudio({
     ) {
       lastAnnouncementSeqRef.current = nextAnnouncementSeq;
       if (state.announcement.kind !== 'BID_WINNER') {
-        playAnnouncementChime(state.announcement.kind, mode, state.announcement.auctionType);
+        const annKind = state.announcement.kind;
+        const annAuctionType = state.announcement.auctionType;
+        if (cardJustPlayed && annKind === 'AUCTION_STYLE') {
+          const tid = window.setTimeout(() => {
+            playAnnouncementChime(annKind, sfxModeRef.current, annAuctionType);
+          }, 90);
+          pendingTimersRef.current.push(tid);
+        } else {
+          playAnnouncementChime(annKind, mode, annAuctionType);
+        }
       }
     }
 
@@ -299,17 +320,34 @@ export function useGameAudio({
     ) {
       lastResultKeyRef.current = nextResultKey;
       resultFiredThisCycle = true;
-      if (state.lastAuctionResult.auctionType === 'HIDDEN') {
-        playSfxCue('BLIND_REVEAL', mode);
-      }
-      if (state.lastAuctionResult.price === 0) {
-        playSfxCue('NO_SALE', mode);
-      } else if (viewerPlayerId && state.lastAuctionResult.winnerId === viewerPlayerId) {
+      const isBlindResult = state.lastAuctionResult.auctionType === 'HIDDEN';
+      const resultPrice = state.lastAuctionResult.price;
+      const resultWinnerId = state.lastAuctionResult.winnerId;
+      const isViewerWin = Boolean(
+        resultPrice > 0 && viewerPlayerId && resultWinnerId === viewerPlayerId
+      );
+      if (isViewerWin) {
         viewerWonThisCycle = true;
-        playSfxCue('YOU_WON', mode, { isPersonal: true });
-        triggerHaptic('YOU_WON', mode !== 'OFF');
+      }
+
+      const fireSettlementCue = () => {
+        const activeMode = sfxModeRef.current;
+        if (resultPrice === 0) {
+          playSfxCue('NO_SALE', activeMode);
+        } else if (isViewerWin) {
+          playSfxCue('YOU_WON', activeMode, { isPersonal: true });
+          triggerHaptic('YOU_WON', activeMode !== 'OFF');
+        } else {
+          playSfxCue('OTHER_WON', activeMode);
+        }
+      };
+
+      if (isBlindResult) {
+        playSfxCue('BLIND_REVEAL', mode);
+        const tid = window.setTimeout(fireSettlementCue, BLIND_REVEAL_DELAY_MS);
+        pendingTimersRef.current.push(tid);
       } else {
-        playSfxCue('OTHER_WON', mode);
+        fireSettlementCue();
       }
     } else if (enteredHiddenRebid) {
       playSfxCue('BLIND_REVEAL', mode);
@@ -340,7 +378,9 @@ export function useGameAudio({
     if (prevAuction && nextAuction && prevAuction.kind === nextAuction.kind) {
       if (nextAuction.kind === 'OPEN') {
         if (nextAuction.gavelStage > prevAuction.gavelStage) {
-          playSfxCue('GAVEL_CALL', mode);
+          playSfxCue('GAVEL_CALL', mode, {
+            pitchStep: Math.max(0, nextAuction.gavelStage - 1),
+          });
         }
         if (
           viewerPlayerId &&

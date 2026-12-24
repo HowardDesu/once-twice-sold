@@ -749,6 +749,13 @@ export const EN_DICT = {
   'sfxCue.BLIND_REVEAL': 'Blind Reveal Countdown',
   'sfxCue.GAVEL_CALL': 'Gavel Warning Tap',
   'sfxCue.MODE_CONFIRM': 'SFX Mode Confirmation',
+  'soundboard.volumeLabel': 'Master Volume',
+  'soundboard.sectionSequences': 'Tabletop Sequences (Live Pacing)',
+  'soundboard.seqRapidBids': '⚡ Rapid Bid War (×4)',
+  'soundboard.seqBlindWin': '✊→🔨 Blind Reveal → SOLD!',
+  'soundboard.seqGavelEscalation': '🔨 Once → Twice → SOLD!',
+  'soundboard.sampleTag': 'SAMPLE',
+  'soundboard.seqMeta': 'SEQUENCE',
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;

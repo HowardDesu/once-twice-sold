@@ -751,4 +751,11 @@ export const JA_DICT: TranslationDict = {
   'sfxCue.BLIND_REVEAL': '一斉公開カウント',
   'sfxCue.GAVEL_CALL': 'コール警告タップ',
   'sfxCue.MODE_CONFIRM': 'SFXモード確認音',
+  'soundboard.volumeLabel': 'マスター音量',
+  'soundboard.sectionSequences': '卓上シーケンス（実戦テスト）',
+  'soundboard.seqRapidBids': '⚡ 連続入札バトル（×4）',
+  'soundboard.seqBlindWin': '✊→🔨 一斉公開 → 落札！',
+  'soundboard.seqGavelEscalation': '🔨 ワン → トゥワイス → 落札！',
+  'soundboard.sampleTag': '音源',
+  'soundboard.seqMeta': '連続',
 };

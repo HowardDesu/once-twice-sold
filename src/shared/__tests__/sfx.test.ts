@@ -4,9 +4,13 @@ import {
   ALL_AUCTION_TYPES,
   ANNOUNCEMENT_TO_CUE,
   AUCTION_TYPE_TO_CUE,
+  BLIND_REVEAL_DELAY_MS,
   buildAuctionResultKey,
+  clampMasterVolume,
   computeEffectiveGain,
+  computePitchMultiplier,
   cycleSfxMode,
+  DEFAULT_SFX_VOLUME,
   FOLEY_CUE_IDS,
   formatSfxModeLabel,
   GAMEPLAY_CUE_IDS,
@@ -357,5 +361,50 @@ describe('Audio Transition Helpers', () => {
     expect(key1).toBe(key2);
     expect(key1).not.toBe(key3);
     expect(key1).not.toBe(key4);
+  });
+
+  it('clamps master volume and applies it to effective gain safely', () => {
+    expect(clampMasterVolume(0.5)).toBe(0.5);
+    expect(clampMasterVolume(-0.3)).toBe(0);
+    expect(clampMasterVolume(2.5)).toBe(1);
+    expect(clampMasterVolume(Number.NaN)).toBe(DEFAULT_SFX_VOLUME);
+    expect(clampMasterVolume(Number.POSITIVE_INFINITY)).toBe(DEFAULT_SFX_VOLUME);
+
+    expect(computeEffectiveGain(SFX_CUES.YOUR_TURN, 0.1, 'ALL', { masterVolume: 0.5 })).toBeCloseTo(
+      0.05
+    );
+    expect(computeEffectiveGain(SFX_CUES.YOUR_TURN, 0.1, 'ALL', { masterVolume: 0 })).toBe(0);
+    expect(
+      computeEffectiveGain(SFX_CUES.SEASON_START, 0.1, 'ALL', { masterVolume: 0.5 })
+    ).toBeCloseTo(0.1 * ROOM_MODE_GAIN_SCALE * 0.5);
+    expect(BLIND_REVEAL_DELAY_MS).toBeGreaterThanOrEqual(750);
+  });
+
+  it('computes bounded anti-repetition pitch multipliers accurately', () => {
+    // BID_PLACED climbs gently with streak and caps safely
+    const b0 = computePitchMultiplier('BID_PLACED', 0, 0);
+    const b3 = computePitchMultiplier('BID_PLACED', 3, 0);
+    const b6 = computePitchMultiplier('BID_PLACED', 6, 0);
+    const b20 = computePitchMultiplier('BID_PLACED', 20, 0);
+    expect(b0).toBeCloseTo(1.0);
+    expect(b3).toBeGreaterThan(b0);
+    expect(b6).toBeGreaterThan(b3);
+    expect(b20).toBeCloseTo(b6);
+    expect(computePitchMultiplier('BID_PLACED', 6, 1)).toBeLessThanOrEqual(1.18);
+    expect(computePitchMultiplier('BID_PLACED', 0, -1)).toBeGreaterThanOrEqual(0.95);
+
+    // CARD_PLAYED & PASS add subtle organic jitter
+    expect(computePitchMultiplier('CARD_PLAYED', 0, -1)).toBeCloseTo(0.96);
+    expect(computePitchMultiplier('CARD_PLAYED', 0, 1)).toBeCloseTo(1.04);
+    expect(computePitchMultiplier('PASS', 0, 1)).toBeCloseTo(1.04);
+
+    // GAVEL_CALL escalates on Going Twice!
+    expect(computePitchMultiplier('GAVEL_CALL', 0, 0)).toBeCloseTo(1.0);
+    expect(computePitchMultiplier('GAVEL_CALL', 1, 0)).toBeCloseTo(1.07);
+
+    // Musical motifs and alerts stay pure at 1.0
+    expect(computePitchMultiplier('YOUR_TURN', 5, 1)).toBe(1.0);
+    expect(computePitchMultiplier('YOU_WON', 5, -1)).toBe(1.0);
+    expect(computePitchMultiplier('SEASON_END', 3, 1)).toBe(1.0);
   });
 });
