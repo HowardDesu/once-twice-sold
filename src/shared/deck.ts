@@ -18,7 +18,8 @@ function makeTitle(artistIndex: number, cardNumber: number, copyIndex: number): 
 }
 
 export function generateDeck(options: DeckOptions = {}): Card[] {
-  const multiplier = Math.max(1, Math.min(3, Math.floor(options.deckMultiplier ?? 1)));
+  const rawMult = Number.isFinite(options.deckMultiplier) ? options.deckMultiplier! : 1;
+  const multiplier = Math.max(1, Math.min(3, Math.floor(rawMult)));
   const customArt = options.customArt ?? [];
 
   // Bucket custom art by explicit artistId or global auto-distribute pool

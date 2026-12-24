@@ -89,9 +89,11 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
       state.auction.submittedPlayerIds.includes(activePlayer.id)
   );
 
+  const isSeatedOpenAuction = Boolean(state.auction?.kind === 'OPEN' && activePlayer);
   const showAuctionControls =
     isShowingSaleResult ||
-    (state.auction !== null && (prompt.canViewerAct || hasLockedBlindBid));
+    (state.auction !== null &&
+      (prompt.canViewerAct || hasLockedBlindBid || isSeatedOpenAuction));
 
   const activeArtist =
     state.auction && state.auction.kind !== 'DOUBLE_OFFER'

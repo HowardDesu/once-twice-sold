@@ -130,7 +130,7 @@ export interface OnceAroundAuctionState {
 }
 
 export interface HiddenRebidState {
-  tiedPlayerIds: string[]; // clockwise order starting left of auctioneer
+  tiedPlayerIds: string[]; // seller first if tied, then clockwise left of auctioneer
   baseBid: number;
   minBid: number;
   currentBid: number;

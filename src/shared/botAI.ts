@@ -1,3 +1,4 @@
+import { ARTISTS } from './constants';
 import { getCumulativeArtistValue } from './engine';
 import { Card, GameAction, GameState } from './types';
 
@@ -8,13 +9,67 @@ function clamp(value: number, min: number, max: number): number {
 function estimateLotValue(state: GameState, lotCards: Card[], rng: () => number): number {
   if (lotCards.length === 0) return 0;
   const artist = lotCards[0].artist;
-  const basePerCard = getCumulativeArtistValue(state.marketValues, artist, state.round);
+  const historicalPerCard = getCumulativeArtistValue(state.marketValues, artist, state.round);
   const currentRoundCount = state.roundArtistCounts[artist] ?? 0;
-  const momentum =
-    currentRoundCount * 4 + (currentRoundCount >= state.config.fifthCardLimit - 1 ? 6 : 0);
-  const perCardValue = Math.max(8, basePerCard + momentum);
+
+  const counts = ARTISTS.map((a, idx) => ({
+    id: a.id,
+    idx,
+    count: state.roundArtistCounts[a.id] ?? 0,
+  }));
+  const maxCount = counts.reduce((m, c) => Math.max(m, c.count), 0);
+  const rankedPlayed = counts
+    .filter((c) => c.count > 0)
+    .sort((a, b) => b.count - a.count || a.idx - b.idx);
+  const rankIdx = rankedPlayed.findIndex((c) => c.id === artist);
+
+  // Projected current-season payout based on rank among played artists.
+  let projectedSeasonVal = 0;
+  if (currentRoundCount > 0) {
+    if (rankIdx === 0) projectedSeasonVal = 30;
+    else if (rankIdx === 1) projectedSeasonVal = 20;
+    else if (rankIdx === 2) projectedSeasonVal = 10;
+    else if (maxCount - currentRoundCount <= 1) projectedSeasonVal = 10;
+  } else if (maxCount <= 2) {
+    // Early in the season, any unplayed artist still has a plausible shot at Top 3.
+    projectedSeasonVal = state.round === 1 ? 18 : 12;
+  }
+
+  // Only count full historical cumulative value when the artist is on the board or contending.
+  const isDeadLateUnplayed = currentRoundCount === 0 && maxCount >= 3;
+  const isContending = currentRoundCount > 0 || maxCount <= 2;
+  const historicalWeight = isDeadLateUnplayed
+    ? 0.15
+    : rankIdx >= 0 && rankIdx < 3
+      ? 1.0
+      : isContending
+        ? 0.55
+        : 0.25;
+
+  let perCardValue: number;
+  if (state.round === 1) {
+    // Boost Season 1 slightly so bots bid competitively for the $30 leader.
+    const s1Base =
+      currentRoundCount > 0
+        ? Math.max(18, projectedSeasonVal * 0.85)
+        : 16;
+    const momentum =
+      currentRoundCount * 3 + (currentRoundCount >= state.config.fifthCardLimit - 1 ? 5 : 0);
+    perCardValue = Math.max(10, Math.round(s1Base + momentum));
+  } else if (isDeadLateUnplayed) {
+    // Avoid overbidding $80+ on an unplayed 0-card artist late in S2-S4.
+    perCardValue = Math.max(2, Math.round(historicalPerCard * historicalWeight));
+  } else {
+    const momentum =
+      currentRoundCount * 3 + (currentRoundCount >= state.config.fifthCardLimit - 1 ? 5 : 0);
+    perCardValue = Math.max(
+      4,
+      Math.round(historicalPerCard * historicalWeight + projectedSeasonVal * 0.6 + momentum)
+    );
+  }
+
   const jitter = Math.floor(rng() * 8) - 2;
-  return perCardValue * lotCards.length + jitter;
+  return Math.max(1, perCardValue * lotCards.length + jitter);
 }
 
 function getLotValuation(
@@ -56,7 +111,15 @@ export function chooseBotAction(
       if (state.currentTurnPlayerId !== playerId || player.hand.length === 0) {
         return null;
       }
-      const card = player.hand[pickRandomIndex(player.hand.length, rng)];
+      const preferred = player.hand.filter(
+        (c) =>
+          c.auctionType !== 'DOUBLE' ||
+          player.hand.some(
+            (other) => other.id !== c.id && other.artist === c.artist && other.auctionType !== 'DOUBLE'
+          )
+      );
+      const pool = preferred.length > 0 ? preferred : player.hand;
+      const card = pool[pickRandomIndex(pool.length, rng)];
       return { type: 'PLAY_CARD', playerId, cardId: card.id };
     }
 
@@ -65,10 +128,14 @@ export function chooseBotAction(
       if (!auction || auction.kind !== 'DOUBLE_OFFER' || auction.offerTurnPlayerId !== playerId) {
         return null;
       }
+      const artist = auction.firstCard.artist;
       const eligible = player.hand.filter(
-        (c) => c.artist === auction.firstCard.artist && c.auctionType !== 'DOUBLE'
+        (c) => c.artist === artist && c.auctionType !== 'DOUBLE'
       );
-      if (eligible.length > 0 && rng() < 0.55) {
+      const wouldEndSeason =
+        (state.roundArtistCounts[artist] ?? 0) >= state.config.fifthCardLimit - 1;
+      const pairChance = wouldEndSeason ? 0.15 : 0.55;
+      if (eligible.length > 0 && rng() < pairChance) {
         const card = eligible[pickRandomIndex(eligible.length, rng)];
         return { type: 'OFFER_DOUBLE_SECOND', playerId, cardId: card.id };
       }
@@ -86,10 +153,11 @@ export function chooseBotAction(
         return null;
       }
       const { maxBid } = getLotValuation(state, auction.lotCards, player.cash, rng);
+      const cap = Math.min(maxBid, player.cash);
       const increment = rng() < 0.5 ? 2 : 5;
-      const nextBid = auction.currentBid + increment;
       const stopEarly = auction.currentBid > 0 && rng() < 0.1;
-      if (!stopEarly && nextBid <= maxBid && nextBid <= player.cash) {
+      if (!stopEarly && auction.currentBid < cap) {
+        const nextBid = Math.min(cap, auction.currentBid + increment);
         return { type: 'OPEN_BID', playerId, amount: nextBid };
       }
       return { type: 'OPEN_PASS', playerId };
@@ -105,9 +173,10 @@ export function chooseBotAction(
         return null;
       }
       const { maxBid } = getLotValuation(state, auction.lotCards, player.cash, rng);
+      const cap = Math.min(maxBid, player.cash);
       const increment = rng() < 0.5 ? 2 : 4;
-      const nextBid = auction.currentBid + increment;
-      if (nextBid <= maxBid && nextBid <= player.cash) {
+      if (auction.currentBid < cap) {
+        const nextBid = Math.min(cap, auction.currentBid + increment);
         return { type: 'ONCE_BID', playerId, amount: nextBid };
       }
       return { type: 'ONCE_PASS', playerId };

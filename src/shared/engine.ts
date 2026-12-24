@@ -351,12 +351,40 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
     };
   }
 
+  const normalizedConfig: GameConfig = {
+    ...options.config,
+    startingCash: Math.max(
+      0,
+      Math.min(
+        10000,
+        Math.floor(Number.isFinite(options.config.startingCash) ? options.config.startingCash : 100)
+      )
+    ),
+    fifthCardLimit: Math.max(
+      3,
+      Math.min(
+        12,
+        Math.floor(Number.isFinite(options.config.fifthCardLimit) ? options.config.fifthCardLimit : 5)
+      )
+    ),
+    deckMultiplier: Math.max(
+      1,
+      Math.min(
+        3,
+        Math.floor(Number.isFinite(options.config.deckMultiplier) ? options.config.deckMultiplier : 1)
+      )
+    ),
+  };
+  if (options.players.length >= 6 && normalizedConfig.deckMultiplier < 2) {
+    normalizedConfig.deckMultiplier = 2;
+  }
+
   const deck = options.deckOverride
     ? [...options.deckOverride]
     : generateDeck({
-        deckMultiplier: options.config.deckMultiplier,
+        deckMultiplier: normalizedConfig.deckMultiplier,
         customArt: options.customArt,
-        artPackId: options.config.artPackId,
+        artPackId: normalizedConfig.artPackId,
         rng: options.rng,
       });
 
@@ -365,7 +393,7 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
     name: p.name.trim() || `Player ${idx + 1}`,
     joinOrder: p.joinOrder ?? idx + 1,
     seatIndex: idx,
-    cash: Math.max(0, Math.floor(options.config.startingCash)),
+    cash: normalizedConfig.startingCash,
     hand: [],
     roundPaintings: [],
     totalPaintingsSold: 0,
@@ -374,7 +402,7 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
   }));
 
   const state: GameState = {
-    config: { ...options.config },
+    config: normalizedConfig,
     phase: 'AWAITING_CARD_PLAY',
     round: 1,
     players,
@@ -406,6 +434,7 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
   );
   appendLog(state, `Season 1 begins. ${tag(players[0])} plays first.`, 'INFO');
   const seqText = players.map((p) => tag(p)).join(' → ');
+  const pickSec = Math.round(getPhaseDurationMs('CARD_SELECT', state.config) / 1000);
   enqueueBeats(
     state,
     [
@@ -430,7 +459,7 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
         season: 1,
         kicker: 'SEASON 1 // FIRST PICK',
         title: `${tag(players[0]).toUpperCase()}'S TURN`,
-        subtitle: 'Choosing the first painting to auction (30s)...',
+        subtitle: `Choosing the first painting to auction (${pickSec}s)...`,
       },
     ],
     now,
@@ -747,8 +776,13 @@ function settleAuction(
 
   const artistName = artist.name;
   const lotDesc = lotCards.length > 1 ? `${lotCards.length}× ${artistName}` : artistName;
+  const isNoSale = price === 0 && winnerId === auctioneerId;
   if (price === 0) {
-    appendLog(state, `${tag(winner)} takes ${lotDesc} for free ($0).${note ? ` (${note})` : ''}`, 'WIN');
+    if (isNoSale) {
+      appendLog(state, `${tag(winner)} takes ${lotDesc} for free ($0).${note ? ` (${note})` : ''}`, 'WIN');
+    } else {
+      appendLog(state, `${tag(winner)} wins ${lotDesc} for $0 (from ${tag(auctioneer)}).${note ? ` (${note})` : ''}`, 'WIN');
+    }
   } else if (paidToBank) {
     appendLog(state, `${tag(winner)} buys own ${lotDesc} for $${price} (paid to Bank).${note ? ` (${note})` : ''}`, 'WIN');
   } else {
@@ -762,19 +796,19 @@ function settleAuction(
     kind: 'BID_WINNER',
     season: state.round,
     kicker: `SEASON ${state.round} // ${AUCTION_LABELS[auctionType].loudTitle} RESULT`,
-    title:
-      price === 0
-        ? `NO SALE — ${tag(winner).toUpperCase()} ($0)`
-        : `SOLD! ${tag(winner).toUpperCase()} — $${price}`,
-    subtitle:
-      price === 0
-        ? `${tag(winner)} takes ${lotDesc} for free${note ? ` · ${note}` : ''}`
+    title: isNoSale
+      ? `NO SALE — ${tag(winner).toUpperCase()} ($0)`
+      : `SOLD! ${tag(winner).toUpperCase()} — $${price}`,
+    subtitle: isNoSale
+      ? `${tag(winner)} takes ${lotDesc} for free${note ? ` · ${note}` : ''}`
+      : price === 0
+        ? `${tag(winner)} wins ${lotDesc} for $0 (from ${tag(auctioneer)})${note ? ` · ${note}` : ''}`
         : paidToBank
           ? `${tag(winner)} buys own ${lotDesc} (paid to Bank)${bidsSuffix}`
           : `${tag(winner)} wins ${lotDesc} (paid to ${tag(auctioneer)})${bidsSuffix}`,
     artistId: lotCards[0].artist,
     accentColor: artist.accentColor,
-    isNoSale: price === 0,
+    isNoSale,
   };
 
   const holdOnSale =
@@ -827,6 +861,8 @@ function settleAuction(
       endsAt: now,
       manualOnly: true,
     };
+  } else {
+    clearTimer(state);
   }
 }
 
@@ -859,7 +895,9 @@ function advanceDoubleOffer(state: GameState, now: number): void {
   }
 
   auction.offerTurnPlayerId = nextId;
-  startTimer(state, 'DOUBLE_OFFER', now);
+  if (state.activeTimer?.kind !== 'BEAT') {
+    startTimer(state, 'DOUBLE_OFFER', now);
+  }
 }
 
 function validateWholeDollar(amount: number, maxCash: number, minAmount: number): string | null {
@@ -894,7 +932,7 @@ export function applyGameAction(
   ) {
     return { ok: false, error: 'Waiting for announcement timer to finish.' };
   }
-  if (state.activeTimer?.paused) {
+  if (state.activeTimer?.paused && action.type !== 'ADVANCE_ROUND') {
     return { ok: false, error: 'Game is paused by Host.' };
   }
 
@@ -1326,7 +1364,7 @@ export function applyGameAction(
           'HIDDEN',
           now,
           { ...state.auction.submittedBids },
-          'All tied players passed — next clockwise from seller'
+          'All tied players passed — seller or closest clockwise'
         );
       }
       return { ok: true, state };
@@ -1433,12 +1471,18 @@ export function applyGameAction(
 
       if (state.round >= 4) {
         state.phase = 'GAME_OVER';
-        const sorted = [...state.players].sort((a, b) => b.cash - a.cash);
+        const sorted = [...state.players].sort(
+          (a, b) => b.cash - a.cash || a.joinOrder - b.joinOrder
+        );
         const topCash = sorted[0]?.cash ?? 0;
         const winners = sorted.filter((p) => p.cash === topCash);
         const winnerNames = winners.map((p) => p.name);
         const winnerTags = winners.map((p) => tag(p));
-        appendLog(state, `Game Over! Winner: ${winnerTags.join(' & ')} ($${topCash}).`, 'ROUND');
+        appendLog(
+          state,
+          `Game Over! ${winners.length > 1 ? 'Winners' : 'Winner'}: ${winnerTags.join(' & ')} ($${topCash}).`,
+          'ROUND'
+        );
         enqueueBeats(
           state,
           [
@@ -1446,7 +1490,7 @@ export function applyGameAction(
               kind: 'GAME_OVER',
               season: 4,
               kicker: 'END OF SEASON 4 // FINAL STANDINGS',
-              title: `${winnerNames.join(' & ').toUpperCase()} WINS!`,
+              title: `${winnerNames.join(' & ').toUpperCase()} ${winners.length > 1 ? 'WIN' : 'WINS'}!`,
               subtitle: `Winning wealth: $${topCash}.`,
             },
           ],
@@ -1483,13 +1527,19 @@ export function applyGameAction(
         `Season ${state.round} begins (${dealt > 0 ? `+${dealt} cards dealt each` : 'no new cards dealt'}). ${tag(starter)} plays first.`,
         'ROUND'
       );
+      const pickSec = Math.round(getPhaseDurationMs('CARD_SELECT', state.config) / 1000);
       enqueueBeats(
         state,
         [
           {
             kind: 'SEASON_START',
             season: state.round,
-            kicker: dealt > 0 ? `+${dealt} CARDS DEALT EACH` : 'FINAL SEASON — NO NEW CARDS',
+            kicker:
+              dealt > 0
+                ? `+${dealt} CARDS DEALT EACH`
+                : state.round === 4
+                  ? 'FINAL SEASON — NO NEW CARDS'
+                  : 'DECK EXHAUSTED — NO NEW CARDS',
             title: `SEASON ${state.round} BEGINS!`,
             subtitle: `${tag(starter)} chooses the first painting.`,
           },
@@ -1498,7 +1548,7 @@ export function applyGameAction(
             season: state.round,
             kicker: `SEASON ${state.round} // FIRST PICK`,
             title: `${tag(starter).toUpperCase()}'S TURN`,
-            subtitle: `Choosing the first painting of Season ${state.round} (30s)...`,
+            subtitle: `Choosing the first painting of Season ${state.round} (${pickSec}s)...`,
           },
         ],
         now,
@@ -1514,9 +1564,8 @@ function resolveHiddenBids(state: GameState, now: number, notePrefix?: string): 
   const bids = state.auction.submittedBids;
   const maxBid = Math.max(...Object.values(bids));
 
-  // Order all players clockwise starting left of seller/auctioneer, ending with seller.
-  const clockwiseFromSeller = getClockwisePlayerIdsFrom(state, state.auction.auctioneerId, false);
-  clockwiseFromSeller.push(state.auction.auctioneerId);
+  // Official Modern Art rules: seller/auctioneer wins ties first, then closest clockwise left of seller.
+  const clockwiseFromSeller = getClockwisePlayerIdsFrom(state, state.auction.auctioneerId, true);
   const tiedClockwise = clockwiseFromSeller.filter((pid) => bids[pid] === maxBid);
 
   const revealSummary = state.players
@@ -1576,7 +1625,7 @@ function resolveHiddenBids(state: GameState, now: number, notePrefix?: string): 
     maxBid === 0
       ? 'No bids ($0) — kept by Auctioneer'
       : tiedClockwise.length > 1
-        ? 'Tie (max cash reached) — next clockwise from seller'
+        ? 'Tie (max cash reached) — seller or closest clockwise'
         : undefined;
   const combinedNote = [notePrefix, tieNote].filter(Boolean).join(' · ') || undefined;
 
@@ -1597,7 +1646,7 @@ export function togglePauseTimer(
   current: GameState,
   now: number = Date.now()
 ): TransitionResult {
-  if (!current.activeTimer) {
+  if (!current.activeTimer || current.activeTimer.manualOnly) {
     return { ok: true, state: current };
   }
   const state = cloneState(current);
@@ -1688,7 +1737,7 @@ export function advanceTimer(
             'Time up — won tie rebid'
           );
         } else {
-          appendLog(state, 'Tie rebid clock expired with no raise — next clockwise from seller wins.', 'INFO');
+          appendLog(state, 'Tie rebid clock expired with no raise — seller or closest clockwise wins.', 'INFO');
           settleAuction(
             state,
             rebid.tiedPlayerIds[0],
@@ -1698,7 +1747,7 @@ export function advanceTimer(
             'HIDDEN',
             now,
             { ...state.auction.submittedBids },
-            'Time up — next clockwise from seller'
+            'Time up — seller or closest clockwise'
           );
         }
         return { ok: true, state };

@@ -63,7 +63,10 @@ function getNextClockwisePlayer(
   if (!requireCards) {
     return clockwise[0];
   }
-  return clockwise.find((p) => p.handCount > 0) ?? clockwise[0];
+  return (
+    clockwise.find((p) => p.handCount > 0) ??
+    (players[idx].handCount > 0 ? players[idx] : clockwise[0])
+  );
 }
 
 export interface ActionPrompt {
@@ -96,6 +99,31 @@ export function deriveActionPrompt(
   locale: LocaleId = 'en'
 ): ActionPrompt {
   const doublePrefix = t(locale, 'prompt.doublePrefix');
+
+  if (
+    state.activeTimer?.paused &&
+    state.phase !== 'LOBBY' &&
+    state.phase !== 'GAME_OVER'
+  ) {
+    return {
+      stage: state.phase === 'ROUND_SUMMARY' ? 'SEASON_END' : 'ANNOUNCING',
+      season: state.round,
+      kicker: t(locale, 'prompt.pausedKicker', { round: state.round }),
+      headline: t(locale, 'prompt.pausedHeadline'),
+      detail: isHost
+        ? t(locale, 'prompt.pausedDetailHost')
+        : t(locale, 'prompt.pausedDetailGuest'),
+      actorPlayerIds: [],
+      actorNames: [],
+      pendingActors: [],
+      nextUp: '',
+      hostOnly: false,
+      canViewerAct: false,
+      viewerBadge: isHost ? 'HOST ACTION' : 'WAITING',
+      lockReason: t(locale, 'prompt.pausedLock'),
+      loudStyleLabel: null,
+    };
+  }
 
   if (state.activeTimer?.kind === 'BEAT' && state.announcement) {
     const ann = state.announcement;
@@ -138,31 +166,6 @@ export function deriveActionPrompt(
       lockReason: null,
       loudStyleLabel: ann.kind === 'AUCTION_STYLE' ? ann.title.replace(/!$/, '') : null,
       accentColor: ann.accentColor,
-    };
-  }
-
-  if (
-    state.activeTimer?.paused &&
-    state.phase !== 'LOBBY' &&
-    state.phase !== 'GAME_OVER'
-  ) {
-    return {
-      stage: state.phase === 'ROUND_SUMMARY' ? 'SEASON_END' : 'ANNOUNCING',
-      season: state.round,
-      kicker: t(locale, 'prompt.pausedKicker', { round: state.round }),
-      headline: t(locale, 'prompt.pausedHeadline'),
-      detail: isHost
-        ? t(locale, 'prompt.pausedDetailHost')
-        : t(locale, 'prompt.pausedDetailGuest'),
-      actorPlayerIds: [],
-      actorNames: [],
-      pendingActors: [],
-      nextUp: '',
-      hostOnly: false,
-      canViewerAct: false,
-      viewerBadge: isHost ? 'HOST ACTION' : 'WAITING',
-      lockReason: t(locale, 'prompt.pausedLock'),
-      loudStyleLabel: null,
     };
   }
 

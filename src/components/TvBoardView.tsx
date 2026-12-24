@@ -414,7 +414,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
               const winner = state.players.find((p) => p.id === result.winnerId);
               const seller = state.players.find((p) => p.id === result.auctioneerId);
               const nextPlayer = state.players.find((p) => p.id === state.currentTurnPlayerId);
-              const isNoSale = result.price === 0;
+              const isNoSale = result.price === 0 && result.winnerId === result.auctioneerId;
               return (
                 <section
                   className={`panel tv-stage-card tv-sold-stage ${isNoSale ? 'is-no-sale' : 'is-sold'}`}
