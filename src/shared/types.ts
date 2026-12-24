@@ -234,6 +234,7 @@ export interface GameAnnouncement {
   auctionType?: AuctionType;
   artistId?: ArtistId;
   accentColor?: string;
+  isNoSale?: boolean;
 }
 
 export type TimerKind =

@@ -5,6 +5,8 @@ export const JA_DICT: TranslationDict = {
   'app.title': 'ワンス、トゥワイス、ソールド！',
   'app.seasonBadge': '第{round}/4季',
   'app.seasonBadgeSpaced': 'S{round} / 4',
+  'app.seasonShort': 'S{round}',
+  'log.roundTag': '[S{round}]',
   'app.modeStandard': 'スタンダード',
   'app.modeExpansion': '拡張モード',
   'app.reconnecting': '再接続中',

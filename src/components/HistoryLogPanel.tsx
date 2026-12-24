@@ -1,4 +1,5 @@
 import React from 'react';
+import { localizeLogText } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { LogEntry } from '../shared/types';
 import { RichPlayerText } from './PlayerChip';
@@ -14,7 +15,7 @@ export const HistoryLogPanel: React.FC<HistoryLogPanelProps> = ({
   players,
   hiddenOnMobile,
 }) => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const reversed = [...log].reverse();
 
   return (
@@ -34,8 +35,8 @@ export const HistoryLogPanel: React.FC<HistoryLogPanelProps> = ({
         ) : (
           reversed.map((entry) => (
             <div key={entry.id} className={`log-entry ${entry.kind}`}>
-              <span className="muted">[R{entry.round}]</span>{' '}
-              <RichPlayerText text={entry.text} players={players} />
+              <span className="muted">{t('log.roundTag', { round: entry.round })}</span>{' '}
+              <RichPlayerText text={localizeLogText(entry.text, locale)} players={players} />
             </div>
           ))
         )}

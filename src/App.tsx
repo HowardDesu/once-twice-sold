@@ -23,7 +23,12 @@ import { useGameAudio } from './hooks/useGameAudio';
 import { useGameRoom } from './hooks/useGameRoom';
 import { useUiTheme } from './hooks/useUiTheme';
 import { useViewMode } from './hooks/useViewMode';
-import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle, TranslationKey } from './i18n';
+import {
+  getLocalizedSfxModeLabel,
+  getLocalizedSfxModeTitle,
+  localizeNotice,
+  TranslationKey,
+} from './i18n';
 import { useI18n } from './i18n/I18nContext';
 import { deriveActionPrompt } from './shared/prompts';
 import {
@@ -472,7 +477,7 @@ export const App: React.FC = () => {
 
       {(room.error || room.info) && (
         <div className={`toast-bar ${room.error ? 'error' : ''}`} role="status">
-          <span>{room.error || room.info}</span>
+          <span>{localizeNotice(room.error || room.info || '', locale)}</span>
           <button
             type="button"
             className="btn-sm"

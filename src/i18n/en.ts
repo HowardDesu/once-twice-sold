@@ -3,6 +3,8 @@ export const EN_DICT = {
   'app.title': 'ONCE, TWICE, SOLD!',
   'app.seasonBadge': 'S{round}/4',
   'app.seasonBadgeSpaced': 'S{round} / 4',
+  'app.seasonShort': 'S{round}',
+  'log.roundTag': '[R{round}]',
   'app.modeStandard': 'STANDARD',
   'app.modeExpansion': 'EXPANSION',
   'app.reconnecting': 'RECONNECTING',

@@ -5,6 +5,10 @@ import {
   getLocalizedSfxModeLabel,
   getLocalizedSfxModeTitle,
   LOCALES,
+  localizeAnnouncement,
+  localizeLogText,
+  localizeNotice,
+  localizeSaleNote,
   normalizeLocale,
   t,
 } from '../../i18n';
@@ -198,5 +202,62 @@ describe('i18n dictionaries & helpers', () => {
     expect(zhRecap).toContain('最豪金主');
     expect(jaRecap).toContain('最終順位');
     expect(jaRecap).toContain('テーブルアワード');
+  });
+
+  it('localizes announcements, sale notes, logs, and notices while preserving player tags', () => {
+    const soldZh = localizeAnnouncement(
+      {
+        seq: 1,
+        kind: 'BID_WINNER',
+        season: 2,
+        kicker: 'SEASON 2 // OPEN BID RESULT',
+        title: 'SOLD! [1] ALICE — $35',
+        subtitle: '[1] Alice wins Crimson Vale (paid to [2] Bob)',
+        isNoSale: false,
+      },
+      'zh-CN'
+    );
+    expect(soldZh.isNoSale).toBe(false);
+    expect(soldZh.title).toBe('成交！[1] ALICE — $35');
+    expect(soldZh.subtitle).toContain('[1] Alice');
+    expect(soldZh.subtitle).toContain('[2] Bob');
+
+    const noSaleJa = localizeAnnouncement(
+      {
+        seq: 2,
+        kind: 'BID_WINNER',
+        season: 2,
+        kicker: 'SEASON 2 // OPEN BID RESULT',
+        title: 'NO SALE — [1] ALICE ($0)',
+        subtitle: '[1] Alice takes Crimson Vale for free · All passed',
+        isNoSale: true,
+      },
+      'ja'
+    );
+    expect(noSaleJa.isNoSale).toBe(true);
+    expect(noSaleJa.title).toBe('流札 — [1] ALICE（$0）');
+    expect(noSaleJa.subtitle).toContain('全員パス');
+
+    expect(localizeSaleNote('All passed — Auctioneer must buy', 'zh-CN')).toBe(
+      '全部跳过 — 拍卖师须向银行买下'
+    );
+    expect(localizeSaleNote('Won tie rebid', 'ja')).toBe('同額再入札で落札');
+
+    expect(localizeLogText('[1] Alice bids $20.', 'zh-CN')).toBe('[1] Alice 出价 $20。');
+    expect(localizeLogText('Timer paused by Host.', 'ja')).toBe(
+      'ホストがタイマーを一時停止しました。'
+    );
+    expect(localizeLogText('[2] Bob timed out — auto-passed Fixed Price.', 'zh-CN')).toBe(
+      '[2] Bob 超时 — 自动跳过一口价。'
+    );
+
+    expect(localizeNotice('Uploaded 5 artworks.', 'zh-CN')).toBe('已添加 5 幅画作。');
+    expect(localizeNotice('Incorrect Host PIN.', 'ja')).toBe('ホストPINが違います。');
+    expect(localizeNotice('Max 5 players for STANDARD mode.', 'zh-CN')).toBe(
+      '标准模式最多支持 5 位玩家。'
+    );
+    // English passes through unchanged
+    expect(localizeLogText('[1] Alice bids $20.', 'en')).toBe('[1] Alice bids $20.');
+    expect(localizeNotice('Incorrect Host PIN.', 'en')).toBe('Incorrect Host PIN.');
   });
 });

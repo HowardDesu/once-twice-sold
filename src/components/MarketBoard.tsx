@@ -85,7 +85,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
               </tr>
               {[0, 1, 2, 3].map((rIdx) => (
                 <tr key={rIdx}>
-                  <th style={{ textAlign: 'left' }}>S{rIdx + 1}</th>
+                  <th style={{ textAlign: 'left' }}>{t('app.seasonShort', { round: rIdx + 1 })}</th>
                   {ARTISTS.map((a) => {
                     const val = state.marketValues[a.id][rIdx];
                     const isCurrentRound = rIdx === state.round - 1;
