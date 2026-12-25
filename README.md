@@ -17,11 +17,14 @@ A mobile-first React + TypeScript tabletop **art-auction** companion web app —
 - **5 Auction Styles** across **4 Seasons**:
   - **Open Bid** (live rolling auction with `GOING ONCE → GOING TWICE → SOLD!`)
   - **Once Around** (one clockwise offer each, ending with the Auctioneer)
-  - **Blind Bid** (secret bids with a dramatic **Fist-Open** reveal + tie rebid rules)
-  - **Fixed Price** (Auctioneer names a price capped by cash; low-cash warning included)
+  - **Blind Bid** (secret bids with a dramatic **Fist-Open** reveal, `+$1` tie rebid, and official Seller-first tiebreaker — else closest clockwise)
+  - **Fixed Price** (Auctioneer names a price capped by cash; low-cash warning & `$0` preset included)
   - **Double Auction** (pair with a matching artist or pass clockwise for takeover)
 - **70-Card Original Gallery Deck** (`12 Crimson Vale · 13 Sora Ren · 14 Mina Verde · 15 Otis Vance · 16 Nyx Moreau`) with `$30 / $20 / $10` seasonal top-3 payouts and left-to-right tiebreakers.
-- **Standard (3–5P) & Experimental Expansion (3–10P)** modes with configurable deal counts, round-end limit, deck multiplier (`1× / 2× / 3×`), and starting cash.
+- **Standard (3–5P) & Experimental Expansion (3–10P)** modes with configurable deal counts, round-end limit, deck multiplier (`1× / 2× / 3×`, auto `2×` for `6–10P`), and starting cash.
+- **Tabletop TV / Big Screen + Phone Controller View**: 1-tap `Full | Pad | TV` switcher (`?view=tv` / `?view=controller`) for Jackbox-style play where everyone watches one shared easel/collector board while bidding privately on their phones.
+- **Multi-Language Support (i18n)**: full **English (`en`)**, **Simplified Chinese (`zh-CN`)**, and **Japanese (`ja`)** UI, rules, announcements, and ledger logs with a persisted language switcher.
+- **Private Cash & Secret Mid-Game Totals**: player cash stays hidden mid-game (even from the Host) unless `Public Cash` is toggled on, and Season Summaries show only `$` earned until final Game Over reveal.
 - **Interactive 📖 Rules & How-to-Play Guide**: 5-step onboarding tour, all 5 auction rules, tiebreakers, a worked scoring example, and an animated turn demo right inside the app.
 - **End-of-Game Awards & Shareable Recap**: automated superlatives (`Biggest Spender`, `Bargain Hunter`, `Most Overpaid Blind Bid`, `Top Seller`) plus 1-tap **Copy Recap** for sharing results after game night.
 - **Reusable Custom Art Packs**: upload your own artwork and export/import reusable JSON art packs for `12/13/14/15/16` themed decks, alongside **3 Preset Art Packs** (Classic Bauhaus, Cozy Gallery Motifs, 8-Bit Pixel Gallery).
@@ -29,12 +32,16 @@ A mobile-first React + TypeScript tabletop **art-auction** companion web app —
 - **Built for Real Table Nights**:
   - **Relaxed Table (Untimed)** default with manual post-auction **SOLD! / NO SALE** spotlight hold, plus optional **Timed Party** mode with countdowns.
   - **8 Switchable UI Themes**: Cozy Gallery, Woodland Table, Sakura Café, Retro Toybox, Original Mono, 8-Bit Arcade, Animated Pop, and Art Deco Gala.
-  - **Procedural Web Audio Tabletop Foley + In-App SFX Soundboard**: wooden gavel bang, card snap, coin clink, blind reveal countdown, `ALL / MINE / OFF` modes, and mobile haptics.
-  - **Lobby QR Code**, seat reordering / randomize, returning player name memory, **Host 5-step Undo**, **Pause / Resume**, disconnected auto-pilot, **Test Bots** (optional Bot Auto-Play), and one-tap **Rematch (Rotate 1st Seat)**.
+  - **Procedural Web Audio Tabletop Foley + In-App SFX Soundboard**: wooden gavel bang, card snap, coin clink, blind reveal countdown, subtle pitch variation, Master Volume slider, `ALL / MINE / OFF` modes, mobile haptics, and optional custom `.mp3` / `.wav` samples ([`public/sfx/README.md`](public/sfx/README.md)).
+  - **Lobby QR Code**, seat reordering / randomize / **Reindex (`P1..PN`)**, returning player name memory, **Host 5-step Undo**, **Pause / Resume**, disconnected auto-pilot, **Test Bots** (optional Bot Auto-Play), and one-tap **Rematch (Rotate 1st Seat)**.
 - **Resilient Hosting & Sync**:
   - **Cloudflare Durable Object SQLite Persistence, WebSocket Hibernation & Idle Auto-Reset** for low-cost, durable room state across deployments and quiet periods.
   - **Mobile Lock-Screen Auto-Reconnect** so players seamlessly rejoin the table after waking their phones.
-  - **Shared Pure TypeScript Engine** running across local PC + Wi-Fi (embedded Vite WebSocket server), Offline Hot-Seat sandbox (pure React `useReducer`, zero backend), standalone Node server (`server/index.ts`, ready for AWS Free Tier), and Cloudflare Workers + Durable Objects (`cloudflare/worker.ts`, single private room).
+  - **Shared Pure TypeScript Engine** running across local PC + Wi-Fi (embedded Vite WebSocket server), Offline Hot-Seat sandbox (pure React `useReducer`, zero backend), standalone Node server (`server/index.ts`), and Cloudflare Workers + Durable Objects (`cloudflare/worker.ts`, single private room).
+
+## Documentation
+- **[Core Game Loop & State Machines (`docs/GAME_LOOP.md`)](docs/GAME_LOOP.md)** — Mermaid flowcharts for the 4-season lifecycle, all 5 auction state machines, tiebreakers, cumulative scoring, timers, and privacy boundaries.
+- **[Optional Custom Audio Samples (`public/sfx/README.md`)](public/sfx/README.md)** — How to drop custom `.mp3` / `.wav` foley files into `public/sfx/manifest.json` with automatic Web Audio fallback.
 
 ## Quick Start (Local PC & Mobile Wi-Fi)
 ```bash
@@ -59,15 +66,7 @@ npm run build
 npx wrangler secret put HOST_PIN
 npx wrangler deploy
 ```
-Uses `wrangler.jsonc` and `cloudflare/worker.ts` to host both static assets (`./dist`) and a single Durable Object room.
-
-## Deploy to AWS Free Tier (EC2 / Lightsail)
-```bash
-npm ci
-npm run build
-HOST_PIN=your-secret-pin PORT=8787 npm start
-```
-Put Caddy or Nginx in front with HTTPS so phones connect over `wss://`.
+Uses `wrangler.jsonc` and `cloudflare/worker.ts` to host both static assets (`./dist`) and a SQLite-backed Durable Object room (including isolated Durable Object previews for pull requests via the `previews` block in `wrangler.jsonc`). When connected to GitHub via Cloudflare Workers Git integration, merges to `main` deploy automatically; set `HOST_PIN` under **Settings → Runtime variables and secrets** to override the default PIN (`1234`).
 
 ## Contributing / Development Workflow
 Changes follow a safe PR flow before going live:
