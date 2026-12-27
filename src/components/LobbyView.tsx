@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { groupArtByArtist, parseArtPackJson, serializeArtPack } from '../shared/artPackIO';
 import { ART_PACKS, ARTISTS, ARTIST_MAP } from '../shared/constants';
+import { buildRoomJoinUrl } from '../shared/roomCode';
 import { ArtistId, ArtPackId, GameConfig, RoomMeta } from '../shared/types';
 import { resizeImageToDataUrl } from '../hooks/imageResize';
 import { unlockAudio } from '../hooks/useChime';
@@ -23,6 +24,8 @@ interface LobbyViewProps {
   prompt: ActionPrompt;
   transport: TransportMode;
   onChangeTransport: (m: TransportMode) => void;
+  roomCode: string | null;
+  onLeaveRoom: () => void;
   connected: boolean;
   playerId: string | null;
   isHost: boolean;
@@ -37,6 +40,8 @@ interface LobbyViewProps {
   onSelectTheme: (theme: UiThemeId) => void;
   onJoin: (name: string) => void;
   onClaimHost: (pin: string) => void;
+  onTransferHost: (targetPlayerId: string) => void;
+  onSetRoomPin: (pin: string) => void;
   onUpdateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => void;
   onAddTestPlayer: (name?: string) => void;
   onRemovePlayer: (playerId: string) => void;
@@ -51,6 +56,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   prompt,
   transport,
   onChangeTransport,
+  roomCode,
+  onLeaveRoom,
   connected,
   playerId,
   isHost,
@@ -65,6 +72,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onSelectTheme,
   onJoin,
   onClaimHost,
+  onTransferHost,
+  onSetRoomPin,
   onUpdateConfig,
   onAddTestPlayer,
   onRemovePlayer,
@@ -79,6 +88,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const { name: nameInput, setName: setNameInput, saveName } = useStoredName();
   const [pinOpen, setPinOpen] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [roomPinInput, setRoomPinInput] = useState('');
+  const [codeCopied, setCodeCopied] = useState(false);
   const [artArtist, setArtArtist] = useState<string>('ALL');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -114,6 +125,19 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const joined = playerId !== null;
   const canStart =
     room.players.length >= room.minPlayers && room.players.length <= room.maxPlayers;
+  const roomJoinUrl =
+    transport === 'ONLINE' && roomCode ? buildRoomJoinUrl(joinUrl, roomCode) : joinUrl;
+
+  const handleCopyCode = async () => {
+    if (!roomCode || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(roomCode);
+      setCodeCopied(true);
+      window.setTimeout(() => setCodeCopied(false), 1600);
+    } catch {
+      setCodeCopied(false);
+    }
+  };
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,6 +297,30 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           ))}
         </div>
 
+        {transport === 'ONLINE' && roomCode && (
+          <div className="room-code-banner">
+            <div className="room-code-banner-left">
+              <span className="room-code-label">{t('lobby.roomCodeLabel')}</span>
+              <span className="room-code-value">{roomCode}</span>
+            </div>
+            <div className="flex-row" style={{ gap: 6 }}>
+              <button type="button" className="btn-sm" onClick={handleCopyCode}>
+                {codeCopied ? t('app.copied') : t('lobby.copyCode')}
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => {
+                  unlockAudio();
+                  onLeaveRoom();
+                }}
+              >
+                {t('lobby.switchRoom')}
+              </button>
+            </div>
+          </div>
+        )}
+
         <div style={{ marginBottom: 14 }}>
           <ActionPromptBanner prompt={prompt} players={room.players} />
         </div>
@@ -427,6 +475,32 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                           </button>
                         </>
                       )}
+                      {isHost &&
+                        transport === 'ONLINE' &&
+                        !p.isTestPlayer &&
+                        !p.isHost &&
+                        p.connected && (
+                          <button
+                            type="button"
+                            className="btn-sm"
+                            style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
+                            title={t('lobby.makeHostTitle', { name: p.name })}
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  t('lobby.confirmTransferHost', {
+                                    joinOrder: p.joinOrder,
+                                    name: p.name,
+                                  })
+                                )
+                              ) {
+                                onTransferHost(p.id);
+                              }
+                            }}
+                          >
+                            {t('lobby.makeHost')}
+                          </button>
+                        )}
                       <button
                         type="button"
                         className="btn-sm btn-danger"
@@ -443,10 +517,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
 
         {/* Mode & Host PIN triggers */}
-        {transport === 'ONLINE' && joinUrl && (
+        {transport === 'ONLINE' && roomJoinUrl && (
           <div style={{ marginTop: 12, display: 'flex', justifyContent: 'center' }}>
             <LobbyQrCard
-              joinUrl={joinUrl}
+              joinUrl={roomJoinUrl}
               compact
               darkColor={themeMeta.qrDark}
               lightColor={themeMeta.qrLight}
@@ -467,13 +541,26 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </button>
 
           {!isHost && transport === 'ONLINE' && (
-            <button type="button" className="btn-sm" onClick={() => setPinOpen((v) => !v)}>
-              {t('lobby.hostPin')}
-            </button>
+            !room.hostClaimed ? (
+              <button
+                type="button"
+                className="btn-sm btn-primary"
+                onClick={() => {
+                  unlockAudio();
+                  onClaimHost('');
+                }}
+              >
+                {t('lobby.claimHostFree')}
+              </button>
+            ) : (
+              <button type="button" className="btn-sm" onClick={() => setPinOpen((v) => !v)}>
+                {t('lobby.hostPin')}
+              </button>
+            )
           )}
         </div>
 
-        {pinOpen && !isHost && (
+        {pinOpen && !isHost && room.hostClaimed && (
           <form onSubmit={handlePinSubmit} className="bid-row" style={{ marginTop: 10 }}>
             <input
               type="password"
@@ -640,6 +727,48 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 {t('lobby.needPlayersHint', { min: room.minPlayers, max: room.maxPlayers })}
               </span>
             </div>
+
+            {transport === 'ONLINE' && (
+              <div style={{ border: '2px solid var(--ink)', borderRadius: 14, padding: 10, background: 'var(--surface-alt)', marginBottom: 12 }}>
+                <div className="panel-header" style={{ marginBottom: 6 }}>
+                  <span>{t('lobby.roomPinLabel')}</span>
+                  <span className={`badge ${room.hasRoomPin ? 'badge-accent' : ''}`}>
+                    {room.hasRoomPin ? t('lobby.roomPinSet') : t('lobby.roomPinNone')}
+                  </span>
+                </div>
+                <form
+                  className="bid-row"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onSetRoomPin(roomPinInput);
+                    setRoomPinInput('');
+                  }}
+                >
+                  <input
+                    type="password"
+                    maxLength={24}
+                    placeholder={t('lobby.roomPinPlaceholder')}
+                    value={roomPinInput}
+                    onChange={(e) => setRoomPinInput(e.target.value)}
+                  />
+                  <button type="submit" className="btn-sm btn-primary" disabled={!roomPinInput.trim()}>
+                    {t('lobby.savePin')}
+                  </button>
+                  {room.hasRoomPin && (
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => {
+                        onSetRoomPin('');
+                        setRoomPinInput('');
+                      }}
+                    >
+                      {t('lobby.clearPin')}
+                    </button>
+                  )}
+                </form>
+              </div>
+            )}
 
             {/* Pre-game Custom Art & Preset Packs */}
             <div style={{ border: '2px solid var(--ink)', borderRadius: 14, padding: 12, background: 'var(--bg)', marginBottom: 12 }}>

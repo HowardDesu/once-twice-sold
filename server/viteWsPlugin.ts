@@ -3,15 +3,17 @@ import type { Duplex } from 'node:stream';
 import type { Plugin } from 'vite';
 import { WebSocketServer } from 'ws';
 import { getLanJoinUrl } from './lanUrl';
-import { RoomManager } from './roomManager';
+import { RoomRegistry } from './roomRegistry';
 
 export function modernArtWsPlugin(): Plugin {
   const hostPin = process.env.HOST_PIN || '1234';
-  const room = new RoomManager({ hostPin });
+  const registry = new RoomRegistry({ hostPin });
   const wss = new WebSocketServer({ noServer: true });
   let detectedPort = 5173;
 
-  wss.on('connection', (ws) => {
+  wss.on('connection', (ws, req) => {
+    const parsed = new URL(req.url || '/ws', 'http://localhost');
+    const { room } = registry.getOrCreateRoom(parsed.searchParams.get('room'));
     room.handleOpen(ws);
     ws.on('message', (data) => {
       room.handleMessage(ws, String(data));
@@ -55,9 +57,9 @@ export function modernArtWsPlugin(): Plugin {
         const addr = server.httpServer?.address();
         if (addr && typeof addr === 'object') detectedPort = addr.port;
         const lanUrl = getLanJoinUrl(detectedPort);
-        console.log(`\n  [ONCE, TWICE, SOLD!] Private Room WebSocket ready at /ws`);
+        console.log(`\n  [ONCE, TWICE, SOLD!] Multi-Room WebSocket ready at /ws?room=XXXX`);
         if (lanUrl) console.log(`  [ONCE, TWICE, SOLD!] Mobile Join URL: ${lanUrl}`);
-        console.log(`  [ONCE, TWICE, SOLD!] Host PIN: ${room.getHostPin()} (override via HOST_PIN env)\n`);
+        console.log(`  [ONCE, TWICE, SOLD!] Fallback Host PIN: ${hostPin} (override via HOST_PIN env)\n`);
       });
     },
     configurePreviewServer(server) {

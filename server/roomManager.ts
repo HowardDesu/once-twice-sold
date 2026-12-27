@@ -25,6 +25,8 @@ export interface SocketLike {
 
 export interface RoomSnapshot {
   version: 1;
+  roomCode?: string | null;
+  roomHostPin?: string | null;
   state: GameState;
   hostSessionToken: string | null;
   hotSeatEnabled: boolean;
@@ -47,6 +49,8 @@ export interface RoomSnapshot {
 export interface RoomManagerOptions {
   hostPin?: string;
   roomName?: string;
+  roomCode?: string;
+  autoClaimFirstHost?: boolean;
   externalScheduler?: boolean;
   idleTimeoutMs?: number;
   hardIdleTimeoutMs?: number;
@@ -82,7 +86,9 @@ function randomToken(prefix: string): string {
 
 export class RoomManager {
   private readonly hostPin: string;
-  private readonly roomName: string;
+  private roomCode: string | null;
+  private roomName: string;
+  private readonly autoClaimFirstHost: boolean;
   private readonly externalScheduler: boolean;
   private readonly idleTimeoutMs: number;
   private readonly hardIdleTimeoutMs: number;
@@ -91,6 +97,7 @@ export class RoomManager {
   private readonly onSessionBound?: (socket: SocketLike, sessionToken: string) => void;
   private state: GameState;
   private hostSessionToken: string | null = null;
+  private roomHostPin: string | null = null;
   private hotSeatEnabled = false;
   private customArt: CustomArtItem[] = [];
   private lobbyPlayers: Array<{
@@ -131,7 +138,9 @@ export class RoomManager {
 
   constructor(options: RoomManagerOptions = {}) {
     this.hostPin = options.hostPin?.trim() || '1234';
-    this.roomName = options.roomName || 'PRIVATE GALLERY';
+    this.roomCode = options.roomCode ?? null;
+    this.roomName = options.roomName || (this.roomCode ? `ROOM ${this.roomCode}` : 'PRIVATE GALLERY');
+    this.autoClaimFirstHost = Boolean(options.autoClaimFirstHost);
     this.externalScheduler = Boolean(options.externalScheduler);
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
     this.hardIdleTimeoutMs = options.hardIdleTimeoutMs ?? DEFAULT_HARD_IDLE_TIMEOUT_MS;
@@ -139,6 +148,17 @@ export class RoomManager {
     this.onScheduleNextWake = options.onScheduleNextWake;
     this.onSessionBound = options.onSessionBound;
     this.state = createLobbyState();
+  }
+
+  public getRoomCode(): string | null {
+    return this.roomCode;
+  }
+
+  public setRoomCode(code: string | null): void {
+    this.roomCode = code;
+    if (this.roomName === 'PRIVATE GALLERY' || this.roomName.startsWith('ROOM ')) {
+      this.roomName = code ? `ROOM ${code}` : 'PRIVATE GALLERY';
+    }
   }
 
   public getHostPin(): string {
@@ -161,6 +181,8 @@ export class RoomManager {
   public exportSnapshot(): RoomSnapshot {
     return {
       version: 1,
+      roomCode: this.roomCode,
+      roomHostPin: this.roomHostPin,
       state: structuredClone(this.state),
       hostSessionToken: this.hostSessionToken,
       hotSeatEnabled: this.hotSeatEnabled,
@@ -181,6 +203,10 @@ export class RoomManager {
     if (!snapshot || snapshot.version !== 1) return;
     this.clearActiveTimer();
     this.state = structuredClone(snapshot.state);
+    if (snapshot.roomCode !== undefined) {
+      this.setRoomCode(snapshot.roomCode);
+    }
+    this.roomHostPin = snapshot.roomHostPin ?? null;
     this.hostSessionToken = snapshot.hostSessionToken;
     this.hotSeatEnabled = Boolean(snapshot.hotSeatEnabled);
     this.customArt = structuredClone(snapshot.customArt ?? []);
@@ -315,6 +341,14 @@ export class RoomManager {
           }
         }
       }
+      if (this.hostSessionToken === null && this.isEmptyRoom() && msg.claimCreatorHost) {
+        this.hostSessionToken = session.sessionToken;
+        const cleanPin = msg.customHostPin?.trim().slice(0, 24);
+        if (cleanPin) {
+          this.roomHostPin = cleanPin;
+        }
+        this.touchActivity();
+      }
       this.scheduleAutoPilotAction();
       this.syncSchedule();
       this.sendWelcome(session);
@@ -329,13 +363,103 @@ export class RoomManager {
         return;
       }
       case 'CLAIM_HOST': {
-        if (msg.pin.trim() !== this.hostPin) {
+        if (this.autoClaimFirstHost && this.hostSessionToken === null) {
+          this.hostSessionToken = session.sessionToken;
+          this.touchActivity();
+          this.send(socket, { type: 'INFO', message: 'You are now the Host of this room.' });
+          this.broadcast();
+          this.notifyStateChanged();
+          return;
+        }
+        const entered = msg.pin.trim();
+        const matchesPin =
+          entered === this.hostPin ||
+          (this.roomHostPin !== null && entered === this.roomHostPin);
+        if (!matchesPin) {
           this.send(socket, { type: 'ERROR', message: 'Incorrect Host PIN.' });
           return;
         }
         this.hostSessionToken = session.sessionToken;
         this.touchActivity();
         this.send(socket, { type: 'INFO', message: 'Host controls unlocked.' });
+        this.broadcast();
+        this.notifyStateChanged();
+        return;
+      }
+      case 'HOST_SET_ROOM_PIN': {
+        if (!this.requireHost(session, socket)) return;
+        const cleanPin = (msg.pin ?? '').trim().slice(0, 24);
+        this.roomHostPin = cleanPin.length > 0 ? cleanPin : null;
+        this.touchActivity();
+        this.send(socket, {
+          type: 'INFO',
+          message: cleanPin.length > 0 ? 'Room PIN updated.' : 'Room PIN cleared.',
+        });
+        this.broadcast();
+        this.notifyStateChanged();
+        return;
+      }
+      case 'HOST_TRANSFER_HOST': {
+        if (!this.requireHost(session, socket)) return;
+        const target = this.lobbyPlayers.find((p) => p.id === msg.targetPlayerId);
+        if (
+          !target ||
+          target.isTestPlayer ||
+          !target.sessionToken ||
+          !target.connected ||
+          !this.sessions.has(target.sessionToken)
+        ) {
+          this.send(socket, {
+            type: 'ERROR',
+            message: 'Select a connected human player to transfer Host.',
+          });
+          return;
+        }
+        this.hostSessionToken = target.sessionToken;
+        this.touchActivity();
+        const notice: ServerMessage = {
+          type: 'INFO',
+          message: `Host transferred to [${target.joinOrder}] ${target.name}.`,
+        };
+        for (const s of this.sessions.values()) {
+          if (s.socket) this.send(s.socket, notice);
+        }
+        this.broadcast();
+        this.notifyStateChanged();
+        return;
+      }
+      case 'LEAVE_ROOM': {
+        if (this.state.phase === 'LOBBY' && session.playerId) {
+          this.lobbyPlayers = this.lobbyPlayers.filter((p) => p.id !== session.playerId);
+          session.playerId = null;
+          if (this.lobbyPlayers.length === 0) {
+            this.nextJoinOrder = 1;
+            this.testPlayerSeq = 1;
+          }
+        }
+        if (this.hostSessionToken === session.sessionToken) {
+          const nextHuman = this.lobbyPlayers.find(
+            (p) =>
+              !p.isTestPlayer &&
+              p.connected &&
+              p.sessionToken &&
+              p.sessionToken !== session.sessionToken &&
+              this.sessions.has(p.sessionToken)
+          );
+          if (nextHuman && nextHuman.sessionToken) {
+            this.hostSessionToken = nextHuman.sessionToken;
+            const targetSession = this.sessions.get(nextHuman.sessionToken);
+            if (targetSession?.socket) {
+              this.send(targetSession.socket, {
+                type: 'INFO',
+                message: 'You are now the Host of this room.',
+              });
+            }
+          } else {
+            this.hostSessionToken = null;
+          }
+        }
+        this.touchActivity();
         this.broadcast();
         this.notifyStateChanged();
         return;
@@ -855,6 +979,8 @@ export class RoomManager {
     const hostPlayerId = hostSession?.playerId ?? null;
     return {
       roomName: this.roomName,
+      roomCode: this.roomCode,
+      hasRoomPin: this.roomHostPin !== null,
       hostClaimed: this.hostSessionToken !== null,
       hostPlayerId,
       hotSeatEnabled: this.hotSeatEnabled,
@@ -1056,6 +1182,7 @@ export class RoomManager {
     this.clearActiveTimer();
     this.state = createLobbyState();
     this.hostSessionToken = null;
+    this.roomHostPin = null;
     this.hotSeatEnabled = false;
     this.customArt = [];
     this.lobbyPlayers = [];

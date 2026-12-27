@@ -21,6 +21,7 @@ import { ViewModeSwitcher } from './ViewModeSwitcher';
 interface PhoneControllerViewProps {
   state: SanitizedGameState;
   room: RoomMeta;
+  roomCode?: string | null;
   activePlayer: SanitizedPlayerState | undefined;
   viewerPlayerId: string | null;
   prompt: ActionPrompt;
@@ -54,6 +55,7 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
   connected,
   isHost,
   room,
+  roomCode,
   cashHidden,
   onToggleCashHidden,
   sfxMode,
@@ -107,6 +109,9 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
       <header className="top-bar controller-topbar">
         <div className="top-bar-group">
           <span className="badge badge-ink">{t('app.seasonBadge', { round: state.round })}</span>
+          {roomCode && (
+            <span className="badge badge-accent">{t('app.roomBadge', { code: roomCode })}</span>
+          )}
           {!connected && <span className="badge badge-alert">{t('app.reconnecting')}</span>}
           {activePlayer && (
             <button

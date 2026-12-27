@@ -10,6 +10,13 @@ import {
   togglePauseTimer,
 } from '../shared/engine';
 import {
+  generateRoomCode,
+  getSessionStorageKey,
+  normalizeRoomCode,
+  parseRoomCodeFromSearch,
+  RECENT_ROOM_STORAGE_KEY,
+} from '../shared/roomCode';
+import {
   ArtistId,
   ClientMessage,
   CustomArtItem,
@@ -23,7 +30,34 @@ import {
 
 export type TransportMode = 'ONLINE' | 'OFFLINE';
 
-const SESSION_KEY = 'modern-art-session-token';
+function readInitialRoomCode(): string | null {
+  if (typeof window === 'undefined') return null;
+  return parseRoomCodeFromSearch(window.location.search);
+}
+
+function readRecentRoomCode(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return normalizeRoomCode(window.localStorage.getItem(RECENT_ROOM_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function syncRoomUrl(code: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const url = new URL(window.location.href);
+    if (code) {
+      url.searchParams.set('room', code);
+    } else {
+      url.searchParams.delete('room');
+    }
+    window.history.replaceState(null, '', url.toString());
+  } catch {
+    // Ignore history errors
+  }
+}
 
 interface OfflineState {
   game: GameState;
@@ -304,6 +338,11 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
 export interface UseGameRoomResult {
   transport: TransportMode;
   setTransport: (mode: TransportMode) => void;
+  roomCode: string | null;
+  recentRoomCode: string | null;
+  createRoom: (options?: { customPin?: string; code?: string }) => string;
+  enterRoom: (rawCode: string) => boolean;
+  leaveRoom: () => void;
   connected: boolean;
   playerId: string | null;
   activeSeatId: string | null;
@@ -316,6 +355,8 @@ export interface UseGameRoomResult {
   clearNotice: () => void;
   joinRoom: (name: string) => void;
   claimHost: (pin: string) => void;
+  transferHost: (targetPlayerId: string) => void;
+  setRoomPin: (pin: string) => void;
   updateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => void;
   addTestPlayer: (name?: string) => void;
   removePlayer: (playerId: string) => void;
@@ -350,6 +391,8 @@ const EMPTY_GAME_STATE: SanitizedGameState = sanitizeStateForViewer(createLobbyS
 
 export function useGameRoom(): UseGameRoomResult {
   const [transport, setTransport] = useState<TransportMode>('ONLINE');
+  const [roomCode, setRoomCode] = useState<string | null>(() => readInitialRoomCode());
+  const [recentRoomCode, setRecentRoomCode] = useState<string | null>(() => readRecentRoomCode());
   const [connected, setConnected] = useState(false);
   const [wsPlayerId, setWsPlayerId] = useState<string | null>(null);
   const [wsIsHost, setWsIsHost] = useState(false);
@@ -361,16 +404,27 @@ export function useGameRoom(): UseGameRoomResult {
 
   const [offline, dispatchOffline] = useReducer(offlineReducer, undefined, createInitialOfflineState);
   const wsRef = useRef<WebSocket | null>(null);
+  const pendingCreatorRef = useRef<{ roomCode: string; customPin?: string } | null>(null);
 
-  // Connect WebSocket when in ONLINE mode with heartbeat watchdog + mobile wake-up reconnect
+  // Sync roomCode with browser back/forward navigation
   useEffect(() => {
-    if (transport !== 'ONLINE') {
+    const onPopState = () => {
+      setRoomCode(parseRoomCodeFromSearch(window.location.search));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Connect WebSocket when in ONLINE mode with an active roomCode
+  useEffect(() => {
+    if (transport !== 'ONLINE' || !roomCode) {
       wsRef.current?.close();
       wsRef.current = null;
       setConnected(false);
       return;
     }
 
+    const sessionStorageKey = getSessionStorageKey(roomCode);
     let cancelled = false;
     let reconnectTimer: number | null = null;
     let pingInterval: number | null = null;
@@ -425,7 +479,7 @@ export function useGameRoom(): UseGameRoomResult {
       }
 
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws`;
+      const wsUrl = `${protocol}//${window.location.host}/ws?room=${encodeURIComponent(roomCode)}`;
       const socket = new WebSocket(wsUrl);
       wsRef.current = socket;
 
@@ -434,8 +488,23 @@ export function useGameRoom(): UseGameRoomResult {
         backoffMs = 500;
         setConnected(true);
         setWsError(null);
-        const savedToken = localStorage.getItem(SESSION_KEY) || undefined;
-        const hello: ClientMessage = { type: 'HELLO', sessionToken: savedToken };
+        let savedToken: string | undefined;
+        try {
+          savedToken = localStorage.getItem(sessionStorageKey) || undefined;
+        } catch {
+          savedToken = undefined;
+        }
+        const pendingCreator = pendingCreatorRef.current;
+        const hello: ClientMessage = {
+          type: 'HELLO',
+          sessionToken: savedToken,
+          ...(pendingCreator && pendingCreator.roomCode === roomCode
+            ? {
+                claimCreatorHost: true,
+                customHostPin: pendingCreator.customPin,
+              }
+            : {}),
+        };
         socket.send(JSON.stringify(hello));
       };
 
@@ -448,7 +517,14 @@ export function useGameRoom(): UseGameRoomResult {
             return;
           }
           if (msg.type === 'WELCOME') {
-            localStorage.setItem(SESSION_KEY, msg.sessionToken);
+            if (pendingCreatorRef.current?.roomCode === roomCode) {
+              pendingCreatorRef.current = null;
+            }
+            try {
+              localStorage.setItem(sessionStorageKey, msg.sessionToken);
+            } catch {
+              // ignore storage errors
+            }
             setWsPlayerId(msg.playerId);
             setWsIsHost(msg.isHost);
             setWsRoom(msg.room);
@@ -500,7 +576,12 @@ export function useGameRoom(): UseGameRoomResult {
       if (socket.readyState === WebSocket.OPEN) {
         sendHeartbeat(2500);
         if (forceResync) {
-          const savedToken = localStorage.getItem(SESSION_KEY) || undefined;
+          let savedToken: string | undefined;
+          try {
+            savedToken = localStorage.getItem(sessionStorageKey) || undefined;
+          } catch {
+            savedToken = undefined;
+          }
           const hello: ClientMessage = { type: 'HELLO', sessionToken: savedToken };
           try {
             socket.send(JSON.stringify(hello));
@@ -549,7 +630,7 @@ export function useGameRoom(): UseGameRoomResult {
       wsRef.current = null;
       socket?.close();
     };
-  }, [transport]);
+  }, [transport, roomCode]);
 
   const sendWs = useCallback((msg: ClientMessage) => {
     const socket = wsRef.current;
@@ -684,9 +765,82 @@ export function useGameRoom(): UseGameRoomResult {
     effectiveState.config.botAutoPlay,
   ]);
 
+  const resetTransientWsState = useCallback(() => {
+    setWsPlayerId(null);
+    setWsIsHost(false);
+    setWsRoom(EMPTY_ROOM);
+    setWsState(EMPTY_GAME_STATE);
+    setWsError(null);
+    setWsInfo(null);
+  }, []);
+
+  const persistRecentRoom = useCallback((code: string) => {
+    setRecentRoomCode(code);
+    try {
+      window.localStorage.setItem(RECENT_ROOM_STORAGE_KEY, code);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const createRoom = useCallback(
+    (options?: { customPin?: string; code?: string }): string => {
+      const code = normalizeRoomCode(options?.code) ?? generateRoomCode();
+      pendingCreatorRef.current = {
+        roomCode: code,
+        customPin: options?.customPin?.trim() || undefined,
+      };
+      persistRecentRoom(code);
+      syncRoomUrl(code);
+      resetTransientWsState();
+      setTransport('ONLINE');
+      setRoomCode(code);
+      return code;
+    },
+    [persistRecentRoom, resetTransientWsState]
+  );
+
+  const enterRoom = useCallback(
+    (rawCode: string): boolean => {
+      const code = normalizeRoomCode(rawCode);
+      if (!code) {
+        setWsError('Invalid room code.');
+        return false;
+      }
+      pendingCreatorRef.current = null;
+      persistRecentRoom(code);
+      syncRoomUrl(code);
+      resetTransientWsState();
+      setTransport('ONLINE');
+      setRoomCode(code);
+      return true;
+    },
+    [persistRecentRoom, resetTransientWsState]
+  );
+
+  const leaveRoom = useCallback(() => {
+    const socket = wsRef.current;
+    if (socket && socket.readyState === WebSocket.OPEN) {
+      try {
+        socket.send(JSON.stringify({ type: 'LEAVE_ROOM' } satisfies ClientMessage));
+      } catch {
+        // ignore close send failure
+      }
+    }
+    pendingCreatorRef.current = null;
+    syncRoomUrl(null);
+    resetTransientWsState();
+    setRoomCode(null);
+  }, [resetTransientWsState]);
+
   return {
     transport,
     setTransport,
+    roomCode,
+    recentRoomCode,
+    createRoom,
+    enterRoom,
+    leaveRoom,
     connected: isOffline ? true : connected,
     playerId: effectivePlayerId,
     activeSeatId: canSwitchSeats ? activeSeatId ?? effectivePlayerId : effectivePlayerId,
@@ -710,6 +864,12 @@ export function useGameRoom(): UseGameRoomResult {
     claimHost: (pin: string) => {
       if (isOffline) dispatchOffline({ type: 'CLAIM_HOST' });
       else sendWs({ type: 'CLAIM_HOST', pin });
+    },
+    transferHost: (targetPlayerId: string) => {
+      if (!isOffline) sendWs({ type: 'HOST_TRANSFER_HOST', targetPlayerId });
+    },
+    setRoomPin: (pin: string) => {
+      if (!isOffline) sendWs({ type: 'HOST_SET_ROOM_PIN', pin });
     },
     updateConfig: (patch?: Partial<GameConfig>, hotSeatEnabled?: boolean) => {
       if (isOffline) dispatchOffline({ type: 'UPDATE_CONFIG', patch, hotSeatEnabled });

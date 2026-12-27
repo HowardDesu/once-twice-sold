@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { getLanJoinUrl } from './lanUrl';
-import { RoomManager } from './roomManager';
+import { RoomRegistry } from './roomRegistry';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST_DIR = path.resolve(__dirname, '..', 'dist');
@@ -25,10 +25,12 @@ const MIME_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
-const room = new RoomManager({ hostPin: HOST_PIN });
+const registry = new RoomRegistry({ hostPin: HOST_PIN });
 const wss = new WebSocketServer({ noServer: true });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  const parsed = new URL(req.url || '/ws', 'http://localhost');
+  const { room } = registry.getOrCreateRoom(parsed.searchParams.get('room'));
   room.handleOpen(ws);
   ws.on('message', (data) => {
     room.handleMessage(ws, String(data));
@@ -42,7 +44,13 @@ const server = http.createServer((req, res) => {
   const reqPath = (req.url || '/').split('?')[0];
   if (reqPath === '/health') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, service: 'once-twice-sold-room' }));
+    res.end(
+      JSON.stringify({
+        ok: true,
+        service: 'once-twice-sold-room',
+        activeRooms: registry.getRoomCount(),
+      })
+    );
     return;
   }
   if (reqPath === '/api/lan-url') {
@@ -86,5 +94,6 @@ server.on('upgrade', (req, socket, head) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`[ONCE, TWICE, SOLD!] Server listening on http://0.0.0.0:${PORT}`);
-  console.log(`[ONCE, TWICE, SOLD!] Host PIN: ${HOST_PIN}`);
+  console.log(`[ONCE, TWICE, SOLD!] Multi-Room WebSocket ready at /ws?room=XXXX`);
+  console.log(`[ONCE, TWICE, SOLD!] Fallback Host PIN: ${HOST_PIN}`);
 });

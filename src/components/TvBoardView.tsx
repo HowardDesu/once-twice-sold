@@ -4,9 +4,10 @@ import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeT
 import { useI18n } from '../i18n/I18nContext';
 import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
+import { buildRoomJoinUrl } from '../shared/roomCode';
 import { SfxMode } from '../shared/sfxCues';
 import { GameAction, RoomMeta, SanitizedGameState } from '../shared/types';
-import { buildControllerJoinUrl, ViewMode } from '../shared/viewMode';
+import { ViewMode } from '../shared/viewMode';
 import { unlockAudio } from '../hooks/useChime';
 import { TransportMode } from '../hooks/useGameRoom';
 import { getUiThemeMeta, UiThemeId } from '../hooks/useUiTheme';
@@ -22,6 +23,8 @@ import { ViewModeSwitcher } from './ViewModeSwitcher';
 interface TvBoardViewProps {
   state: SanitizedGameState;
   room: RoomMeta;
+  roomCode: string | null;
+  onLeaveRoom: () => void;
   prompt: ActionPrompt;
   connected: boolean;
   transport: TransportMode;
@@ -46,6 +49,8 @@ interface TvBoardViewProps {
 export const TvBoardView: React.FC<TvBoardViewProps> = ({
   state,
   room,
+  roomCode,
+  onLeaveRoom,
   prompt,
   connected,
   transport,
@@ -96,7 +101,11 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
     };
   }, [transport]);
 
-  const controllerJoinUrl = buildControllerJoinUrl(joinUrl || 'http://localhost:5173');
+  const controllerJoinUrl = buildRoomJoinUrl(
+    joinUrl || 'http://localhost:5173',
+    roomCode,
+    'CONTROLLER'
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -155,10 +164,27 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
         <span className="badge">
           {state.config.mode === 'STANDARD' ? t('app.modeStandard') : t('app.modeExpansion')}
         </span>
+        {transport === 'ONLINE' && roomCode && (
+          <span className="badge badge-accent tv-room-code-pill">
+            {t('app.roomBadge', { code: roomCode })}
+          </span>
+        )}
       </div>
 
       <div className="tv-topbar-controls">
         <ViewModeSwitcher viewMode={viewMode} onChange={onChangeViewMode} compact />
+        {state.phase === 'LOBBY' && transport === 'ONLINE' && (
+          <button
+            type="button"
+            className="btn-sm"
+            onClick={() => {
+              unlockAudio();
+              onLeaveRoom();
+            }}
+          >
+            {t('lobby.switchRoom')}
+          </button>
+        )}
         <button
           type="button"
           className="btn-sm"
@@ -228,6 +254,12 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
               {t('tv.scanControllerBadge')}
             </span>
             <h1 className="tv-lobby-heading">{t('tv.grabYourPhone')}</h1>
+            {transport === 'ONLINE' && roomCode && (
+              <div className="tv-room-code-display">
+                <span className="room-code-label">{t('tv.roomCodePrompt')}</span>
+                <span className="room-code-value">{roomCode}</span>
+              </div>
+            )}
             <div className="tv-qr-frame">
               {qrDataUrl ? (
                 <img
@@ -320,7 +352,18 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                   <span className="muted" style={{ fontSize: 13 }}>
                     {t('tv.hostPhoneHint')}
                   </span>
-                  {!pinOpen ? (
+                  {!room.hostClaimed && transport === 'ONLINE' ? (
+                    <button
+                      type="button"
+                      className="btn-sm btn-primary"
+                      onClick={() => {
+                        unlockAudio();
+                        onClaimHost('');
+                      }}
+                    >
+                      {t('lobby.claimHostFree')}
+                    </button>
+                  ) : !pinOpen ? (
                     <button type="button" className="btn-sm" onClick={() => setPinOpen(true)}>
                       {t('lobby.hostPin')}
                     </button>

@@ -775,3 +775,136 @@ describe('RoomManager Batch B (Seat Reorder & Host Undo)', () => {
     room.dispose();
   });
 });
+
+describe('RoomManager Multi-Room Host Lifecycle', () => {
+  it('auto-assigns creator Host & optional room PIN on HELLO, and allows unclaimed CLAIM_HOST', () => {
+    const room = new RoomManager({
+      hostPin: '9999',
+      roomCode: 'K7MP',
+      autoClaimFirstHost: true,
+      externalScheduler: true,
+    });
+    const creator = createMockSocket();
+    const guest = createMockSocket();
+    room.handleOpen(creator.socket);
+    send(room, creator.socket, {
+      type: 'HELLO',
+      claimCreatorHost: true,
+      customHostPin: '4242',
+    });
+
+    const cState = creator.lastOf('ROOM_UPDATE')!;
+    expect(cState.isHost).toBe(true);
+    expect(cState.room.roomCode).toBe('K7MP');
+    expect(cState.room.hasRoomPin).toBe(true);
+
+    // Guest cannot steal Host with wrong PIN, succeeds with custom room PIN
+    room.handleOpen(guest.socket);
+    send(room, guest.socket, { type: 'CLAIM_HOST', pin: '0000' });
+    expect(guest.lastOf('ERROR')?.message).toBe('Incorrect Host PIN.');
+    send(room, guest.socket, { type: 'CLAIM_HOST', pin: '4242' });
+    expect(guest.lastOf('ROOM_UPDATE')?.isHost).toBe(true);
+
+    // Snapshot preserves roomCode & roomHostPin across hibernation
+    const snap = room.exportSnapshot();
+    const restored = new RoomManager({ hostPin: '9999', externalScheduler: true });
+    restored.loadSnapshot(snap);
+    expect(restored.getRoomCode()).toBe('K7MP');
+    const guest2 = createMockSocket();
+    restored.handleOpen(guest2.socket);
+    send(restored, guest2.socket, { type: 'CLAIM_HOST', pin: '4242' });
+    expect(guest2.lastOf('ROOM_UPDATE')?.isHost).toBe(true);
+
+    // Unclaimed room with autoClaimFirstHost allows empty-PIN claim
+    const openRoom = new RoomManager({
+      hostPin: '9999',
+      roomCode: 'OPEN',
+      autoClaimFirstHost: true,
+      externalScheduler: true,
+    });
+    const first = createMockSocket();
+    openRoom.handleOpen(first.socket);
+    send(openRoom, first.socket, { type: 'CLAIM_HOST', pin: '' });
+    expect(first.lastOf('ROOM_UPDATE')?.isHost).toBe(true);
+
+    room.dispose();
+    restored.dispose();
+    openRoom.dispose();
+  });
+
+  it('supports HOST_SET_ROOM_PIN and HOST_TRANSFER_HOST with strict validation', () => {
+    const room = new RoomManager({
+      hostPin: '9999',
+      roomCode: 'ART4',
+      autoClaimFirstHost: true,
+      externalScheduler: true,
+    });
+    const host = createMockSocket();
+    const p2 = createMockSocket();
+    const p3 = createMockSocket();
+    room.handleOpen(host.socket);
+    room.handleOpen(p2.socket);
+    room.handleOpen(p3.socket);
+
+    send(room, host.socket, { type: 'HELLO', claimCreatorHost: true });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+    send(room, p2.socket, { type: 'JOIN_ROOM', name: 'Bob' });
+    send(room, p3.socket, { type: 'JOIN_ROOM', name: 'Cara' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 1' });
+
+    // Host sets and clears room PIN
+    send(room, host.socket, { type: 'HOST_SET_ROOM_PIN', pin: '7777' });
+    expect(host.lastOf('ROOM_UPDATE')?.room.hasRoomPin).toBe(true);
+    send(room, p3.socket, { type: 'CLAIM_HOST', pin: '7777' });
+    expect(p3.lastOf('ROOM_UPDATE')?.isHost).toBe(true);
+    send(room, p3.socket, { type: 'HOST_SET_ROOM_PIN', pin: '' });
+    expect(p3.lastOf('ROOM_UPDATE')?.room.hasRoomPin).toBe(false);
+
+    // Reject transfer to non-host, bot, and disconnected human
+    const players = p3.lastOf('ROOM_UPDATE')!.room.players;
+    const bob = players.find((p) => p.name === 'Bob')!;
+    const bot = players.find((p) => p.isTestPlayer)!;
+    send(room, host.socket, { type: 'HOST_TRANSFER_HOST', targetPlayerId: bob.id });
+    expect(host.lastOf('ERROR')?.message).toBe('Host PIN required.');
+    send(room, p3.socket, { type: 'HOST_TRANSFER_HOST', targetPlayerId: bot.id });
+    expect(p3.lastOf('ERROR')?.message).toBe('Select a connected human player to transfer Host.');
+
+    // Valid transfer to Bob succeeds
+    send(room, p3.socket, { type: 'HOST_TRANSFER_HOST', targetPlayerId: bob.id });
+    expect(p2.lastOf('ROOM_UPDATE')?.isHost).toBe(true);
+    expect(p3.lastOf('ROOM_UPDATE')?.isHost).toBe(false);
+
+    // Normal disconnect keeps Host seat intact
+    room.handleClose(p2.socket);
+    expect(room.exportSnapshot().hostSessionToken).not.toBeNull();
+
+    room.dispose();
+  });
+
+  it('removes lobby player and auto-transfers Host on explicit LEAVE_ROOM', () => {
+    const room = new RoomManager({
+      hostPin: '9999',
+      roomCode: 'LV22',
+      autoClaimFirstHost: true,
+      externalScheduler: true,
+    });
+    const host = createMockSocket();
+    const guest = createMockSocket();
+    room.handleOpen(host.socket);
+    room.handleOpen(guest.socket);
+    send(room, host.socket, { type: 'HELLO', claimCreatorHost: true });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+    send(room, guest.socket, { type: 'JOIN_ROOM', name: 'Bob' });
+
+    send(room, host.socket, { type: 'LEAVE_ROOM' });
+    const guestUpdate = guest.lastOf('ROOM_UPDATE')!;
+    expect(guestUpdate.room.players.map((p) => p.name)).toEqual(['Bob']);
+    expect(guestUpdate.isHost).toBe(true);
+
+    // Last player leaves -> Host clears so room can be reclaimed cleanly
+    send(room, guest.socket, { type: 'LEAVE_ROOM' });
+    expect(room.exportSnapshot().hostSessionToken).toBeNull();
+    expect(room.isEmptyRoom()).toBe(true);
+    room.dispose();
+  });
+});

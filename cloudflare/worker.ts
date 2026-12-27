@@ -4,6 +4,7 @@
  * games survive snack breaks, DO eviction, and deploys while staying Free-Tier friendly.
  */
 import { RoomManager, RoomSnapshot, SocketLike } from '../server/roomManager';
+import { normalizeRoomCode } from '../src/shared/roomCode';
 import { ArtistId, CustomArtItem } from '../src/shared/types';
 
 interface SqlCursor<T> {
@@ -118,6 +119,7 @@ export class ModernArtRoom {
       this.room = new RoomManager({
         hostPin: env.HOST_PIN || '1234',
         roomName: 'PRIVATE GALLERY',
+        autoClaimFirstHost: true,
         externalScheduler: true,
         onStateChange: () => this.persistToSql(),
         onScheduleNextWake: (wakeAtMs) => this.scheduleAlarm(wakeAtMs),
@@ -273,6 +275,11 @@ export class ModernArtRoom {
       return new Response('Expected WebSocket upgrade', { status: 426 });
     }
 
+    const roomCode = normalizeRoomCode(new URL(request.url).searchParams.get('room'));
+    if (roomCode && !this.room.getRoomCode()) {
+      this.room.setRoomCode(roomCode);
+    }
+
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -326,7 +333,16 @@ export default {
       );
     }
     if (url.pathname === '/ws') {
-      const id = env.MODERN_ART_ROOM.idFromName('PRIVATE_GALLERY');
+      const rawRoom = url.searchParams.get('room');
+      let doName = 'PRIVATE_GALLERY';
+      if (rawRoom !== null && rawRoom.trim() !== '') {
+        const code = normalizeRoomCode(rawRoom);
+        if (!code) {
+          return new Response('Invalid room code. Use 4 letters/numbers.', { status: 400 });
+        }
+        doName = `ROOM:${code}`;
+      }
+      const id = env.MODERN_ART_ROOM.idFromName(doName);
       const stub = env.MODERN_ART_ROOM.get(id);
       return stub.fetch(request);
     }

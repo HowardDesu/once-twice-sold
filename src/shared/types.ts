@@ -345,6 +345,8 @@ export interface RoomPlayerMeta {
 
 export interface RoomMeta {
   roomName: string;
+  roomCode?: string | null;
+  hasRoomPin?: boolean;
   hostClaimed: boolean;
   hostPlayerId: string | null;
   hotSeatEnabled: boolean;
@@ -358,9 +360,12 @@ export interface RoomMeta {
 }
 
 export type ClientMessage =
-  | { type: 'HELLO'; sessionToken?: string }
+  | { type: 'HELLO'; sessionToken?: string; claimCreatorHost?: boolean; customHostPin?: string }
   | { type: 'JOIN_ROOM'; name: string; sessionToken?: string }
   | { type: 'CLAIM_HOST'; pin: string }
+  | { type: 'HOST_TRANSFER_HOST'; targetPlayerId: string }
+  | { type: 'HOST_SET_ROOM_PIN'; pin: string }
+  | { type: 'LEAVE_ROOM' }
   | { type: 'HOST_UPDATE_CONFIG'; configPatch?: Partial<GameConfig>; hotSeatEnabled?: boolean }
   | { type: 'HOST_ADD_TEST_PLAYER'; name?: string }
   | { type: 'HOST_REMOVE_PLAYER'; playerId: string }
