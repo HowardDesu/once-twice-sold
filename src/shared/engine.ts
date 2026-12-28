@@ -25,6 +25,7 @@ import {
   GameConfig,
   GamePhase,
   GameState,
+  HiddenRebidState,
   LogEntry,
   PlayerRoundPayout,
   PlayerState,
@@ -67,7 +68,11 @@ export function sortPlayersByRevealedBid<T extends { id: string; seatIndex: numb
       sellerIdx >= 0 ? (i - sellerIdx + seated.length) % seated.length : i;
     priority.set(seated[i].id, order);
   }
-  return [...players].sort((a, b) => {
+  const hasBidKeys = Object.keys(bids).length > 0;
+  const participants = hasBidKeys
+    ? players.filter((p) => Object.prototype.hasOwnProperty.call(bids, p.id))
+    : [...players];
+  return participants.sort((a, b) => {
     const diff = (bids[b.id] ?? 0) - (bids[a.id] ?? 0);
     if (diff !== 0) return diff;
     if (winnerId) {
@@ -76,6 +81,17 @@ export function sortPlayersByRevealedBid<T extends { id: string; seatIndex: numb
     }
     return (priority.get(a.id) ?? 0) - (priority.get(b.id) ?? 0);
   });
+}
+
+function buildFinalRebidBids(rebid: HiddenRebidState): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const pid of rebid.tiedPlayerIds) {
+    out[pid] = rebid.rebidBids?.[pid] ?? rebid.baseBid;
+  }
+  if (rebid.highestBidderId && Object.prototype.hasOwnProperty.call(out, rebid.highestBidderId)) {
+    out[rebid.highestBidderId] = Math.max(out[rebid.highestBidderId], rebid.currentBid);
+  }
+  return out;
 }
 
 function cloneState(state: GameState): GameState {
@@ -780,7 +796,8 @@ function settleAuction(
   auctionType: AuctionType,
   now: number,
   hiddenBidsRevealed?: Record<string, number>,
-  note?: string
+  note?: string,
+  wasTieRebid?: boolean
 ): void {
   const winner = getPlayer(state, winnerId)!;
   const auctioneer = getPlayer(state, auctioneerId)!;
@@ -804,6 +821,7 @@ function settleAuction(
     paidToBank,
     lotCards,
     hiddenBidsRevealed,
+    ...(wasTieRebid ? { wasTieRebid: true } : {}),
     note,
   };
   state.lastAuctionResult = result;
@@ -1368,6 +1386,10 @@ export function applyGameAction(
       rebid.currentBid = action.amount;
       rebid.highestBidderId = player.id;
       rebid.passedPlayerIds = [];
+      if (!rebid.rebidBids) {
+        rebid.rebidBids = Object.fromEntries(rebid.tiedPlayerIds.map((pid) => [pid, rebid.baseBid]));
+      }
+      rebid.rebidBids[player.id] = action.amount;
       startTimer(state, 'OPEN_BID', now, 'TIE REBID CLOCK');
       appendLog(state, `${tag(player)} rebids $${action.amount}!`, 'BID');
       return { ok: true, state };
@@ -1399,8 +1421,9 @@ export function applyGameAction(
           state.auction.lotCards,
           'HIDDEN',
           now,
-          { ...state.auction.submittedBids },
-          'Won tie rebid'
+          buildFinalRebidBids(rebid),
+          'Won tie rebid',
+          true
         );
       } else if (rebid.highestBidderId === null && rebid.passedPlayerIds.length >= n) {
         const winnerId = rebid.tiedPlayerIds[0];
@@ -1412,8 +1435,9 @@ export function applyGameAction(
           state.auction.lotCards,
           'HIDDEN',
           now,
-          { ...state.auction.submittedBids },
-          'All tied players passed — seller or closest clockwise'
+          buildFinalRebidBids(rebid),
+          'All tied players passed — seller or closest clockwise',
+          true
         );
       }
       return { ok: true, state };
@@ -1626,6 +1650,10 @@ function resolveHiddenBids(state: GameState, now: number, notePrefix?: string): 
 
   // House rule: trigger a rebid between tied highest bidders when maxBid > 0 and someone can raise.
   if (maxBid > 0 && tiedClockwise.length >= 2 && canAnyTiedRaise) {
+    const initialRebidBids: Record<string, number> = {};
+    for (const pid of tiedClockwise) {
+      initialRebidBids[pid] = maxBid;
+    }
     state.auction.rebid = {
       tiedPlayerIds: tiedClockwise,
       baseBid: maxBid,
@@ -1633,6 +1661,7 @@ function resolveHiddenBids(state: GameState, now: number, notePrefix?: string): 
       currentBid: maxBid,
       highestBidderId: null,
       passedPlayerIds: [],
+      rebidBids: initialRebidBids,
     };
     const tiedTags = tiedClockwise
       .map((pid) => {
@@ -1782,8 +1811,9 @@ export function advanceTimer(
             state.auction.lotCards,
             'HIDDEN',
             now,
-            { ...state.auction.submittedBids },
-            'Time up — won tie rebid'
+            buildFinalRebidBids(rebid),
+            'Time up — won tie rebid',
+            true
           );
         } else {
           appendLog(state, 'Tie rebid clock expired with no raise — seller or closest clockwise wins.', 'INFO');
@@ -1795,8 +1825,9 @@ export function advanceTimer(
             state.auction.lotCards,
             'HIDDEN',
             now,
-            { ...state.auction.submittedBids },
-            'Time up — seller or closest clockwise'
+            buildFinalRebidBids(rebid),
+            'Time up — seller or closest clockwise',
+            true
           );
         }
         return { ok: true, state };

@@ -78,7 +78,7 @@ function extractCurrentReveal(state: SanitizedGameState): RevealData | null {
       winnerId: result.winnerId,
       tiedPlayerIds: [],
       maxBid: result.price,
-      overpayBy: computeOverpay(bids, result.price, false),
+      overpayBy: result.wasTieRebid ? 0 : computeOverpay(bids, result.price, false),
       isTieRebid: false,
     };
   }
@@ -138,15 +138,19 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
   }, [activeReveal]);
 
   const artist = activeReveal ? artistMap[activeReveal.artistId] : null;
+  const participants =
+    activeReveal && Object.keys(activeReveal.bids).length > 0
+      ? state.players.filter((p) => Object.prototype.hasOwnProperty.call(activeReveal.bids, p.id))
+      : state.players;
   const ordered = activeReveal
     ? phase === 'OPEN'
       ? sortPlayersByRevealedBid(
-          state.players,
+          participants,
           activeReveal.bids,
           activeReveal.auctioneerId,
           activeReveal.winnerId
         )
-      : getClockwisePlayersFromLeft(state.players, activeReveal.auctioneerId)
+      : getClockwisePlayersFromLeft(participants, activeReveal.auctioneerId)
     : [];
   const lotLabel =
     activeReveal && artist

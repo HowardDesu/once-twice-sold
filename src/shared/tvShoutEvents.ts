@@ -391,8 +391,9 @@ export function deriveTvShoutEvents(
     const res = state.lastAuctionResult;
     const isNoSale = res.price === 0 && res.winnerId === res.auctioneerId;
 
-    if (res.hiddenBidsRevealed) {
+    if (res.hiddenBidsRevealed && !res.wasTieRebid) {
       for (const p of state.players) {
+        if (!Object.prototype.hasOwnProperty.call(res.hiddenBidsRevealed, p.id)) continue;
         const isWinner = p.id === res.winnerId && !isNoSale;
         events.push({
           id: `blind-reveal:${next.lastResultKey}:${p.id}`,

@@ -590,5 +590,49 @@ describe('tvShoutEvents', () => {
       expect(amounts).toEqual([40, 25, 10, 5]);
       expect(bidList).toBe('[2] Bob: $40, [4] Dave: $25, [1] Alice: $10, [3] Carol: $5');
     });
+
+    it('emits WON (not stale BLIND_REVEAL_BID shouts) when settling a tie rebid', () => {
+      const card = makeCard('hidden-rebid-shout', 'HIDDEN');
+      const sRebid = makeBaseState('AUCTION_HIDDEN', {
+        kind: 'HIDDEN',
+        auctioneerId: 'p1',
+        lotCards: [card],
+        submittedPlayerIds: ['p1', 'p2', 'p3'],
+        mySubmittedBid: null,
+        revealedBids: { p1: 10, p2: 22, p3: 22 },
+        rebid: {
+          tiedPlayerIds: ['p2', 'p3'],
+          baseBid: 22,
+          minBid: 23,
+          currentBid: 26,
+          highestBidderId: 'p3',
+          passedPlayerIds: [],
+          rebidBids: { p2: 24, p3: 26 },
+        },
+      });
+      const snapRebid = extractTvShoutSnapshot(sRebid);
+
+      const sSettled = makeBaseState('AWAITING_CARD_PLAY', null, {
+        round: 1,
+        auctionType: 'HIDDEN',
+        auctioneerId: 'p1',
+        winnerId: 'p3',
+        price: 26,
+        paidToBank: false,
+        lotCards: [card],
+        hiddenBidsRevealed: { p2: 24, p3: 26 },
+        wasTieRebid: true,
+        note: 'Won tie rebid',
+      });
+      const events = deriveTvShoutEvents(snapRebid, extractTvShoutSnapshot(sSettled), sSettled);
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        playerId: 'p3',
+        kind: 'WON',
+        amount: 26,
+        tone: 'win',
+        highlight: true,
+      });
+    });
   });
 });
