@@ -44,6 +44,7 @@ A mobile-first React + TypeScript tabletop **art-auction** companion web app —
 
 ## Documentation
 - **[Core Game Loop & State Machines (`docs/GAME_LOOP.md`)](docs/GAME_LOOP.md)** — Mermaid flowcharts for the 4-season lifecycle, all 5 auction state machines, tiebreakers, cumulative scoring, timers, and privacy boundaries.
+- **[Private Party Easter Egg & Cloudflare Secrets Guide (`docs/EASTER_EGG_SETUP.md`)](docs/EASTER_EGG_SETUP.md)** — Step-by-step setup for `EASTER_EGG_PIN`, `EASTER_EGG_CONFIG`, per-artist 70-photo packs, Google Drive / R2 hosting, Cloudflare Secrets, and troubleshooting.
 - **[Optional Custom Audio Samples (`public/sfx/README.md`)](public/sfx/README.md)** — How to drop custom `.mp3` / `.wav` foley files into `public/sfx/manifest.json` with automatic Web Audio fallback.
 
 ## Quick Start (Local PC & Mobile Wi-Fi)
@@ -73,6 +74,8 @@ Uses `wrangler.jsonc` and `cloudflare/worker.ts` to host both static assets (`./
 
 ### Optional Private Party Easter Egg (Cloudflare Secrets)
 You can optionally unlock a private custom theme, friend artist names, and private photo pack for rooms created or configured with a matching secret PIN. Public rooms with no PIN or any other PIN never receive any Easter Egg metadata, overrides, or hints.
+
+> For the complete step-by-step walkthrough (Lobby 1-click slot builder, Google Drive / R2 hosting, single-line JSON formatting, local dev testing, and troubleshooting), see **[`docs/EASTER_EGG_SETUP.md`](docs/EASTER_EGG_SETUP.md)**.
 
 - `EASTER_EGG_PIN` *(required to enable)* — Secret room PIN (e.g., `my-party-pin`).
 - `EASTER_EGG_CONFIG` *(optional)* — JSON object customizing `label`, `badge`, and any of the 5 `artists` keyed by `lite_metal`, `yoko`, `christin_p`, `karl_gitter`, `krypto`:
