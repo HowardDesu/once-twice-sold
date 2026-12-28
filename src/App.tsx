@@ -33,6 +33,7 @@ import {
   TranslationKey,
 } from './i18n';
 import { useI18n } from './i18n/I18nContext';
+import { shouldEnable3DShowpiece } from './shared/heroAnimations';
 import { deriveActionPrompt } from './shared/prompts';
 import {
   cycleSfxMode,
@@ -68,7 +69,19 @@ export const App: React.FC = () => {
   const [soundboardOpen, setSoundboardOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [tableShake, setTableShake] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1024
+  );
   const tableShakeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  const prefer3D = shouldEnable3DShowpiece(viewMode, viewportWidth);
 
   const triggerTableShake = useCallback(() => {
     setTableShake(false);
@@ -217,6 +230,7 @@ export const App: React.FC = () => {
                 state={room.state}
                 isHost={room.isHost}
                 canAdvance={room.isHost}
+                prefer3D={prefer3D}
                 onAdvance={() =>
                   dispatchGameAction({
                     type: 'ADVANCE_ROUND',
@@ -299,6 +313,7 @@ export const App: React.FC = () => {
             state={room.state}
             isHost={room.isHost}
             canAdvance={room.isHost}
+            prefer3D={prefer3D}
             onAdvance={() =>
               dispatchGameAction({
                 type: 'ADVANCE_ROUND',
@@ -514,6 +529,7 @@ export const App: React.FC = () => {
             state={room.state}
             isHost={room.isHost}
             canAdvance={room.isHost}
+            prefer3D={prefer3D}
             onAdvance={() =>
               dispatchGameAction({
                 type: 'ADVANCE_ROUND',
@@ -532,6 +548,7 @@ export const App: React.FC = () => {
         open={soundboardOpen}
         onClose={() => setSoundboardOpen(false)}
         sfxMode={sfxMode}
+        defaultPrefer3D={prefer3D}
         onCycleSfxMode={handleCycleSfxMode}
       />
       <RulesGuideModal
@@ -544,6 +561,7 @@ export const App: React.FC = () => {
         <StageFxOverlay
           state={room.state}
           viewerPlayerId={viewMode === 'TV' ? null : viewerPlayerId}
+          prefer3D={prefer3D}
           onTableShake={triggerTableShake}
         />
       )}

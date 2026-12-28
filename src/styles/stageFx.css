@@ -1230,6 +1230,19 @@
   height: 100%;
 }
 
+.hero-3d-canvas,
+.hero-clip-media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hero-clip-media {
+  object-fit: contain;
+}
+
 .hero-lottie-slot-fallback {
   position: absolute;
   inset: 0;
@@ -1276,6 +1289,31 @@
   filter: drop-shadow(0 6px 12px rgba(245, 185, 66, 0.35));
 }
 
+.soundboard-hero-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.soundboard-hero-header .soundboard-section-title {
+  margin-bottom: 0;
+}
+
+.soundboard-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.soundboard-mode-toggle .btn-sm {
+  min-height: 26px;
+  padding: 2px 9px;
+  font-size: 11px;
+}
+
 .soundboard-hero-preview {
   display: flex;
   align-items: center;
@@ -1302,6 +1340,16 @@
   border: 1px solid currentColor;
 }
 
+.soundboard-hero-badge.is-clip {
+  color: #7e22ce;
+  background: rgba(147, 51, 234, 0.12);
+}
+
+.soundboard-hero-badge.is-3d {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.16);
+}
+
 .soundboard-hero-badge.is-lottie {
   color: #15803d;
   background: rgba(22, 163, 74, 0.12);
@@ -1313,7 +1361,7 @@
 }
 
 /* ---------------------------------------------------------------------
-   11. Reduced Motion — Disable ALL Phase 1 & Phase 2 animations & shakes
+   11. Reduced Motion — Disable ALL Phase 1, 2 & 3 animations & shakes
    --------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .stage-fx-overlay,
@@ -1322,7 +1370,9 @@
   .bid-war-callout,
   .stage-alarm-vignette,
   .stage-hidden-vignette,
-  .hero-lottie-slot-canvas {
+  .hero-lottie-slot-canvas,
+  .hero-3d-canvas,
+  .hero-clip-media {
     display: none !important;
   }
 

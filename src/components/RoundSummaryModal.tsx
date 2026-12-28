@@ -59,6 +59,7 @@ interface RoundSummaryModalProps {
   state: SanitizedGameState;
   isHost: boolean;
   canAdvance?: boolean;
+  prefer3D?: boolean;
   onAdvance: () => void;
   onTogglePause?: () => void;
   onRematch?: () => void;
@@ -68,6 +69,7 @@ interface RoundSummaryModalProps {
 export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   state,
   isHost,
+  prefer3D = false,
   onAdvance,
   onTogglePause,
   onRematch,
@@ -396,8 +398,10 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
           <div className="gameover-trophy-stage">
             <HeroAnimationSlot
               slotId="WINNER_TROPHY"
-              width={116}
-              height={116}
+              prefer3D={prefer3D}
+              loop
+              width={prefer3D ? 164 : 116}
+              height={prefer3D ? 164 : 116}
               fallback={
                 <span className="gameover-trophy-fallback" aria-hidden="true">
                   🏆

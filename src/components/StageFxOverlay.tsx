@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useArtists } from '../context/ArtistContext';
-import { useHeroAnimationData } from '../hooks/useHeroAnimations';
+import { useHeroAnimationData, useHeroTvClip } from '../hooks/useHeroAnimations';
 import { getLocalizedAuctionInfo } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { prefersReducedMotion } from '../shared/motion';
@@ -17,6 +17,7 @@ import { HeroAnimationSlot } from './HeroAnimationSlot';
 export interface StageFxOverlayProps {
   state: SanitizedGameState;
   viewerPlayerId: string | null;
+  prefer3D?: boolean;
   onTableShake?: () => void;
 }
 
@@ -187,12 +188,16 @@ const AuctionStyleEmblem: React.FC<{ auctionType: AuctionType; accentColor: stri
 export const StageFxOverlay: React.FC<StageFxOverlayProps> = ({
   state,
   viewerPlayerId,
+  prefer3D = false,
   onTableShake,
 }) => {
   const { getArtist } = useArtists();
   const { locale, t } = useI18n();
   const coinFountainData = useHeroAnimationData('COIN_FOUNTAIN');
-  const hasCoinLottie = coinFountainData !== null && !prefersReducedMotion();
+  const coinTvClip = useHeroTvClip('COIN_FOUNTAIN');
+  const hasCoinLottie =
+    !prefersReducedMotion() &&
+    (Boolean(prefer3D) || coinFountainData !== null || coinTvClip !== null);
 
   const prevSnapshotRef = useRef<StageFxSnapshot | null>(null);
   const timersRef = useRef<Map<string, number>>(new Map());
@@ -441,8 +446,10 @@ export const StageFxOverlay: React.FC<StageFxOverlayProps> = ({
             <>
               <HeroAnimationSlot
                 slotId="GAVEL_SLAM"
-                width={148}
-                height={132}
+                prefer3D={prefer3D}
+                accentColor={gavelFx.accentColor}
+                width={prefer3D ? 210 : 148}
+                height={prefer3D ? 186 : 132}
                 fallback={<GavelSvgProp mode="SLAM" accentColor={gavelFx.accentColor} size={184} />}
               />
               <div className="stage-sold-stamp">
@@ -452,8 +459,10 @@ export const StageFxOverlay: React.FC<StageFxOverlayProps> = ({
               <div className="stage-coin-lottie-wrap">
                 <HeroAnimationSlot
                   slotId="COIN_FOUNTAIN"
-                  width={200}
-                  height={140}
+                  prefer3D={prefer3D}
+                  accentColor={gavelFx.accentColor}
+                  width={prefer3D ? 250 : 200}
+                  height={prefer3D ? 175 : 140}
                   fallback={
                     <CoinBurstSvg
                       amount={gavelFx.price}
@@ -490,8 +499,9 @@ export const StageFxOverlay: React.FC<StageFxOverlayProps> = ({
           <div className="stage-coin-lottie-wrap">
             <HeroAnimationSlot
               slotId="COIN_FOUNTAIN"
-              width={220}
-              height={150}
+              prefer3D={prefer3D}
+              width={prefer3D ? 260 : 220}
+              height={prefer3D ? 180 : 150}
               fallback={
                 <CoinBurstSvg
                   amount={payoutFx.totalEarned}
