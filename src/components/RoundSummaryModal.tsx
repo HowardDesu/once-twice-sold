@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { computeGameAwards, formatShareableRecap } from '../shared/gameAwards';
 import { MODAL_POP, SPRINGS, fireGameOverConfetti, prefersReducedMotion } from '../shared/motion';
 import { SanitizedGameState } from '../shared/types';
+import { HeroAnimationSlot } from './HeroAnimationSlot';
 import { PaintingCard } from './PaintingCard';
 import { PlayerCard, PlayerSup } from './PlayerChip';
 import { TimerBar } from './TimerBar';
@@ -392,6 +393,18 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
           initial="hidden"
           animate="visible"
         >
+          <div className="gameover-trophy-stage">
+            <HeroAnimationSlot
+              slotId="WINNER_TROPHY"
+              width={116}
+              height={116}
+              fallback={
+                <span className="gameover-trophy-fallback" aria-hidden="true">
+                  🏆
+                </span>
+              }
+            />
+          </div>
           <div className="panel-header">
             <span>{t('summary.finalStandings')}</span>
             <span className="badge badge-ink">{t('summary.gameOver')}</span>

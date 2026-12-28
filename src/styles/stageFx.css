@@ -1205,7 +1205,115 @@
 }
 
 /* ---------------------------------------------------------------------
-   10. Reduced Motion — Disable ALL Phase 1 animations & shakes
+   10. Hero Lottie Slots, Game Over Trophy Stage & Soundboard Preview
+   --------------------------------------------------------------------- */
+.hero-lottie-slot {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hero-lottie-slot-canvas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.hero-lottie-slot-canvas svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hero-lottie-slot-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.stage-coin-lottie-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  margin-top: -8px;
+}
+
+.stage-coin-lottie-caption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: -18px;
+  pointer-events: none;
+}
+
+.gameover-trophy-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 84px;
+  margin: -4px 0 8px;
+  pointer-events: none;
+}
+
+.gameover-trophy-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 56px;
+  line-height: 1;
+  filter: drop-shadow(0 6px 12px rgba(245, 185, 66, 0.35));
+}
+
+.soundboard-hero-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 124px;
+  margin-bottom: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 2px dashed var(--border-subtle, rgba(0, 0, 0, 0.18));
+  background: var(--surface-alt, rgba(0, 0, 0, 0.04));
+  overflow: hidden;
+  text-align: center;
+}
+
+.soundboard-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 800;
+  font-size: 9px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+}
+
+.soundboard-hero-badge.is-lottie {
+  color: #15803d;
+  background: rgba(22, 163, 74, 0.12);
+}
+
+.soundboard-hero-badge.is-svg {
+  color: var(--muted, #57534e);
+  background: rgba(120, 113, 108, 0.12);
+}
+
+/* ---------------------------------------------------------------------
+   11. Reduced Motion — Disable ALL Phase 1 & Phase 2 animations & shakes
    --------------------------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   .stage-fx-overlay,
@@ -1213,8 +1321,13 @@
   .bid-war-callout-layer,
   .bid-war-callout,
   .stage-alarm-vignette,
-  .stage-hidden-vignette {
+  .stage-hidden-vignette,
+  .hero-lottie-slot-canvas {
     display: none !important;
+  }
+
+  .hero-lottie-slot-fallback {
+    position: static;
   }
 
   .stage-table-shake,

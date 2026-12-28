@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useArtists } from '../context/ArtistContext';
+import { useHeroAnimationData } from '../hooks/useHeroAnimations';
 import { getLocalizedAuctionInfo } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { prefersReducedMotion } from '../shared/motion';
@@ -11,6 +12,7 @@ import {
 import { ArtistId, AuctionType, SanitizedGameState } from '../shared/types';
 import { CoinBurstSvg } from './CoinBurstSvg';
 import { GavelSvgProp } from './GavelSvgProp';
+import { HeroAnimationSlot } from './HeroAnimationSlot';
 
 export interface StageFxOverlayProps {
   state: SanitizedGameState;
@@ -80,29 +82,36 @@ const AuctionStyleEmblem: React.FC<{ auctionType: AuctionType; accentColor: stri
 
     case 'HIDDEN':
       return (
-        <svg viewBox="0 0 64 48" width="54" height="40" className="stage-stinger-emblem stage-stinger-hidden" aria-hidden="true">
-          <g className="stinger-envelope">
-            <rect
-              x="8"
-              y="10"
-              width="48"
-              height="30"
-              rx="4"
-              fill="#fff7e6"
-              stroke="#3b2618"
-              strokeWidth="2.6"
-            />
-            <path
-              d="M9 12 L32 28 L55 12"
-              fill="#f3e1c2"
-              stroke="#3b2618"
-              strokeWidth="2.4"
-              strokeLinejoin="round"
-            />
-            <circle cx="32" cy="27" r="7.5" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2" />
-            <circle cx="32" cy="27" r="4" fill="#ef4444" stroke="#fecaca" strokeWidth="1" />
-          </g>
-        </svg>
+        <HeroAnimationSlot
+          slotId="BLIND_ENVELOPE"
+          width={58}
+          height={46}
+          fallback={
+            <svg viewBox="0 0 64 48" width="54" height="40" className="stage-stinger-emblem stage-stinger-hidden" aria-hidden="true">
+              <g className="stinger-envelope">
+                <rect
+                  x="8"
+                  y="10"
+                  width="48"
+                  height="30"
+                  rx="4"
+                  fill="#fff7e6"
+                  stroke="#3b2618"
+                  strokeWidth="2.6"
+                />
+                <path
+                  d="M9 12 L32 28 L55 12"
+                  fill="#f3e1c2"
+                  stroke="#3b2618"
+                  strokeWidth="2.4"
+                  strokeLinejoin="round"
+                />
+                <circle cx="32" cy="27" r="7.5" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2" />
+                <circle cx="32" cy="27" r="4" fill="#ef4444" stroke="#fecaca" strokeWidth="1" />
+              </g>
+            </svg>
+          }
+        />
       );
 
     case 'ONCE_AROUND':
@@ -182,6 +191,8 @@ export const StageFxOverlay: React.FC<StageFxOverlayProps> = ({
 }) => {
   const { getArtist } = useArtists();
   const { locale, t } = useI18n();
+  const coinFountainData = useHeroAnimationData('COIN_FOUNTAIN');
+  const hasCoinLottie = coinFountainData !== null && !prefersReducedMotion();
 
   const prevSnapshotRef = useRef<StageFxSnapshot | null>(null);
   const timersRef = useRef<Map<string, number>>(new Map());
@@ -398,10 +409,17 @@ export const StageFxOverlay: React.FC<StageFxOverlayProps> = ({
           className="stage-gavel-stage stage-gavel-stage--call"
           style={{ '--stage-accent': gavelFx.accentColor } as React.CSSProperties}
         >
-          <GavelSvgProp
-            mode={gavelFx.stage === 2 ? 'TWICE' : 'ONCE'}
-            accentColor={gavelFx.accentColor}
-            size={156}
+          <HeroAnimationSlot
+            slotId={gavelFx.stage === 2 ? 'GOING_TWICE' : 'GOING_ONCE'}
+            width={128}
+            height={112}
+            fallback={
+              <GavelSvgProp
+                mode={gavelFx.stage === 2 ? 'TWICE' : 'ONCE'}
+                accentColor={gavelFx.accentColor}
+                size={156}
+              />
+            }
           />
           <div
             className={`stage-gavel-callout ${gavelFx.stage === 2 ? 'stage-gavel-callout--twice' : 'stage-gavel-callout--once'}`}
@@ -421,17 +439,46 @@ export const StageFxOverlay: React.FC<StageFxOverlayProps> = ({
             <div className="stage-no-sale-stamp">{t('stageFx.noSaleStamp')}</div>
           ) : (
             <>
-              <GavelSvgProp mode="SLAM" accentColor={gavelFx.accentColor} size={184} />
+              <HeroAnimationSlot
+                slotId="GAVEL_SLAM"
+                width={148}
+                height={132}
+                fallback={<GavelSvgProp mode="SLAM" accentColor={gavelFx.accentColor} size={184} />}
+              />
               <div className="stage-sold-stamp">
                 <span className="stage-sold-stamp-title">{t('stageFx.soldStamp')}</span>
                 <span className="stage-sold-stamp-price">${gavelFx.price}</span>
               </div>
-              <CoinBurstSvg
-                amount={gavelFx.price}
-                label={gavelFx.transferLabel}
-                accentColor={gavelFx.accentColor}
-                variant="SALE"
-              />
+              <div className="stage-coin-lottie-wrap">
+                <HeroAnimationSlot
+                  slotId="COIN_FOUNTAIN"
+                  width={200}
+                  height={140}
+                  fallback={
+                    <CoinBurstSvg
+                      amount={gavelFx.price}
+                      label={gavelFx.transferLabel}
+                      accentColor={gavelFx.accentColor}
+                      variant="SALE"
+                    />
+                  }
+                />
+                {hasCoinLottie && (
+                  <div className="stage-coin-lottie-caption">
+                    <div className="coin-burst-badges">
+                      <span className="coin-burst-delta coin-burst-delta--minus">
+                        -${Math.max(0, Math.round(gavelFx.price))}
+                      </span>
+                      <span className="coin-burst-delta coin-burst-delta--plus">
+                        +${Math.max(0, Math.round(gavelFx.price))}
+                      </span>
+                    </div>
+                    <div className="coin-burst-caption">
+                      <span className="coin-burst-label">{gavelFx.transferLabel}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -440,11 +487,30 @@ export const StageFxOverlay: React.FC<StageFxOverlayProps> = ({
       {/* Season payout coin shower celebration */}
       {payoutFx && (
         <div key={payoutFx.key} className="stage-payout-stage">
-          <CoinBurstSvg
-            amount={payoutFx.totalEarned}
-            label={t('stageFx.seasonPayout', { round: payoutFx.round })}
-            variant="PAYOUT"
-          />
+          <div className="stage-coin-lottie-wrap">
+            <HeroAnimationSlot
+              slotId="COIN_FOUNTAIN"
+              width={220}
+              height={150}
+              fallback={
+                <CoinBurstSvg
+                  amount={payoutFx.totalEarned}
+                  label={t('stageFx.seasonPayout', { round: payoutFx.round })}
+                  variant="PAYOUT"
+                />
+              }
+            />
+            {hasCoinLottie && (
+              <div className="coin-burst-payout-wrap stage-coin-lottie-caption">
+                <span className="coin-burst-label coin-burst-label--payout">
+                  {t('stageFx.seasonPayout', { round: payoutFx.round })}
+                </span>
+                <span className="coin-burst-delta coin-burst-delta--payout">
+                  +${Math.max(0, Math.round(payoutFx.totalEarned))}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

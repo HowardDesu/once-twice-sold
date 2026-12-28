@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/I18nContext';
 import { MODAL_POP, SPRINGS } from '../shared/motion';
 import { buildAuctionResultKey } from '../shared/sfxCues';
 import { ArtistId, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
+import { HeroAnimationSlot } from './HeroAnimationSlot';
 import { PlayerCard } from './PlayerChip';
 
 interface RevealData {
@@ -209,7 +210,11 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
               animate={{ scale: 1, rotateY: 0, opacity: 1 }}
               transition={SPRINGS.gavel}
             >
-              {phase === 'SHAKE' ? '✊' : '✋'}
+              {phase === 'SHAKE' ? (
+                <HeroAnimationSlot slotId="BLIND_ENVELOPE" width={78} height={62} fallback={<>✊</>} />
+              ) : (
+                '✋'
+              )}
             </motion.div>
 
             <motion.div

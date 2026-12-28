@@ -818,6 +818,14 @@ export const EN_DICT = {
   'stageFx.heatingUp': '⚡ HEATING UP',
   'stageFx.paidToBank': '→ BANK',
   'stageFx.seasonPayout': 'SEASON {round} PAYOUTS',
+  'soundboard.sectionHeroFx': 'Hero Animations (Lottie / SVG)',
+  'soundboard.lottieTag': 'LOTTIE',
+  'soundboard.svgTag': 'SVG',
+  'soundboard.heroPreviewHint': 'Tap any hero slot below to preview its Lottie animation (or SVG fallback).',
+  'heroFx.GAVEL_SLAM': '🔨 Gavel Slam',
+  'heroFx.COIN_FOUNTAIN': '🪙 Coin Fountain',
+  'heroFx.BLIND_ENVELOPE': '✉️ Blind Envelope',
+  'heroFx.WINNER_TROPHY': '🏆 Winner Trophy',
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;

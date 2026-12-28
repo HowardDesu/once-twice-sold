@@ -1,0 +1,8 @@
+{
+  "files": {
+    "GAVEL_SLAM": "/animations/gavel_slam.json",
+    "COIN_FOUNTAIN": "/animations/coin_fountain.json",
+    "WINNER_TROPHY": "/animations/winner_trophy.json",
+    "BLIND_ENVELOPE": "/animations/blind_envelope.json"
+  }
+}
