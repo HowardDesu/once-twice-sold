@@ -84,7 +84,8 @@ type OfflineAction =
   | { type: 'REORDER_PLAYERS'; playerIds: string[] }
   | { type: 'REINDEX_PLAYERS' }
   | { type: 'UPLOAD_ART'; artistId?: ArtistId; images: Array<{ id: string; title: string; dataUrl: string }> }
-  | { type: 'CLEAR_ART' }
+  | { type: 'CLEAR_ART'; artistId?: ArtistId; artId?: string }
+  | { type: 'ASSIGN_ART'; artId: string; artistId?: ArtistId }
   | { type: 'START_GAME' }
   | { type: 'REMATCH' }
   | { type: 'RESET_LOBBY' }
@@ -248,8 +249,34 @@ function offlineReducer(state: OfflineState, action: OfflineAction): OfflineStat
         error: null,
       };
     }
-    case 'CLEAR_ART':
+    case 'CLEAR_ART': {
+      if (action.artId) {
+        const next = state.customArt.filter((a) => a.id !== action.artId);
+        return { ...state, customArt: next, info: 'Removed 1 artwork.', error: null };
+      }
+      if (action.artistId) {
+        const next = state.customArt.filter((a) => a.artistId !== action.artistId);
+        const removed = state.customArt.length - next.length;
+        return {
+          ...state,
+          customArt: next,
+          info: `Cleared ${removed} artwork${removed === 1 ? '' : 's'} for selected artist.`,
+          error: null,
+        };
+      }
       return { ...state, customArt: [], info: 'Cleared custom artwork.', error: null };
+    }
+    case 'ASSIGN_ART': {
+      const next = state.customArt.map((a) => {
+        if (a.id !== action.artId) return a;
+        if (action.artistId === undefined) {
+          const { artistId: _removed, ...rest } = a;
+          return rest;
+        }
+        return { ...a, artistId: action.artistId };
+      });
+      return { ...state, customArt: next, error: null };
+    }
     case 'START_GAME': {
       const res = startNewGame({
         players: state.lobbyPlayers.map((p) => ({ ...p, connected: true })),
@@ -363,7 +390,8 @@ export interface UseGameRoomResult {
   reorderPlayers: (playerIds: string[]) => void;
   reindexPlayers: () => void;
   uploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
-  clearArt: () => void;
+  clearArt: (options?: { artistId?: ArtistId; artId?: string }) => void;
+  assignArt: (artId: string, artistId: ArtistId | undefined) => void;
   reloadEasterEggArt: () => void;
   startGame: () => void;
   rematchGame: () => void;
@@ -900,9 +928,27 @@ export function useGameRoom(): UseGameRoomResult {
       if (isOffline) dispatchOffline({ type: 'UPLOAD_ART', artistId, images });
       else sendWs({ type: 'HOST_UPLOAD_ART', artistId, images });
     },
-    clearArt: () => {
-      if (isOffline) dispatchOffline({ type: 'CLEAR_ART' });
-      else sendWs({ type: 'HOST_CLEAR_ART' });
+    clearArt: (options?: { artistId?: ArtistId; artId?: string }) => {
+      if (isOffline) {
+        dispatchOffline({ type: 'CLEAR_ART', artistId: options?.artistId, artId: options?.artId });
+      } else {
+        sendWs({
+          type: 'HOST_CLEAR_ART',
+          ...(options?.artistId ? { artistId: options.artistId } : {}),
+          ...(options?.artId ? { artId: options.artId } : {}),
+        });
+      }
+    },
+    assignArt: (artId: string, artistId: ArtistId | undefined) => {
+      if (isOffline) {
+        dispatchOffline({ type: 'ASSIGN_ART', artId, artistId });
+      } else {
+        sendWs({
+          type: 'HOST_ASSIGN_ART',
+          artId,
+          ...(artistId !== undefined ? { artistId } : {}),
+        });
+      }
     },
     reloadEasterEggArt: () => {
       if (!isOffline) sendWs({ type: 'HOST_RELOAD_EASTER_EGG_ART' });

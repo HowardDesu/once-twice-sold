@@ -49,7 +49,8 @@ interface LobbyViewProps {
   onReorderPlayers: (playerIds: string[]) => void;
   onReindexPlayers: () => void;
   onUploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
-  onClearArt: () => void;
+  onClearArt: (options?: { artistId?: ArtistId; artId?: string }) => void;
+  onAssignArt?: (artId: string, artistId: ArtistId | undefined) => void;
   onReloadEasterEggArt?: () => void;
   onStartGame: () => void;
 }
@@ -83,6 +84,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onReindexPlayers,
   onUploadArt,
   onClearArt,
+  onAssignArt,
   onReloadEasterEggArt,
   onStartGame,
 }) => {
@@ -131,6 +133,28 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     room.players.length >= room.minPlayers && room.players.length <= room.maxPlayers;
   const roomJoinUrl =
     transport === 'ONLINE' && roomCode ? buildRoomJoinUrl(joinUrl, roomCode) : joinUrl;
+
+  const artCountsByArtist = artists.reduce<Record<ArtistId, number>>((acc, artist) => {
+    acc[artist.id] = 0;
+    return acc;
+  }, {} as Record<ArtistId, number>);
+  let unassignedArtCount = 0;
+  for (const img of room.customArt) {
+    if (img.artistId && img.artistId in artCountsByArtist) {
+      artCountsByArtist[img.artistId] += 1;
+    } else {
+      unassignedArtCount += 1;
+    }
+  }
+  const matchedArtistCount = artists.filter((a) => artCountsByArtist[a.id] > 0).length;
+  const filteredArt =
+    artArtist === 'ALL'
+      ? room.customArt
+      : room.customArt.filter((img) => img.artistId === artArtist);
+  const selectedArtistDef =
+    artArtist === 'ALL' ? null : artistMap[artArtist as ArtistId] ?? null;
+  const selectedArtistCount = selectedArtistDef ? artCountsByArtist[selectedArtistDef.id] : 0;
+  const dynamicArtDistributionNote = `${artists.map((a) => `${a.baseCount} ${a.name}`).join(' · ')} = 70 ${t('lobby.artDistributionSuffix')}`;
 
   const handleCopyCode = async () => {
     if (!roomCode || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
@@ -207,7 +231,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     setPackStatus(null);
     try {
       const raw = await file.text();
-      const parsed = parseArtPackJson(raw);
+      const parsed = parseArtPackJson(raw, {
+        artistOverrides: room.easterEgg?.artists,
+      });
       if (!parsed.ok) {
         setUploadError(parsed.error);
         return;
@@ -312,9 +338,24 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 <span className="badge">{t('easterEgg.photosLoading')}</span>
               )}
               {room.easterEgg.photoPackStatus === 'LOADED' && (
-                <span className="badge badge-ink">
-                  {t('easterEgg.photosLoaded', { count: room.easterEgg.photoPackCount ?? 0 })}
-                </span>
+                <>
+                  <span className="badge badge-ink">
+                    {t('easterEgg.photosLoaded', { count: room.easterEgg.photoPackCount ?? 0 })}
+                  </span>
+                  <span
+                    className={`badge ${matchedArtistCount === artists.length ? 'badge-ink' : 'badge-alert'}`}
+                  >
+                    {matchedArtistCount === artists.length
+                      ? t('easterEgg.artistsMatched', {
+                          matched: matchedArtistCount,
+                          total: artists.length,
+                        })
+                      : t('easterEgg.artistsMatchedWarn', {
+                          matched: matchedArtistCount,
+                          total: artists.length,
+                        })}
+                  </span>
+                </>
               )}
               {room.easterEgg.photoPackStatus === 'ERROR' && (
                 <span className="badge badge-alert">{t('easterEgg.photosError')}</span>
@@ -837,9 +878,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       {t('lobby.exportPack')}
                     </button>
                   )}
+                  {selectedArtistDef && selectedArtistCount > 0 && (
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      onClick={() => onClearArt({ artistId: selectedArtistDef.id })}
+                    >
+                      {t('lobby.clearArtistArt', { name: selectedArtistDef.shortName })}
+                    </button>
+                  )}
                   {room.customArtCount > 0 && (
-                    <button type="button" className="btn-sm btn-danger" onClick={onClearArt}>
-                      {t('lobby.clearArt')}
+                    <button type="button" className="btn-sm btn-danger" onClick={() => onClearArt()}>
+                      {t('lobby.clearAllArt')}
                     </button>
                   )}
                 </div>
@@ -860,8 +910,56 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </select>
               </div>
               <div className="muted" style={{ fontSize: 10, marginBottom: 8 }}>
-                {t('lobby.artDistributionNote')}
+                {dynamicArtDistributionNote}
               </div>
+              <div className="art-artist-pills" role="tablist" aria-label={t('lobby.assignUploadsTo')}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={artArtist === 'ALL'}
+                  className={`art-artist-pill ${artArtist === 'ALL' ? 'active' : ''}`}
+                  onClick={() => setArtArtist('ALL')}
+                >
+                  <span>{t('lobby.allArtPill', { count: room.customArtCount })}</span>
+                  {unassignedArtCount > 0 && (
+                    <span className="art-artist-pill-auto">
+                      {t('lobby.autoPoolCount', { count: unassignedArtCount })}
+                    </span>
+                  )}
+                </button>
+                {artists.map((a) => {
+                  const count = artCountsByArtist[a.id];
+                  const full = count >= a.baseCount;
+                  const active = artArtist === a.id;
+                  return (
+                    <button
+                      key={a.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      className={`art-artist-pill ${active ? 'active' : ''} ${full ? 'is-full' : ''}`}
+                      onClick={() => setArtArtist(a.id)}
+                      style={active ? { borderColor: a.accentColor } : undefined}
+                    >
+                      <span
+                        className="art-artist-pill-dot"
+                        style={{ background: a.accentColor }}
+                        aria-hidden="true"
+                      />
+                      <span className="art-artist-pill-name">{a.name}</span>
+                      <span className="art-artist-pill-count">
+                        {count}/{a.baseCount}
+                        {full ? ' ✓' : ''}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {unassignedArtCount > 0 && (room.easterEgg?.active || matchedArtistCount > 0) && (
+                <p className="art-unassigned-warning" role="note">
+                  {t('lobby.unassignedArtWarning', { count: unassignedArtCount })}
+                </p>
+              )}
               <div className="config-grid">
                 <div>
                   <label className="field-label">{t('lobby.assignUploadsTo')}</label>
@@ -889,15 +987,62 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               {uploading && <p className="muted" style={{ fontSize: 11, margin: '4px 0 0' }}>{t('lobby.compressing')}</p>}
               {packStatus && <p className="muted" style={{ fontSize: 11, margin: '4px 0 0' }}>{packStatus}</p>}
               {uploadError && <p style={{ fontSize: 11, color: '#991b1b', margin: '4px 0 0' }}>{uploadError}</p>}
-              {room.customArt.length > 0 && (
+              {filteredArt.length > 0 ? (
                 <div className="art-thumb-strip">
-                  {room.customArt.map((img) => (
-                    <div key={img.id} title={`${img.title}${img.artistId ? ` (${artistMap[img.artistId].name})` : ''}`}>
-                      <img src={img.dataUrl} alt={img.title} className="art-thumb" />
-                    </div>
-                  ))}
+                  {filteredArt.map((img) => {
+                    const assigned = img.artistId ? artistMap[img.artistId] : undefined;
+                    return (
+                      <div
+                        key={img.id}
+                        className="art-thumb-card"
+                        title={`${img.title}${assigned ? ` (${assigned.name})` : ''}`}
+                      >
+                        <button
+                          type="button"
+                          className="art-thumb-remove"
+                          title={t('lobby.removeArtTitle')}
+                          aria-label={t('lobby.removeArtTitle')}
+                          onClick={() => onClearArt({ artId: img.id })}
+                        >
+                          ×
+                        </button>
+                        <img
+                          src={img.dataUrl}
+                          alt={img.title}
+                          className="art-thumb"
+                          style={
+                            assigned
+                              ? { borderColor: assigned.accentColor, borderStyle: 'solid' }
+                              : { borderStyle: 'dashed' }
+                          }
+                        />
+                        {onAssignArt && (
+                          <select
+                            className="art-thumb-select"
+                            aria-label={t('lobby.reassignArtAria', { title: img.title })}
+                            value={img.artistId ?? 'ALL'}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              onAssignArt(img.id, val === 'ALL' ? undefined : (val as ArtistId));
+                            }}
+                          >
+                            <option value="ALL">{t('lobby.artAutoShort')}</option>
+                            {artists.map((a) => (
+                              <option key={a.id} value={a.id}>
+                                {a.shortName}
+                              </option>
+                            ))}
+                          </select>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              )}
+              ) : selectedArtistDef && room.customArtCount > 0 ? (
+                <p className="muted" style={{ fontSize: 11, margin: '8px 0 0' }}>
+                  {t('lobby.noArtForArtist', { name: selectedArtistDef.name })}
+                </p>
+              ) : null}
             </div>
 
             <button

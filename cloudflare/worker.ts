@@ -288,7 +288,9 @@ export class ModernArtRoom {
   }
 
   private computeArtSignature(items: CustomArtItem[]): string {
-    return items.map((i) => i.id).join('|');
+    return items
+      .map((i) => `${i.id}:${i.artistId ?? ''}:${i.title}:${i.dataUrl.length}`)
+      .join('|');
   }
 
   private restoreFromSql(): void {

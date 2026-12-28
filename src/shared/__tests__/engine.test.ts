@@ -1083,4 +1083,82 @@ describe('Game Loop Audit P0/P1 Fixes', () => {
     // Serialized 70-card deck stays tiny (< 20 KB instead of ~2.8 MB per snapshot)
     expect(JSON.stringify(deck).length).toBeLessThan(20_000);
   });
+
+  it('strictly assigns all 70 per-artist photos to their dedicated artists with zero cross-artist leakage', () => {
+    const counts = {
+      lite_metal: 12,
+      yoko: 13,
+      christin_p: 14,
+      karl_gitter: 15,
+      krypto: 16,
+    } as const;
+    const customArt = (Object.entries(counts) as Array<[keyof typeof counts, number]>).flatMap(
+      ([artistId, count]) =>
+        Array.from({ length: count }, (_, idx) => ({
+          id: `${artistId}_img_${idx + 1}`,
+          title: `${artistId} ${idx + 1}`,
+          artistId,
+          dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+        }))
+    );
+
+    const deck = generateDeck({ customArt, shuffle: false });
+    expect(deck).toHaveLength(70);
+    const seenIds = new Set<string>();
+    for (const card of deck) {
+      expect(card.customArtId).toBeDefined();
+      expect(card.customArtId!.startsWith(`${card.artist}_img_`)).toBe(true);
+      seenIds.add(card.customArtId!);
+    }
+    expect(seenIds.size).toBe(70);
+  });
+
+  it('cycles only dedicated photos for matched artists while auto-pool fills only unmatched artists', () => {
+    const customArt = [
+      {
+        id: 'vale_1',
+        title: 'Vale 1',
+        artistId: 'lite_metal' as const,
+        dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      },
+      {
+        id: 'vale_2',
+        title: 'Vale 2',
+        artistId: 'lite_metal' as const,
+        dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      },
+      {
+        id: 'vale_3',
+        title: 'Vale 3',
+        artistId: 'lite_metal' as const,
+        dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      },
+      {
+        id: 'pool_1',
+        title: 'Pool 1',
+        dataUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      },
+    ];
+
+    const deckWithPool = generateDeck({ customArt, shuffle: false });
+    const valeCards = deckWithPool.filter((c) => c.artist === 'lite_metal');
+    const yokoCards = deckWithPool.filter((c) => c.artist === 'yoko');
+    expect(valeCards.every((c) => c.customArtId?.startsWith('vale_'))).toBe(true);
+    expect(yokoCards.every((c) => c.customArtId === 'pool_1')).toBe(true);
+
+    const deckWithoutPool = generateDeck({
+      customArt: customArt.filter((i) => i.artistId),
+      shuffle: false,
+    });
+    expect(
+      deckWithoutPool
+        .filter((c) => c.artist === 'lite_metal')
+        .every((c) => c.customArtId?.startsWith('vale_'))
+    ).toBe(true);
+    expect(
+      deckWithoutPool
+        .filter((c) => c.artist !== 'lite_metal')
+        .every((c) => c.customArtId === undefined && c.customImageUrl === undefined)
+    ).toBe(true);
+  });
 });

@@ -232,6 +232,7 @@ export const App: React.FC = () => {
           onReindexPlayers={room.reindexPlayers}
           onUploadArt={room.uploadArt}
           onClearArt={room.clearArt}
+          onAssignArt={room.assignArt}
           onReloadEasterEggArt={room.reloadEasterEggArt}
           onStartGame={room.startGame}
         />

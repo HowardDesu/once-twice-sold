@@ -398,7 +398,8 @@ export type ClientMessage =
   | { type: 'HOST_REINDEX_PLAYERS' }
   | { type: 'HOST_UNDO' }
   | { type: 'HOST_UPLOAD_ART'; artistId?: ArtistId; images: Array<{ id: string; title: string; dataUrl: string }> }
-  | { type: 'HOST_CLEAR_ART' }
+  | { type: 'HOST_CLEAR_ART'; artistId?: ArtistId; artId?: string }
+  | { type: 'HOST_ASSIGN_ART'; artId: string; artistId?: ArtistId }
   | { type: 'HOST_RELOAD_EASTER_EGG_ART' }
   | { type: 'HOST_START_GAME' }
   | { type: 'HOST_REMATCH' }

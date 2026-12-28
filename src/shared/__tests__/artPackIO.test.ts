@@ -5,6 +5,7 @@ import {
   MAX_ART_DATA_URL_LENGTH,
   MAX_ART_PACK_ITEMS,
   parseArtPackJson,
+  resolveArtistIdFromKey,
   serializeArtPack,
 } from '../artPackIO';
 import { CustomArtItem } from '../types';
@@ -173,5 +174,89 @@ describe('artPackIO', () => {
     expect(parsed.skipped).toBe(12);
     expect(parsed.items[0].id).toBe('ok-0');
     expect(parsed.items[MAX_ART_PACK_ITEMS - 1].id).toBe(`ok-${MAX_ART_PACK_ITEMS - 1}`);
+  });
+
+  it('resolves canonical IDs, custom secret artist names, unique shortNames, and rejects ambiguous/unknown keys', () => {
+    const overrides = {
+      lite_metal: { name: 'Friend Alpha', shortName: 'ALPH' },
+      yoko: { name: 'Friend Beta', shortName: 'FRIEND' },
+      christin_p: { name: 'Friend Gamma', shortName: 'FRIEND' },
+      karl_gitter: { name: 'Friend Delta', shortName: 'DELT' },
+      krypto: { name: 'Friend Epsilon', shortName: 'EPSI' },
+    };
+
+    expect(resolveArtistIdFromKey('lite_metal', overrides)).toBe('lite_metal');
+    expect(resolveArtistIdFromKey('  KRYPTO ', overrides)).toBe('krypto');
+    expect(resolveArtistIdFromKey('friend alpha', overrides)).toBe('lite_metal');
+    expect(resolveArtistIdFromKey('alph', overrides)).toBe('lite_metal');
+    // Ambiguous shortName shared by two overrides must NOT guess an artist
+    expect(resolveArtistIdFromKey('FRIEND', overrides)).toBeNull();
+    // Default artist name still works when unambiguous
+    expect(resolveArtistIdFromKey('Crimson Vale', overrides)).toBe('lite_metal');
+    // Unknown or non-string values return null
+    expect(resolveArtistIdFromKey('Mystery Person', overrides)).toBeNull();
+    expect(resolveArtistIdFromKey('', overrides)).toBeNull();
+    expect(resolveArtistIdFromKey(null, overrides)).toBeNull();
+  });
+
+  it('parses grouped artists/byArtist buckets and flat items with secret artist names without leaking unknowns', () => {
+    const overrides = {
+      lite_metal: { name: 'Friend Alpha', shortName: 'ALPH' },
+      yoko: { name: 'Friend Beta', shortName: 'BETA' },
+    };
+
+    const groupedRaw = JSON.stringify({
+      version: 1,
+      packName: 'Grouped Crew Pack',
+      artists: {
+        'Friend Alpha': [
+          'https://example.com/a1.jpg',
+          { id: 'a2', title: 'Alpha Two', url: 'https://example.com/a2.jpg' },
+        ],
+        BETA: [{ id: 'b1', title: 'Beta One', dataUrl: SAMPLE_IMG_A }],
+        UnknownFriend: ['https://example.com/should-skip.jpg'],
+        notAnArray: 'bad',
+      },
+      items: [
+        { id: 'f1', title: 'Flat Match', artist: 'Friend Alpha', dataUrl: SAMPLE_IMG_B },
+        { id: 'f2', title: 'Bad Artist', artist: 'Typo Name', dataUrl: SAMPLE_IMG_B },
+        { id: 'f3', title: 'Auto Piece', dataUrl: SAMPLE_IMG_B },
+      ],
+    });
+
+    const parsed = parseArtPackJson(groupedRaw, {
+      allowHttpsUrls: true,
+      artistOverrides: overrides,
+    });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.packName).toBe('Grouped Crew Pack');
+    // 1 unknown bucket entry + 1 non-array bucket + 1 typo flat item = 3 skipped
+    expect(parsed.skipped).toBe(3);
+    expect(parsed.items.map((i) => ({ id: i.title, artistId: i.artistId }))).toEqual([
+      { id: 'Custom Piece', artistId: 'lite_metal' },
+      { id: 'Alpha Two', artistId: 'lite_metal' },
+      { id: 'Beta One', artistId: 'yoko' },
+      { id: 'Flat Match', artistId: 'lite_metal' },
+      { id: 'Auto Piece', artistId: undefined },
+    ]);
+
+    const byArtistRaw = JSON.stringify({
+      version: 1,
+      byArtist: {
+        krypto: Array.from({ length: MAX_ART_PACK_ITEMS + 3 }, (_, idx) => ({
+          id: `k-${idx}`,
+          title: `K ${idx}`,
+          dataUrl: SAMPLE_IMG_A,
+        })),
+      },
+    });
+    const byArtistParsed = parseArtPackJson(byArtistRaw);
+    expect(byArtistParsed.ok).toBe(true);
+    if (!byArtistParsed.ok) return;
+    expect(byArtistParsed.items).toHaveLength(MAX_ART_PACK_ITEMS);
+    expect(byArtistParsed.items.every((i) => i.artistId === 'krypto')).toBe(true);
+    expect(byArtistParsed.skipped).toBe(3);
   });
 });
