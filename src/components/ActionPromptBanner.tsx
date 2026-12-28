@@ -1,6 +1,8 @@
 import React from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { localizeAnnouncement } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
+import { BANNER_SLIDE, SPRINGS } from '../shared/motion';
 import { ActionPrompt } from '../shared/prompts';
 import { ActiveTimer, GameAnnouncement } from '../shared/types';
 import { PlayerSup, RichPlayerText } from './PlayerChip';
@@ -78,6 +80,15 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
   const showTimer = Boolean(
     activeTimer && activeTimer.kind !== 'SEASON_SUMMARY' && !activeTimer.manualOnly
   );
+  const contentKey =
+    isBeat && announcement
+      ? `beat-${announcement.seq}`
+      : `stage-${prompt.stage}-${prompt.viewerBadge}`;
+  const isEmphatic = Boolean(
+    (!isBeat && prompt.viewerBadge === 'YOUR ACTION') ||
+      (isBeat && announcement?.kind === 'BID_WINNER' && !localizedBeat?.isNoSale) ||
+      (isBeat && announcement?.kind === 'SEASON_START')
+  );
 
   return (
     <section
@@ -85,18 +96,39 @@ export const ActionPromptBanner: React.FC<ActionPromptBannerProps> = ({
       style={accentColor ? { borderLeftColor: accentColor } : undefined}
       aria-live={isBeat ? 'assertive' : 'polite'}
     >
-      <div className="prompt-top-min">
-        <div className="prompt-headline">
-          <RichPlayerText text={headline} players={players} />
-        </div>
-        <span className={badgeClass}>{statusContent}</span>
-      </div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={contentKey}
+          variants={BANNER_SLIDE}
+          initial={isEmphatic ? { opacity: 0, y: -8, scale: 0.92 } : 'hidden'}
+          animate={
+            isEmphatic
+              ? { opacity: 1, y: 0, scale: 1, transition: SPRINGS.gavel }
+              : 'visible'
+          }
+          exit="exit"
+        >
+          <div className="prompt-top-min">
+            <div className="prompt-headline">
+              <RichPlayerText text={headline} players={players} />
+            </div>
+            <motion.span
+              className={badgeClass}
+              initial={isEmphatic ? { opacity: 0, scale: 0.72 } : false}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={SPRINGS.gavel}
+            >
+              {statusContent}
+            </motion.span>
+          </div>
 
-      {showBeatSubtitle && localizedBeat?.subtitle && (
-        <div className="prompt-detail">
-          <RichPlayerText text={localizedBeat.subtitle} players={players} />
-        </div>
-      )}
+          {showBeatSubtitle && localizedBeat?.subtitle && (
+            <div className="prompt-detail">
+              <RichPlayerText text={localizedBeat.subtitle} players={players} />
+            </div>
+          )}
+        </motion.div>
+      </AnimatePresence>
 
       {showTimer && activeTimer && (
         <TimerBar

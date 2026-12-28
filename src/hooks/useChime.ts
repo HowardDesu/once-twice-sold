@@ -6,6 +6,7 @@ import {
   MAX_SAFE_GAIN,
   resolveAnnouncementCue,
   resolveUrgentTickCue,
+  ROOM_LOBBY_CUE_IDS,
   SFX_CUES,
   SFX_VOLUME_STORAGE_KEY,
   SfxCueId,
@@ -18,6 +19,7 @@ import {
 import { AnnouncementKind, AuctionType } from '../shared/types';
 
 export type { SfxCueId, SfxFoleyKind, SfxMode };
+export { ROOM_LOBBY_CUE_IDS };
 
 const BID_STREAK_WINDOW_MS = 4000;
 

@@ -14,16 +14,19 @@ import {
   FOLEY_CUE_IDS,
   formatSfxModeLabel,
   GAMEPLAY_CUE_IDS,
+  getAuctionStyleCueIdForPhase,
   getDefaultSfxMode,
   getSfxModeTitle,
   isTimeoutLogText,
   MAX_SAFE_GAIN,
   resolveAnnouncementCue,
   resolveUrgentTickCue,
+  ROOM_LOBBY_CUE_IDS,
   ROOM_MODE_GAIN_SCALE,
   SFX_CUES,
   SfxCueId,
   SfxCueSpec,
+  shouldFireRoomEnter,
   shouldPlayCue,
 } from '../sfxCues';
 import { AnnouncementKind, AuctionResult, AuctionType } from '../types';
@@ -199,6 +202,40 @@ describe('SFX Cue Catalog & Safety', () => {
     expect(SFX_CUES.BLIND_REVEAL.foley?.map((f) => f.kind)).toContain('BLIND_COUNTDOWN');
   });
 
+  it('defines Room & Lobby cues and FIXED_PRICE_SET with safe gains, cooldowns, and distinct signatures', () => {
+    expect(ROOM_LOBBY_CUE_IDS).toEqual(['ROOM_ENTER', 'PLAYER_JOIN', 'EASTER_EGG_UNLOCK']);
+
+    expect(SFX_CUES.ROOM_ENTER.scope).toBe('PERSONAL');
+    expect(SFX_CUES.ROOM_ENTER.cooldownMs).toBeGreaterThanOrEqual(400);
+    expect(SFX_CUES.ROOM_ENTER.tones).toHaveLength(2);
+
+    expect(SFX_CUES.PLAYER_JOIN.scope).toBe('ROOM');
+    expect(SFX_CUES.PLAYER_JOIN.cooldownMs).toBeGreaterThanOrEqual(400);
+
+    expect(SFX_CUES.EASTER_EGG_UNLOCK.scope).toBe('ROOM');
+    expect(SFX_CUES.EASTER_EGG_UNLOCK.cooldownMs).toBeGreaterThanOrEqual(800);
+    expect(SFX_CUES.EASTER_EGG_UNLOCK.tones).toHaveLength(3);
+
+    expect(SFX_CUES.FIXED_PRICE_SET.scope).toBe('ROOM');
+    expect(SFX_CUES.FIXED_PRICE_SET.cooldownMs).toBeGreaterThanOrEqual(300);
+
+    // Distinct from BID_PLACED and AUCTION_FIXED_PRICE
+    expect(cueSignature(SFX_CUES.FIXED_PRICE_SET)).not.toBe(cueSignature(SFX_CUES.BID_PLACED));
+    expect(cueSignature(SFX_CUES.FIXED_PRICE_SET)).not.toBe(
+      cueSignature(SFX_CUES.AUCTION_FIXED_PRICE)
+    );
+
+    const newCueIds: SfxCueId[] = [...ROOM_LOBBY_CUE_IDS, 'FIXED_PRICE_SET'];
+    const seen = new Set<string>();
+    for (const cueId of newCueIds) {
+      const cue = SFX_CUES[cueId];
+      const sig = cueSignature(cue);
+      expect(seen.has(sig), `duplicate signature for ${cueId}`).toBe(false);
+      seen.add(sig);
+      expect(maxSimultaneousGain(cue)).toBeLessThanOrEqual(MAX_SAFE_GAIN);
+    }
+  });
+
   it('keeps rapid beat and auction-style cues within FAST mode 500ms floor', () => {
     const fastSafeCues: SfxCueSpec[] = [
       SFX_CUES.CURRENT_PLAYER,
@@ -278,6 +315,9 @@ describe('SFX Mode Filtering & Gain Scaling', () => {
       'OTHER_WON',
       'NO_SALE',
       'TIMEOUT',
+      'PLAYER_JOIN',
+      'EASTER_EGG_UNLOCK',
+      'FIXED_PRICE_SET',
     ];
     for (const cueId of roomCues) {
       expect(shouldPlayCue(SFX_CUES[cueId], 'MINE'), `${cueId} should be muted in MINE`).toBe(
@@ -295,6 +335,7 @@ describe('SFX Mode Filtering & Gain Scaling', () => {
       'BID_PLACED',
       'PASS',
       'MODE_CONFIRM',
+      'ROOM_ENTER',
     ];
     for (const cueId of personalCues) {
       expect(shouldPlayCue(SFX_CUES[cueId], 'MINE'), `${cueId} should play in MINE`).toBe(true);
@@ -303,6 +344,8 @@ describe('SFX Mode Filtering & Gain Scaling', () => {
     // Explicit isPersonal override works for shared-vs-own actions (e.g. another player's bid/pass vs own timeout)
     expect(shouldPlayCue(SFX_CUES.BID_PLACED, 'MINE', { isPersonal: false })).toBe(false);
     expect(shouldPlayCue(SFX_CUES.PASS, 'MINE', { isPersonal: false })).toBe(false);
+    expect(shouldPlayCue(SFX_CUES.FIXED_PRICE_SET, 'MINE', { isPersonal: true })).toBe(true);
+    expect(shouldPlayCue(SFX_CUES.FIXED_PRICE_SET, 'MINE', { isPersonal: false })).toBe(false);
     expect(shouldPlayCue(SFX_CUES.TIMEOUT, 'MINE', { isPersonal: true })).toBe(true);
     expect(shouldPlayCue(SFX_CUES.TIMEOUT, 'MINE', { isPersonal: false })).toBe(false);
   });
@@ -406,5 +449,33 @@ describe('Audio Transition Helpers', () => {
     expect(computePitchMultiplier('YOUR_TURN', 5, 1)).toBe(1.0);
     expect(computePitchMultiplier('YOU_WON', 5, -1)).toBe(1.0);
     expect(computePitchMultiplier('SEASON_END', 3, 1)).toBe(1.0);
+  });
+
+  it('resolves auction-style fallback cues for all 5 auction phases', () => {
+    expect(getAuctionStyleCueIdForPhase('AUCTION_OPEN')).toBe('AUCTION_OPEN');
+    expect(getAuctionStyleCueIdForPhase('AUCTION_HIDDEN')).toBe('AUCTION_HIDDEN');
+    expect(getAuctionStyleCueIdForPhase('AUCTION_ONCE_AROUND')).toBe('AUCTION_ONCE_AROUND');
+    expect(getAuctionStyleCueIdForPhase('AUCTION_FIXED_PRICE')).toBe('AUCTION_FIXED_PRICE');
+    expect(getAuctionStyleCueIdForPhase('AUCTION_DOUBLE_OFFER')).toBe('AUCTION_DOUBLE');
+    expect(getAuctionStyleCueIdForPhase('LOBBY')).toBeNull();
+    expect(getAuctionStyleCueIdForPhase('AWAITING_CARD_PLAY')).toBeNull();
+    expect(getAuctionStyleCueIdForPhase('ROUND_SUMMARY')).toBeNull();
+    expect(getAuctionStyleCueIdForPhase('GAME_OVER')).toBeNull();
+  });
+
+  it('detects room entry transitions cleanly without phantom triggers', () => {
+    // Gateway → Room
+    expect(shouldFireRoomEnter(null, 'ONLINE', 'K7MP', 'ONLINE')).toBe(true);
+    expect(shouldFireRoomEnter('', 'ONLINE', 'K7MP', 'ONLINE')).toBe(true);
+    // Online → Offline sandbox
+    expect(shouldFireRoomEnter(null, 'ONLINE', null, 'OFFLINE')).toBe(true);
+    expect(shouldFireRoomEnter('K7MP', 'ONLINE', null, 'OFFLINE')).toBe(true);
+    // Direct switch to a different room
+    expect(shouldFireRoomEnter('K7MP', 'ONLINE', 'WXYZ', 'ONLINE')).toBe(true);
+    // Same room, returning to Gateway, or optional props omitted
+    expect(shouldFireRoomEnter('K7MP', 'ONLINE', 'K7MP', 'ONLINE')).toBe(false);
+    expect(shouldFireRoomEnter('K7MP', 'ONLINE', null, 'ONLINE')).toBe(false);
+    expect(shouldFireRoomEnter(null, 'OFFLINE', null, 'OFFLINE')).toBe(false);
+    expect(shouldFireRoomEnter(undefined, undefined, undefined, undefined)).toBe(false);
   });
 });

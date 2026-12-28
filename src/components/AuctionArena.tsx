@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, localizeSaleNote } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { canContinueAuctionResult } from '../shared/engine';
+import { SPRINGS, fireSaleConfetti } from '../shared/motion';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
+import { buildAuctionResultKey } from '../shared/sfxCues';
 import { GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
 import { PlayerCard, PlayerSup, RichPlayerText } from './PlayerChip';
@@ -129,6 +132,49 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
       state.lastAuctionResult.lotCards.length > 0
   );
 
+  const confettiInitRef = useRef(false);
+  const lastCelebratedKeyRef = useRef<string | null>(null);
+  const currentResultKey =
+    isShowingSaleResult && state.lastAuctionResult
+      ? buildAuctionResultKey(state.lastAuctionResult)
+      : null;
+
+  useEffect(() => {
+    if (!confettiInitRef.current) {
+      confettiInitRef.current = true;
+      lastCelebratedKeyRef.current = currentResultKey;
+      return;
+    }
+    if (state.phase === 'LOBBY') {
+      lastCelebratedKeyRef.current = null;
+      return;
+    }
+    if (!isShowingSaleResult || !state.lastAuctionResult || !currentResultKey) {
+      return;
+    }
+    if (currentResultKey === lastCelebratedKeyRef.current) {
+      return;
+    }
+    const result = state.lastAuctionResult;
+    const isNoSale = result.price === 0 && result.winnerId === result.auctioneerId;
+    const effectiveViewerId = viewerPlayerId ?? activePlayer?.id ?? null;
+    const isViewerWinner = Boolean(
+      effectiveViewerId && result.winnerId === effectiveViewerId && !isNoSale
+    );
+    lastCelebratedKeyRef.current = currentResultKey;
+    if (isViewerWinner) {
+      fireSaleConfetti(artistMap[result.lotCards[0].artist]?.accentColor);
+    }
+  }, [
+    state.phase,
+    isShowingSaleResult,
+    state.lastAuctionResult,
+    currentResultKey,
+    viewerPlayerId,
+    activePlayer?.id,
+    artistMap,
+  ]);
+
   if (isShowingSaleResult) {
     const result = state.lastAuctionResult!;
     const artist = artistMap[result.lotCards[0].artist];
@@ -161,7 +207,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
 
     return (
       <section
-        className={`panel auction-floor-panel sale-result-stage ${isViewerWinner ? 'is-you-won' : ''} ${isNoSale ? 'is-no-sale' : ''}`}
+        className={`panel auction-floor-panel sale-result-stage ${isViewerWinner ? 'is-you-won' : ''} ${isNoSale ? 'is-no-sale' : 'anim-shockwave'}`}
         aria-label={t('lastSale.aria')}
       >
         <div className="auction-floor-bar">
@@ -173,11 +219,33 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
           className="sale-result-layout"
           style={{ borderLeftColor: artist.accentColor }}
         >
-          <div className="sale-result-cards">
-            {result.lotCards.map((c) => (
-              <PaintingCard key={c.id} card={c} size="normal" highlighted />
-            ))}
-          </div>
+          <motion.div
+            key={result.lotCards.map((c) => c.id).join(',')}
+            className="sale-result-cards"
+            initial={{ opacity: 0, y: 24, scale: 0.92 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={SPRINGS.card}
+          >
+            {result.lotCards.map((c, idx) => {
+              const isDouble = result.lotCards.length === 2;
+              return (
+                <motion.div
+                  key={c.id}
+                  className={isDouble ? 'anim-card-shimmer' : undefined}
+                  style={{ display: 'inline-flex', borderRadius: 'var(--card-radius)' }}
+                  initial={
+                    isDouble
+                      ? { x: idx === 0 ? -18 : 18, rotate: idx === 0 ? -8 : 8, opacity: 0, scale: 0.92 }
+                      : { y: 18, rotate: -3, opacity: 0, scale: 0.92 }
+                  }
+                  animate={{ x: 0, y: 0, rotate: 0, opacity: 1, scale: 1 }}
+                  transition={SPRINGS.card}
+                >
+                  <PaintingCard card={c} size="normal" highlighted />
+                </motion.div>
+              );
+            })}
+          </motion.div>
 
           <div className="sale-result-info">
             <div className="flex-row" style={{ gap: 6, flexWrap: 'wrap' }}>
@@ -190,7 +258,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
               </span>
             </div>
 
-            <div className="sale-result-headline">
+            <div className={`sale-result-headline ${isNoSale ? '' : 'anim-gavel-slam'}`}>
               {isNoSale
                 ? t('arena.noSaleFree')
                 : isViewerWinner
@@ -368,7 +436,16 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
         </div>
         <div className="arena-grid">
           <div className="easel-cards">
-            <PaintingCard card={auction.firstCard} size="large" badgeText={t('arena.firstCardBadge')} />
+            <motion.div
+              key={auction.firstCard.id}
+              className="anim-card-shimmer"
+              style={{ display: 'inline-flex', borderRadius: 18 }}
+              initial={{ opacity: 0, y: 32, scale: 0.9, rotate: -3 }}
+              animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+              transition={SPRINGS.card}
+            >
+              <PaintingCard card={auction.firstCard} size="large" badgeText={t('arena.firstCardBadge')} />
+            </motion.div>
           </div>
           <div className="bid-controls">
             <p style={{ margin: 0 }}>
@@ -463,15 +540,30 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
       </div>
 
       <div className="arena-grid">
-        <div className="easel-cards">
-          {auction.lotCards.map((c, idx) => (
-            <PaintingCard
-              key={c.id}
-              card={c}
-              size={auction.lotCards.length > 1 ? 'normal' : 'large'}
-              badgeText={auction.lotCards.length > 1 ? t('arena.lotNum', { num: idx + 1 }) : undefined}
-            />
-          ))}
+        <div className="easel-cards" key={auction.lotCards.map((c) => c.id).join(',')}>
+          {auction.lotCards.map((c, idx) => {
+            const isDouble = auction.lotCards.length === 2;
+            return (
+              <motion.div
+                key={c.id}
+                className={isDouble ? 'anim-card-shimmer' : undefined}
+                style={{ display: 'inline-flex', borderRadius: isDouble ? 'var(--card-radius)' : 18 }}
+                initial={
+                  isDouble
+                    ? { opacity: 0, x: idx === 0 ? -20 : 20, y: 20, scale: 0.9, rotate: idx === 0 ? -8 : 8 }
+                    : { opacity: 0, y: 32, scale: 0.9, rotate: -3 }
+                }
+                animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
+                transition={SPRINGS.card}
+              >
+                <PaintingCard
+                  card={c}
+                  size={auction.lotCards.length > 1 ? 'normal' : 'large'}
+                  badgeText={auction.lotCards.length > 1 ? t('arena.lotNum', { num: idx + 1 }) : undefined}
+                />
+              </motion.div>
+            );
+          })}
         </div>
 
         <div className="bid-controls">
@@ -499,7 +591,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                 <>
                   {gavelStage > 0 && (
                     <div
-                      className={`gavel-callout ${gavelStage >= 2 ? 'is-twice' : ''}`}
+                      className={`gavel-callout ${gavelStage >= 2 ? 'is-twice anim-gavel-twice' : 'anim-gavel-once'}`}
                       role="status"
                       aria-live="assertive"
                     >
@@ -511,7 +603,15 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                   )}
 
                   <div className="status-pills">
-                    <span className="badge badge-ink">{t('arena.highBid', { bid: auction.currentBid })}</span>
+                    <motion.span
+                      key={auction.currentBid}
+                      className="badge badge-ink"
+                      initial={{ scale: 1.22, y: -2 }}
+                      animate={{ scale: 1, y: 0 }}
+                      transition={SPRINGS.gavel}
+                    >
+                      {t('arena.highBid', { bid: auction.currentBid })}
+                    </motion.span>
                     <span className="badge">
                       {t('arena.leader')}{' '}
                       {auction.highestBidderId ? renderSup(auction.highestBidderId) : t('app.none')}
@@ -670,7 +770,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                   const act = auction.actions[pid];
                   const isCurr = idx === auction.queueIndex;
                   return (
-                    <span key={pid} className={`badge ${isCurr ? 'badge-ink' : ''}`}>
+                    <span key={pid} className={`badge ${isCurr ? 'badge-ink anim-spotlight-pulse' : ''}`}>
                       {idx + 1}. {renderSup(pid)}
                       {act ? (act.type === 'BID' ? ` ($${act.amount})` : ` ${t('arena.passTag')}`) : ''}
                     </span>
@@ -887,7 +987,14 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                 })}
               </div>
               {activePlayer && auction.submittedPlayerIds.includes(activePlayer.id) ? (
-                <div className="flex-row" style={{ gap: 8, alignItems: 'center' }}>
+                <motion.div
+                  key={`blind-locked-${auction.auctioneerId}`}
+                  className="flex-row"
+                  style={{ gap: 8, alignItems: 'center' }}
+                  initial={{ opacity: 0, y: -16, scale: 0.92 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={SPRINGS.gavel}
+                >
                   <span>
                     {t('arena.blindLockedMsg')}
                     {auction.mySubmittedBid !== null && peekBlindBid ? (
@@ -908,7 +1015,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                       {peekBlindBid ? t('arena.hide') : t('arena.peek')}
                     </button>
                   )}
-                </div>
+                </motion.div>
               ) : activePlayer ? (
                 (() => {
                   const parsed = parseWholeDollar(hiddenInput);
@@ -1125,7 +1232,9 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
               ) : (
                 <>
                   <div className="status-pills">
-                    <span className="badge badge-ink">{t('arena.fixedPriceBadge', { price: auction.price ?? 0 })}</span>
+                    <span key={auction.price ?? 0} className="badge badge-ink anim-price-stamp">
+                      {t('arena.fixedPriceBadge', { price: auction.price ?? 0 })}
+                    </span>
                     <span className="badge badge-accent">
                       {t('arena.offeredTo')} {renderSup(auction.turnQueue[auction.queueIndex])}
                     </span>

@@ -3,8 +3,10 @@ import { ActionPrompt } from '../shared/prompts';
 import {
   BLIND_REVEAL_DELAY_MS,
   buildAuctionResultKey,
+  getAuctionStyleCueIdForPhase,
   isTimeoutLogText,
   SfxMode,
+  shouldFireRoomEnter,
 } from '../shared/sfxCues';
 import { ActiveTimer, SanitizedGameState } from '../shared/types';
 import {
@@ -163,6 +165,10 @@ export interface UseGameAudioArgs {
   activeTimer: ActiveTimer | null;
   viewerPlayerId: string | null;
   sfxMode: SfxMode;
+  roomCode?: string | null;
+  transport?: 'ONLINE' | 'OFFLINE';
+  lobbyPlayerCount?: number;
+  easterEggActive?: boolean;
 }
 
 /**
@@ -175,6 +181,10 @@ export function useGameAudio({
   activeTimer,
   viewerPlayerId,
   sfxMode,
+  roomCode,
+  transport,
+  lobbyPlayerCount,
+  easterEggActive,
 }: UseGameAudioArgs): void {
   const sfxModeRef = useRef<SfxMode>(sfxMode);
   sfxModeRef.current = sfxMode;
@@ -190,6 +200,19 @@ export function useGameAudio({
   const lastResultKeyRef = useRef<string | null>(null);
   const lastLogIdRef = useRef<string | null>(null);
   const prevAuctionRef = useRef<AuctionSnapshot | null>(null);
+  const prevActiveTimerKindRef = useRef<ActiveTimer['kind'] | null>(
+    activeTimer?.kind ?? state.activeTimer?.kind ?? null
+  );
+  const prevRoomCodeRef = useRef<string | null | undefined>(roomCode);
+  const prevTransportRef = useRef<'ONLINE' | 'OFFLINE' | undefined>(transport);
+  const prevLobbyPlayerCountRef = useRef<number | null>(
+    typeof lobbyPlayerCount === 'number' ? lobbyPlayerCount : null
+  );
+  const prevEasterEggActiveRef = useRef<boolean | null>(
+    typeof easterEggActive === 'boolean' ? easterEggActive : null
+  );
+  const seasonEndFiredForRoundRef = useRef<number | null>(null);
+  const gameOverFiredRef = useRef(false);
   const firedTicksRef = useRef<Set<string>>(new Set());
   const pendingTimersRef = useRef<number[]>([]);
 
@@ -228,6 +251,9 @@ export function useGameAudio({
       ? buildAuctionResultKey(state.lastAuctionResult)
       : null;
     const nextLatestLogId = getLatestLogId(state);
+    const nextActiveTimerKind = activeTimer?.kind ?? state.activeTimer?.kind ?? null;
+    const nextLobbyCount = typeof lobbyPlayerCount === 'number' ? lobbyPlayerCount : null;
+    const nextEasterEgg = typeof easterEggActive === 'boolean' ? easterEggActive : null;
 
     // 1. Initial mount / reconnect hydrate: seed baselines silently
     if (!initializedRef.current) {
@@ -239,8 +265,65 @@ export function useGameAudio({
       lastResultKeyRef.current = nextResultKey;
       lastLogIdRef.current = nextLatestLogId;
       prevAuctionRef.current = nextAuction;
+      prevActiveTimerKindRef.current = nextActiveTimerKind;
+      prevRoomCodeRef.current = roomCode;
+      prevTransportRef.current = transport;
+      prevLobbyPlayerCountRef.current = nextLobbyCount;
+      prevEasterEggActiveRef.current = nextEasterEgg;
+      seasonEndFiredForRoundRef.current = state.phase === 'ROUND_SUMMARY' ? state.round : null;
+      gameOverFiredRef.current = state.phase === 'GAME_OVER';
       return;
     }
+
+    // 1b. Multi-room Gateway → Room, Lobby seat joins, and Easter Egg unlock
+    const prevRoom = prevRoomCodeRef.current;
+    const prevTrans = prevTransportRef.current;
+    const roomEntered = shouldFireRoomEnter(prevRoom, prevTrans, roomCode, transport);
+    const roomIdentityChanged =
+      (roomCode !== undefined && prevRoom !== roomCode) ||
+      (transport !== undefined && prevTrans !== transport);
+
+    if (roomEntered) {
+      playSfxCue('ROOM_ENTER', mode, { isPersonal: true });
+    }
+
+    if (roomIdentityChanged) {
+      prevRoomCodeRef.current = roomCode;
+      prevTransportRef.current = transport;
+      prevLobbyPlayerCountRef.current = nextLobbyCount;
+      prevEasterEggActiveRef.current = nextEasterEgg;
+      prevPhaseRef.current = state.phase;
+      prevViewerIdRef.current = viewerPlayerId;
+      prevCanActRef.current = nextCanAct;
+      lastAnnouncementSeqRef.current = nextAnnouncementSeq;
+      lastResultKeyRef.current = nextResultKey;
+      lastLogIdRef.current = nextLatestLogId;
+      prevAuctionRef.current = nextAuction;
+      prevActiveTimerKindRef.current = nextActiveTimerKind;
+      seasonEndFiredForRoundRef.current = state.phase === 'ROUND_SUMMARY' ? state.round : null;
+      gameOverFiredRef.current = state.phase === 'GAME_OVER';
+      firedTicksRef.current.clear();
+      clearPendingAudioTimers();
+      return;
+    }
+
+    if (prevEasterEggActiveRef.current === false && nextEasterEgg === true) {
+      playSfxCue('EASTER_EGG_UNLOCK', mode);
+    }
+
+    if (
+      state.phase === 'LOBBY' &&
+      prevLobbyPlayerCountRef.current !== null &&
+      nextLobbyCount !== null &&
+      nextLobbyCount > prevLobbyPlayerCountRef.current
+    ) {
+      playSfxCue('PLAYER_JOIN', mode);
+    }
+
+    prevRoomCodeRef.current = roomCode;
+    prevTransportRef.current = transport;
+    prevLobbyPlayerCountRef.current = nextLobbyCount;
+    prevEasterEggActiveRef.current = nextEasterEgg;
 
     // 2. Returning to LOBBY resets sequence-based dedupe cleanly (new game starts seq=1)
     if (state.phase === 'LOBBY') {
@@ -248,6 +331,8 @@ export function useGameAudio({
         lastAnnouncementSeqRef.current = null;
         lastResultKeyRef.current = null;
         lastLogIdRef.current = nextLatestLogId;
+        seasonEndFiredForRoundRef.current = null;
+        gameOverFiredRef.current = false;
         firedTicksRef.current.clear();
         clearPendingAudioTimers();
       }
@@ -255,6 +340,7 @@ export function useGameAudio({
       prevViewerIdRef.current = viewerPlayerId;
       prevCanActRef.current = nextCanAct;
       prevAuctionRef.current = nextAuction;
+      prevActiveTimerKindRef.current = nextActiveTimerKind;
       return;
     }
 
@@ -264,6 +350,7 @@ export function useGameAudio({
       prevCanActRef.current = nextCanAct;
       prevAuctionRef.current = nextAuction;
       prevPhaseRef.current = state.phase;
+      prevActiveTimerKindRef.current = nextActiveTimerKind;
       lastAnnouncementSeqRef.current = nextAnnouncementSeq;
       lastResultKeyRef.current = nextResultKey;
       lastLogIdRef.current = nextLatestLogId;
@@ -273,26 +360,74 @@ export function useGameAudio({
     const prevAuction = prevAuctionRef.current;
     const prevCanAct = prevCanActRef.current;
     const prevPhase = prevPhaseRef.current;
+    const prevActiveTimerKind = prevActiveTimerKindRef.current;
+
+    if (
+      state.phase !== 'ROUND_SUMMARY' &&
+      seasonEndFiredForRoundRef.current !== null &&
+      seasonEndFiredForRoundRef.current !== state.round
+    ) {
+      seasonEndFiredForRoundRef.current = null;
+    }
+    if (state.phase !== 'GAME_OVER') {
+      gameOverFiredRef.current = false;
+    }
 
     // 3b. Card snap foley when a painting hits the easel (or Double 2nd card pairs)
     const isAuctionPhase = state.phase.startsWith('AUCTION_');
+    const resultChanged = Boolean(
+      state.lastAuctionResult &&
+        nextResultKey !== null &&
+        nextResultKey !== lastResultKeyRef.current
+    );
+    const enteredHiddenRebid = Boolean(
+      prevAuction?.kind === 'HIDDEN' &&
+        !prevAuction.hasRebid &&
+        nextAuction?.kind === 'HIDDEN' &&
+        nextAuction.hasRebid
+    );
     const cardJustPlayed =
       (prevPhase === 'AWAITING_CARD_PLAY' && (isAuctionPhase || state.phase === 'ROUND_SUMMARY')) ||
-      (prevAuction?.kind === 'DOUBLE_OFFER' && isAuctionPhase && nextAuction?.kind !== 'DOUBLE_OFFER');
+      (prevAuction?.kind === 'DOUBLE_OFFER' && isAuctionPhase && nextAuction?.kind !== 'DOUBLE_OFFER') ||
+      (prevAuction?.kind === 'DOUBLE_OFFER' && state.phase === 'ROUND_SUMMARY' && !resultChanged);
+    const doubleReselected = Boolean(
+      prevAuction?.kind === 'DOUBLE_OFFER' &&
+        state.phase === 'AWAITING_CARD_PLAY' &&
+        !resultChanged
+    );
+
     if (cardJustPlayed) {
       playSfxCue('CARD_PLAYED', mode);
+    } else if (doubleReselected) {
+      const isInitiator = Boolean(viewerPlayerId && prevAuction?.auctioneerId === viewerPlayerId);
+      playSfxCue('PASS', mode, { isPersonal: isInitiator });
     }
 
-    // 4. Announcement beats (suppress BID_WINNER here; lastAuctionResult owns win/no-sale cues)
+    // 4. Announcement beats (suppress BID_WINNER here; suppress overlapping AUCTION_STYLE on tie rebid)
+    let seasonStartAnnouncedThisCycle = false;
+    let auctionStyleAnnouncedThisCycle = false;
+    let seasonEndAnnouncedThisCycle = false;
+    let gameOverAnnouncedThisCycle = false;
     if (
       state.announcement &&
       nextAnnouncementSeq !== null &&
       nextAnnouncementSeq !== lastAnnouncementSeqRef.current
     ) {
       lastAnnouncementSeqRef.current = nextAnnouncementSeq;
-      if (state.announcement.kind !== 'BID_WINNER') {
-        const annKind = state.announcement.kind;
-        const annAuctionType = state.announcement.auctionType;
+      const annKind = state.announcement.kind;
+      const annAuctionType = state.announcement.auctionType;
+      if (annKind === 'SEASON_START') seasonStartAnnouncedThisCycle = true;
+      if (annKind === 'AUCTION_STYLE') auctionStyleAnnouncedThisCycle = true;
+      if (annKind === 'SEASON_END') {
+        seasonEndAnnouncedThisCycle = true;
+        seasonEndFiredForRoundRef.current = state.round;
+      }
+      if (annKind === 'GAME_OVER') {
+        gameOverAnnouncedThisCycle = true;
+        gameOverFiredRef.current = true;
+      }
+
+      if (annKind !== 'BID_WINNER' && !(annKind === 'AUCTION_STYLE' && enteredHiddenRebid)) {
         if (cardJustPlayed && annKind === 'AUCTION_STYLE') {
           const tid = window.setTimeout(() => {
             playAnnouncementChime(annKind, sfxModeRef.current, annAuctionType);
@@ -304,20 +439,68 @@ export function useGameAudio({
       }
     }
 
+    // 4b. Untimed fallback beats (only fire when matching announcement beat did NOT fire this cycle)
+    if (
+      (prevPhase === 'LOBBY' || prevPhase === 'ROUND_SUMMARY') &&
+      state.phase === 'AWAITING_CARD_PLAY' &&
+      !seasonStartAnnouncedThisCycle
+    ) {
+      playSfxCue('SEASON_START', mode);
+    }
+
+    if (cardJustPlayed && isAuctionPhase && !auctionStyleAnnouncedThisCycle) {
+      const styleCueId = getAuctionStyleCueIdForPhase(state.phase);
+      if (styleCueId) {
+        const tid = window.setTimeout(() => {
+          playSfxCue(styleCueId, sfxModeRef.current);
+        }, 90);
+        pendingTimersRef.current.push(tid);
+      }
+    }
+
+    const enteredSummaryDirectly =
+      prevPhase !== 'ROUND_SUMMARY' &&
+      state.phase === 'ROUND_SUMMARY' &&
+      nextActiveTimerKind !== 'BEAT';
+    const dismissedFinalSaleBeatIntoSummary =
+      prevPhase === 'ROUND_SUMMARY' &&
+      state.phase === 'ROUND_SUMMARY' &&
+      prevActiveTimerKind === 'BEAT' &&
+      nextActiveTimerKind !== 'BEAT';
+    if (
+      (enteredSummaryDirectly || dismissedFinalSaleBeatIntoSummary) &&
+      !seasonEndAnnouncedThisCycle &&
+      seasonEndFiredForRoundRef.current !== state.round
+    ) {
+      seasonEndFiredForRoundRef.current = state.round;
+      if (enteredSummaryDirectly && resultChanged) {
+        const delayMs =
+          state.lastAuctionResult?.auctionType === 'HIDDEN'
+            ? BLIND_REVEAL_DELAY_MS + 350
+            : 450;
+        const tid = window.setTimeout(() => {
+          playSfxCue('SEASON_END', sfxModeRef.current);
+        }, delayMs);
+        pendingTimersRef.current.push(tid);
+      } else {
+        playSfxCue('SEASON_END', mode);
+      }
+    }
+
+    if (
+      prevPhase !== 'GAME_OVER' &&
+      state.phase === 'GAME_OVER' &&
+      !gameOverAnnouncedThisCycle &&
+      !gameOverFiredRef.current
+    ) {
+      gameOverFiredRef.current = true;
+      playSfxCue('GAME_OVER', mode);
+    }
+
     // 5. Auction settlement (works identically for timersEnabled true AND false)
     let resultFiredThisCycle = false;
     let viewerWonThisCycle = false;
-    const enteredHiddenRebid = Boolean(
-      prevAuction?.kind === 'HIDDEN' &&
-        !prevAuction.hasRebid &&
-        nextAuction?.kind === 'HIDDEN' &&
-        nextAuction.hasRebid
-    );
-    if (
-      state.lastAuctionResult &&
-      nextResultKey !== null &&
-      nextResultKey !== lastResultKeyRef.current
-    ) {
+    if (resultChanged && state.lastAuctionResult && nextResultKey !== null) {
       lastResultKeyRef.current = nextResultKey;
       resultFiredThisCycle = true;
       const isBlindResult = state.lastAuctionResult.auctionType === 'HIDDEN';
@@ -404,7 +587,16 @@ export function useGameAudio({
           }
         }
       } else if (nextAuction.kind === 'ONCE_AROUND') {
-        if (nextAuction.currentBid > prevAuction.currentBid) {
+        if (
+          viewerPlayerId &&
+          prevAuction.highestBidderId === viewerPlayerId &&
+          nextAuction.highestBidderId !== viewerPlayerId &&
+          nextAuction.currentBid > prevAuction.currentBid
+        ) {
+          outbidFired = true;
+          playSfxCue('OUTBID', mode, { isPersonal: true });
+          triggerHaptic('OUTBID', mode !== 'OFF');
+        } else if (nextAuction.currentBid > prevAuction.currentBid) {
           const isMine = Boolean(viewerPlayerId && nextAuction.highestBidderId === viewerPlayerId);
           playSfxCue('BID_PLACED', mode, { isPersonal: isMine });
         } else if (
@@ -465,7 +657,7 @@ export function useGameAudio({
       } else if (nextAuction.kind === 'FIXED_PRICE') {
         if (prevAuction.fixedSubstep === 'SET_PRICE' && nextAuction.fixedSubstep === 'OFFER_AROUND') {
           const isMine = Boolean(viewerPlayerId && nextAuction.auctioneerId === viewerPlayerId);
-          playSfxCue('BID_PLACED', mode, { isPersonal: isMine });
+          playSfxCue('FIXED_PRICE_SET', mode, { isPersonal: isMine });
         } else if (nextAuction.passedPlayerIds.length > prevAuction.passedPlayerIds.length) {
           const newPassers = nextAuction.passedPlayerIds.filter(
             (id) => !prevAuction.passedPlayerIds.includes(id)
@@ -478,16 +670,37 @@ export function useGameAudio({
       }
     }
 
-    // 8. Unmistakable personal "YOUR TURN" cue (suppress when OUTBID or YOU_WON just fired)
+    // 8. Unmistakable personal "YOUR TURN" cue (suppress when OUTBID or YOU_WON just fired;
+    //    delay slightly when entering a Blind Bid tie rebid so it follows the reveal countdown)
     if (!prevCanAct && nextCanAct && !outbidFired && !viewerWonThisCycle) {
-      playSfxCue('YOUR_TURN', mode, { isPersonal: true });
-      triggerHaptic('YOUR_TURN', mode !== 'OFF');
+      if (enteredHiddenRebid) {
+        const tid = window.setTimeout(() => {
+          if (!canActRef.current) return;
+          const activeMode = sfxModeRef.current;
+          playSfxCue('YOUR_TURN', activeMode, { isPersonal: true });
+          triggerHaptic('YOUR_TURN', activeMode !== 'OFF');
+        }, BLIND_REVEAL_DELAY_MS);
+        pendingTimersRef.current.push(tid);
+      } else {
+        playSfxCue('YOUR_TURN', mode, { isPersonal: true });
+        triggerHaptic('YOUR_TURN', mode !== 'OFF');
+      }
     }
 
     prevPhaseRef.current = state.phase;
     prevCanActRef.current = nextCanAct;
     prevAuctionRef.current = nextAuction;
-  }, [state, prompt, viewerPlayerId]);
+    prevActiveTimerKindRef.current = nextActiveTimerKind;
+  }, [
+    state,
+    prompt,
+    viewerPlayerId,
+    activeTimer?.kind,
+    roomCode,
+    transport,
+    lobbyPlayerCount,
+    easterEggActive,
+  ]);
 
   // 9. Urgent 3-2-1 countdown ticks (personal only when viewer must act; never on BEAT/SEASON_SUMMARY/paused)
   useEffect(() => {

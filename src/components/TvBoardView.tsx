@@ -1,11 +1,13 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import QRCode from 'qrcode';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
+import { SPRINGS, fireSaleConfetti } from '../shared/motion';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
 import { buildRoomJoinUrl } from '../shared/roomCode';
-import { SfxMode } from '../shared/sfxCues';
+import { SfxMode, buildAuctionResultKey } from '../shared/sfxCues';
 import { GameAction, RoomMeta, SanitizedGameState } from '../shared/types';
 import { ViewMode } from '../shared/viewMode';
 import { unlockAudio } from '../hooks/useChime';
@@ -142,6 +144,37 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
       state.lastAuctionResult &&
       state.lastAuctionResult.lotCards.length > 0
   );
+
+  const confettiInitRef = useRef(false);
+  const lastCelebratedKeyRef = useRef<string | null>(null);
+  const currentResultKey =
+    isShowingSaleResult && state.lastAuctionResult
+      ? buildAuctionResultKey(state.lastAuctionResult)
+      : null;
+
+  useEffect(() => {
+    if (!confettiInitRef.current) {
+      confettiInitRef.current = true;
+      lastCelebratedKeyRef.current = currentResultKey;
+      return;
+    }
+    if (state.phase === 'LOBBY') {
+      lastCelebratedKeyRef.current = null;
+      return;
+    }
+    if (!isShowingSaleResult || !state.lastAuctionResult || !currentResultKey) {
+      return;
+    }
+    if (currentResultKey === lastCelebratedKeyRef.current) {
+      return;
+    }
+    const result = state.lastAuctionResult;
+    const isNoSale = result.price === 0 && result.winnerId === result.auctioneerId;
+    lastCelebratedKeyRef.current = currentResultKey;
+    if (!isNoSale) {
+      fireSaleConfetti(artistMap[result.lotCards[0].artist]?.accentColor);
+    }
+  }, [state.phase, isShowingSaleResult, state.lastAuctionResult, currentResultKey, artistMap]);
 
   const tvTopBar = (
     <header className="tv-topbar">
@@ -466,7 +499,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
               const isNoSale = result.price === 0 && result.winnerId === result.auctioneerId;
               return (
                 <section
-                  className={`panel tv-stage-card tv-sold-stage ${isNoSale ? 'is-no-sale' : 'is-sold'}`}
+                  className={`panel tv-stage-card tv-sold-stage ${isNoSale ? 'is-no-sale' : 'is-sold anim-shockwave'}`}
                   style={{ borderLeft: `10px solid ${artist.accentColor}` }}
                 >
                   <div className="tv-stage-eyebrow">
@@ -479,14 +512,30 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                   </div>
 
                   <div className="tv-easel-hero">
-                    <div className="tv-easel-cards">
-                      {result.lotCards.map((c) => (
-                        <PaintingCard key={c.id} card={c} size="large" highlighted />
-                      ))}
+                    <div className="tv-easel-cards" key={result.lotCards.map((c) => c.id).join(',')}>
+                      {result.lotCards.map((c, idx) => {
+                        const isDouble = result.lotCards.length === 2;
+                        return (
+                          <motion.div
+                            key={c.id}
+                            className={isDouble ? 'anim-card-shimmer' : undefined}
+                            style={{ display: 'inline-flex', borderRadius: 18 }}
+                            initial={
+                              isDouble
+                                ? { opacity: 0, x: idx === 0 ? -24 : 24, y: 18, scale: 0.92, rotate: idx === 0 ? -8 : 8 }
+                                : { opacity: 0, y: 26, scale: 0.9, rotate: -3 }
+                            }
+                            animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
+                            transition={SPRINGS.card}
+                          >
+                            <PaintingCard card={c} size="large" highlighted />
+                          </motion.div>
+                        );
+                      })}
                     </div>
 
                     <div className="tv-bid-callout">
-                      <div className="tv-bid-number">
+                      <div className={`tv-bid-number ${isNoSale ? '' : 'anim-gavel-slam'}`}>
                         {isNoSale ? '$0' : `$${result.price}`}
                       </div>
                       <div className="tv-bid-sub">
@@ -631,25 +680,47 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                   </div>
 
                   <div className="tv-easel-hero">
-                    <div className="tv-easel-cards">
-                      {lotCards.map((c) => (
-                        <PaintingCard key={c.id} card={c} size="large" highlighted />
-                      ))}
+                    <div className="tv-easel-cards" key={lotCards.map((c) => c.id).join(',')}>
+                      {lotCards.map((c, idx) => {
+                        const isDouble = lotCards.length === 2;
+                        return (
+                          <motion.div
+                            key={c.id}
+                            className={isDouble || auction.kind === 'DOUBLE_OFFER' ? 'anim-card-shimmer' : undefined}
+                            style={{ display: 'inline-flex', borderRadius: 18 }}
+                            initial={
+                              isDouble
+                                ? { opacity: 0, x: idx === 0 ? -24 : 24, y: 20, scale: 0.9, rotate: idx === 0 ? -8 : 8 }
+                                : { opacity: 0, y: 32, scale: 0.9, rotate: -3 }
+                            }
+                            animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
+                            transition={SPRINGS.card}
+                          >
+                            <PaintingCard card={c} size="large" highlighted />
+                          </motion.div>
+                        );
+                      })}
                     </div>
 
                     <div className="tv-bid-callout">
                       {auction.kind === 'OPEN' && (
                         <>
                           {auction.gavelStage === 1 && (
-                            <span className="badge badge-alert tv-gavel-stamp">{t('arena.goingOnce')}</span>
+                            <span className="badge badge-alert tv-gavel-stamp anim-gavel-once">{t('arena.goingOnce')}</span>
                           )}
                           {auction.gavelStage === 2 && (
-                            <span className="badge badge-alert tv-gavel-stamp">{t('arena.goingTwice')}</span>
+                            <span className="badge badge-alert tv-gavel-stamp anim-gavel-twice">{t('arena.goingTwice')}</span>
                           )}
                           <div className="tv-bid-label">{t('tv.highBidLabel')}</div>
-                          <div className="tv-bid-number">
+                          <motion.div
+                            key={auction.currentBid}
+                            className="tv-bid-number"
+                            initial={{ scale: 1.2, y: -3 }}
+                            animate={{ scale: 1, y: 0 }}
+                            transition={SPRINGS.gavel}
+                          >
                             {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
-                          </div>
+                          </motion.div>
                           <div className="tv-bid-sub">
                             <span className="muted">{t('arena.leader')}</span>
                             {auction.highestBidderId ? renderSup(auction.highestBidderId) : t('arena.noBidsYet')}
@@ -675,7 +746,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                             {auction.turnQueue.map((pid, idx) => (
                               <span
                                 key={pid}
-                                className={`badge ${idx === auction.queueIndex ? 'badge-ink' : ''}`}
+                                className={`badge ${idx === auction.queueIndex ? 'badge-ink anim-spotlight-pulse' : ''}`}
                               >
                                 {renderSup(pid)}
                                 {auction.actions[pid]
@@ -728,7 +799,10 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                       {auction.kind === 'FIXED_PRICE' && (
                         <>
                           <div className="tv-bid-label">{t('tv.fixedPriceLabel')}</div>
-                          <div className="tv-bid-number">
+                          <div
+                            key={auction.substep === 'OFFER_AROUND' ? `price-${auction.price}` : 'set-price'}
+                            className={`tv-bid-number ${auction.substep === 'OFFER_AROUND' ? 'anim-price-stamp' : ''}`}
+                          >
                             {auction.substep === 'SET_PRICE' ? t('tv.setPriceDots') : `$${auction.price}`}
                           </div>
                           <div className="tv-bid-sub">

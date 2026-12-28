@@ -13,6 +13,7 @@ import {
 import {
   BLIND_REVEAL_DELAY_MS,
   resolveUrgentTickCue,
+  ROOM_LOBBY_CUE_IDS,
   SFX_CUES,
   SfxCueId,
   SfxFoleyKind,
@@ -47,6 +48,7 @@ const FLOOR_FOLEY_CUES: readonly SfxCueId[] = [
 const TURN_BIDDING_CUES: readonly SfxCueId[] = [
   'YOUR_TURN',
   'BID_PLACED',
+  'FIXED_PRICE_SET',
   'OUTBID',
   'PASS',
   'BLIND_LOCKED',
@@ -390,6 +392,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
           </div>
         </section>
 
+        {renderCueSection(t('soundboard.sectionRoomLobby'), ROOM_LOBBY_CUE_IDS)}
         {renderCueSection(t('soundboard.sectionFloor'), FLOOR_FOLEY_CUES)}
         {renderCueSection(t('soundboard.sectionTurn'), TURN_BIDDING_CUES)}
         {renderCueSection(t('soundboard.sectionStyles'), STYLE_BEAT_CUES)}

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { useI18n } from '../i18n/I18nContext';
+import { MODAL_POP, SPRINGS } from '../shared/motion';
 import { buildAuctionResultKey } from '../shared/sfxCues';
 import { ArtistId, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PlayerCard } from './PlayerChip';
@@ -133,106 +135,168 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
     };
   }, [activeReveal]);
 
-  if (!activeReveal) return null;
-
-  const artist = artistMap[activeReveal.artistId];
-  const ordered = getClockwisePlayersFromLeft(state.players, activeReveal.auctioneerId);
-  const lotLabel = activeReveal.lotCount > 1 ? `${activeReveal.lotCount}× ${artist.name}` : artist.name;
-  const winner = activeReveal.winnerId
+  const artist = activeReveal ? artistMap[activeReveal.artistId] : null;
+  const ordered = activeReveal
+    ? getClockwisePlayersFromLeft(state.players, activeReveal.auctioneerId)
+    : [];
+  const lotLabel =
+    activeReveal && artist
+      ? activeReveal.lotCount > 1
+        ? `${activeReveal.lotCount}× ${artist.name}`
+        : artist.name
+      : '';
+  const winner = activeReveal?.winnerId
     ? state.players.find((p) => p.id === activeReveal.winnerId)
     : undefined;
   const viewerWon = Boolean(
-    activeReveal.winnerId &&
+    activeReveal?.winnerId &&
       viewerPlayerId &&
       activeReveal.winnerId === viewerPlayerId &&
       activeReveal.maxBid > 0
   );
 
   return (
-    <div
-      className="blind-reveal-backdrop"
-      role="dialog"
-      aria-live="assertive"
-      aria-label={t('blindReveal.aria')}
-      onClick={() => setActiveReveal(null)}
-    >
-      <div
-        className="blind-reveal-card"
-        style={{ borderTop: `8px solid ${artist.accentColor}` }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex-row" style={{ justifyContent: 'space-between', width: '100%' }}>
-          <span className="badge badge-ink">
-            {phase === 'SHAKE'
-              ? t('blindReveal.kickerShake')
-              : activeReveal.isTieRebid
-                ? t('blindReveal.kickerTie')
-                : t('blindReveal.kickerOpen')}
-          </span>
-          <button
-            type="button"
-            className="btn-sm"
-            style={{ minHeight: 28, padding: '2px 10px', fontSize: 11 }}
-            onClick={() => setActiveReveal(null)}
+    <AnimatePresence>
+      {activeReveal && artist && (
+        <motion.div
+          key={activeReveal.key}
+          className="blind-reveal-backdrop"
+          role="dialog"
+          aria-live="assertive"
+          aria-label={t('blindReveal.aria')}
+          onClick={() => setActiveReveal(null)}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+        >
+          <motion.div
+            className="blind-reveal-card"
+            style={{ borderTop: `8px solid ${artist.accentColor}` }}
+            onClick={(e) => e.stopPropagation()}
+            variants={MODAL_POP}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
           >
-            {t('app.close')}
-          </button>
-        </div>
-
-        <div className={`blind-reveal-fist ${phase === 'SHAKE' ? 'is-shaking' : ''}`} aria-hidden="true">
-          {phase === 'SHAKE' ? '✊' : '✋'}
-        </div>
-
-        <div className="blind-reveal-title">
-          {phase === 'SHAKE'
-            ? t('blindReveal.countdown')
-            : activeReveal.isTieRebid
-              ? t('blindReveal.tieAt', { amount: activeReveal.maxBid })
-              : activeReveal.maxBid === 0
-                ? t('blindReveal.noBids')
-                : viewerWon
-                  ? t('blindReveal.youWon', { amount: activeReveal.maxBid })
-                  : winner
-                    ? t('blindReveal.sold', { amount: activeReveal.maxBid })
-                    : t('blindReveal.revealed')}
-        </div>
-
-        <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
-          <span className="color-pip" style={{ background: artist.accentColor, marginRight: 5 }} />
-          <strong>{lotLabel}</strong> · {t('blindReveal.clockwiseFromSeller')}
-        </div>
-
-        <div className="blind-reveal-grid">
-          {ordered.map((p) => {
-            const bid = activeReveal.bids[p.id] ?? 0;
-            const isWinner = phase === 'OPEN' && p.id === activeReveal.winnerId;
-            const isTied = phase === 'OPEN' && activeReveal.tiedPlayerIds.includes(p.id);
-            const highlight = isWinner || isTied;
-            return (
-              <div
-                key={p.id}
-                className={`blind-reveal-row ${highlight ? 'is-winner' : ''} ${phase === 'OPEN' ? 'is-open' : ''}`}
+            <div className="flex-row" style={{ justifyContent: 'space-between', width: '100%' }}>
+              <span className="badge badge-ink">
+                {phase === 'SHAKE'
+                  ? t('blindReveal.kickerShake')
+                  : activeReveal.isTieRebid
+                    ? t('blindReveal.kickerTie')
+                    : t('blindReveal.kickerOpen')}
+              </span>
+              <button
+                type="button"
+                className="btn-sm"
+                style={{ minHeight: 28, padding: '2px 10px', fontSize: 11 }}
+                onClick={() => setActiveReveal(null)}
               >
-                <PlayerCard joinOrder={p.joinOrder} name={p.name} active={highlight} />
-                <span className="blind-reveal-amount">
-                  {phase === 'SHAKE' ? '?' : `$${bid}`}
-                </span>
-              </div>
-            );
-          })}
-        </div>
+                {t('app.close')}
+              </button>
+            </div>
 
-        {phase === 'OPEN' && activeReveal.overpayBy > 0 && (
-          <div className="badge badge-accent" style={{ marginTop: 8 }}>
-            {t('blindReveal.overpaid', { amount: activeReveal.overpayBy })}
-          </div>
-        )}
-        {phase === 'OPEN' && activeReveal.isTieRebid && (
-          <div className="badge badge-alert" style={{ marginTop: 8 }}>
-            {t('blindReveal.rebidStarts', { amount: activeReveal.maxBid + 1 })}
-          </div>
-        )}
-      </div>
-    </div>
+            <motion.div
+              key={phase}
+              className={`blind-reveal-fist ${phase === 'SHAKE' ? 'is-shaking' : ''}`}
+              aria-hidden="true"
+              initial={
+                phase === 'OPEN'
+                  ? { scale: 0.62, rotateY: 110, opacity: 0.45 }
+                  : { scale: 0.85, opacity: 0 }
+              }
+              animate={{ scale: 1, rotateY: 0, opacity: 1 }}
+              transition={SPRINGS.gavel}
+            >
+              {phase === 'SHAKE' ? '✊' : '✋'}
+            </motion.div>
+
+            <motion.div
+              key={`title-${phase}`}
+              className="blind-reveal-title"
+              initial={{ opacity: 0, y: 6, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={SPRINGS.snappy}
+            >
+              {phase === 'SHAKE'
+                ? t('blindReveal.countdown')
+                : activeReveal.isTieRebid
+                  ? t('blindReveal.tieAt', { amount: activeReveal.maxBid })
+                  : activeReveal.maxBid === 0
+                    ? t('blindReveal.noBids')
+                    : viewerWon
+                      ? t('blindReveal.youWon', { amount: activeReveal.maxBid })
+                      : winner
+                        ? t('blindReveal.sold', { amount: activeReveal.maxBid })
+                        : t('blindReveal.revealed')}
+            </motion.div>
+
+            <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
+              <span className="color-pip" style={{ background: artist.accentColor, marginRight: 5 }} />
+              <strong>{lotLabel}</strong> · {t('blindReveal.clockwiseFromSeller')}
+            </div>
+
+            <div className="blind-reveal-grid">
+              {ordered.map((p, idx) => {
+                const bid = activeReveal.bids[p.id] ?? 0;
+                const isWinner = phase === 'OPEN' && p.id === activeReveal.winnerId;
+                const isTied = phase === 'OPEN' && activeReveal.tiedPlayerIds.includes(p.id);
+                const highlight = isWinner || isTied;
+                return (
+                  <motion.div
+                    key={`${p.id}-${phase}`}
+                    className={`blind-reveal-row ${highlight ? 'is-winner' : ''} ${phase === 'OPEN' ? 'is-open' : ''}`}
+                    initial={
+                      phase === 'OPEN'
+                        ? { opacity: 0, y: 10, scale: 0.93 }
+                        : { opacity: 1, y: 0, scale: 1 }
+                    }
+                    animate={{
+                      opacity: 1,
+                      y: 0,
+                      scale: highlight ? 1.03 : 1,
+                    }}
+                    transition={
+                      phase === 'OPEN'
+                        ? { ...SPRINGS.snappy, delay: idx * 0.08 }
+                        : { duration: 0.15 }
+                    }
+                  >
+                    <PlayerCard joinOrder={p.joinOrder} name={p.name} active={highlight} />
+                    <span className="blind-reveal-amount">
+                      {phase === 'SHAKE' ? '?' : `$${bid}`}
+                    </span>
+                  </motion.div>
+                );
+              })}
+            </div>
+
+            {phase === 'OPEN' && activeReveal.overpayBy > 0 && (
+              <motion.div
+                className="badge badge-accent"
+                style={{ marginTop: 8 }}
+                initial={{ opacity: 0, scale: 0.88, y: 6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ ...SPRINGS.snappy, delay: ordered.length * 0.08 }}
+              >
+                {t('blindReveal.overpaid', { amount: activeReveal.overpayBy })}
+              </motion.div>
+            )}
+            {phase === 'OPEN' && activeReveal.isTieRebid && (
+              <motion.div
+                className="badge badge-alert"
+                style={{ marginTop: 8 }}
+                initial={{ opacity: 0, scale: 0.88, y: 6 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ ...SPRINGS.snappy, delay: ordered.length * 0.08 }}
+              >
+                {t('blindReveal.rebidStarts', { amount: activeReveal.maxBid + 1 })}
+              </motion.div>
+            )}
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 };

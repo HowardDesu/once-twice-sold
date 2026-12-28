@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { groupArtByArtist, parseArtPackJson, serializeArtPack } from '../shared/artPackIO';
 import { ART_PACKS } from '../shared/constants';
+import { LIST_ITEM_SPRING, SPRINGS } from '../shared/motion';
 import { buildRoomJoinUrl } from '../shared/roomCode';
 import { ArtistId, ArtPackId, GameConfig, RoomMeta } from '../shared/types';
 import { resizeImageToDataUrl } from '../hooks/imageResize';
@@ -259,7 +261,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
   return (
     <div className="lobby-page">
-      <div className="lobby-card">
+      <motion.div
+        className="lobby-card"
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={SPRINGS.card}
+      >
         <div className="lobby-head">
           <div className="lobby-head-title">
             <h1 className="lobby-title">
@@ -327,55 +334,65 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           ))}
         </div>
 
-        {room.easterEgg?.active && (
-          <div className="easter-egg-banner" role="status">
-            <div className="easter-egg-banner-main">
-              <span className="badge badge-accent">{room.easterEgg.badge}</span>
-              <span className="easter-egg-banner-label">{room.easterEgg.label}</span>
-            </div>
-            <div className="easter-egg-banner-actions">
-              {room.easterEgg.photoPackStatus === 'LOADING' && (
-                <span className="badge">{t('easterEgg.photosLoading')}</span>
-              )}
-              {room.easterEgg.photoPackStatus === 'LOADED' && (
-                <>
-                  <span className="badge badge-ink">
-                    {t('easterEgg.photosLoaded', { count: room.easterEgg.photoPackCount ?? 0 })}
-                  </span>
-                  <span
-                    className={`badge ${matchedArtistCount === artists.length ? 'badge-ink' : 'badge-alert'}`}
+        <AnimatePresence initial={false}>
+          {room.easterEgg?.active && (
+            <motion.div
+              key="easter-egg-banner"
+              className="easter-egg-banner"
+              role="status"
+              initial={{ opacity: 0, scale: 0.9, y: -10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: -6 }}
+              transition={SPRINGS.gavel}
+            >
+              <div className="easter-egg-banner-main">
+                <span className="badge badge-accent">{room.easterEgg.badge}</span>
+                <span className="easter-egg-banner-label">{room.easterEgg.label}</span>
+              </div>
+              <div className="easter-egg-banner-actions">
+                {room.easterEgg.photoPackStatus === 'LOADING' && (
+                  <span className="badge">{t('easterEgg.photosLoading')}</span>
+                )}
+                {room.easterEgg.photoPackStatus === 'LOADED' && (
+                  <>
+                    <span className="badge badge-ink">
+                      {t('easterEgg.photosLoaded', { count: room.easterEgg.photoPackCount ?? 0 })}
+                    </span>
+                    <span
+                      className={`badge ${matchedArtistCount === artists.length ? 'badge-ink' : 'badge-alert'}`}
+                    >
+                      {matchedArtistCount === artists.length
+                        ? t('easterEgg.artistsMatched', {
+                            matched: matchedArtistCount,
+                            total: artists.length,
+                          })
+                        : t('easterEgg.artistsMatchedWarn', {
+                            matched: matchedArtistCount,
+                            total: artists.length,
+                          })}
+                    </span>
+                  </>
+                )}
+                {room.easterEgg.photoPackStatus === 'ERROR' && (
+                  <span className="badge badge-alert">{t('easterEgg.photosError')}</span>
+                )}
+                {isHost && room.easterEgg.hasPhotoPackUrl && onReloadEasterEggArt && (
+                  <button
+                    type="button"
+                    className="btn-sm"
+                    disabled={room.easterEgg.photoPackStatus === 'LOADING'}
+                    onClick={() => {
+                      unlockAudio();
+                      onReloadEasterEggArt();
+                    }}
                   >
-                    {matchedArtistCount === artists.length
-                      ? t('easterEgg.artistsMatched', {
-                          matched: matchedArtistCount,
-                          total: artists.length,
-                        })
-                      : t('easterEgg.artistsMatchedWarn', {
-                          matched: matchedArtistCount,
-                          total: artists.length,
-                        })}
-                  </span>
-                </>
-              )}
-              {room.easterEgg.photoPackStatus === 'ERROR' && (
-                <span className="badge badge-alert">{t('easterEgg.photosError')}</span>
-              )}
-              {isHost && room.easterEgg.hasPhotoPackUrl && onReloadEasterEggArt && (
-                <button
-                  type="button"
-                  className="btn-sm"
-                  disabled={room.easterEgg.photoPackStatus === 'LOADING'}
-                  onClick={() => {
-                    unlockAudio();
-                    onReloadEasterEggArt();
-                  }}
-                >
-                  {t('easterEgg.reloadPhotos')}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
+                    {t('easterEgg.reloadPhotos')}
+                  </button>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {transport === 'ONLINE' && roomCode && (
           <div className="room-code-banner">
@@ -501,99 +518,118 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </div>
         )}
         <div className="roster-list">
-          {room.players.length === 0 ? (
-            <div className="roster-item muted" style={{ justifyContent: 'center' }}>
-              {t('lobby.noCollectors')}
-            </div>
-          ) : (
-            room.players.map((p, idx) => {
-              const swapWith = (targetIdx: number) => {
-                if (targetIdx < 0 || targetIdx >= room.players.length) return;
-                const ids = room.players.map((pl) => pl.id);
-                [ids[idx], ids[targetIdx]] = [ids[targetIdx], ids[idx]];
-                onReorderPlayers(ids);
-              };
-              return (
-                <div key={p.id} className="roster-item">
-                  <div className="flex-row" style={{ gap: 6 }}>
-                    {idx === 0 && (
-                      <span className="badge badge-accent" title={t('lobby.opensSeason1Title')}>
-                        {t('app.first')}
-                      </span>
-                    )}
-                    <PlayerCard joinOrder={p.joinOrder} name={p.name} />
-                    {p.id === playerId && <span className="badge badge-ink">{t('app.you')}</span>}
-                    {p.isHost && <span className="badge badge-accent">{t('app.host')}</span>}
-                    {p.isTestPlayer && <span className="badge">{t('app.bot')}</span>}
-                    {!p.connected && <span className="badge badge-alert">{t('app.offline')}</span>}
-                  </div>
-                  {isHost && (
-                    <div className="roster-order-btns">
-                      {room.players.length >= 2 && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn-sm"
-                            style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
-                            disabled={idx === 0}
-                            title={t('lobby.moveEarlierTitle')}
-                            aria-label={t('lobby.moveUpAria', { name: p.name })}
-                            onClick={() => swapWith(idx - 1)}
-                          >
-                            ▲
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-sm"
-                            style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
-                            disabled={idx === room.players.length - 1}
-                            title={t('lobby.moveLaterTitle')}
-                            aria-label={t('lobby.moveDownAria', { name: p.name })}
-                            onClick={() => swapWith(idx + 1)}
-                          >
-                            ▼
-                          </button>
-                        </>
+          <AnimatePresence mode="popLayout" initial={false}>
+            {room.players.length === 0 ? (
+              <motion.div
+                key="roster-empty"
+                className="roster-item muted"
+                style={{ justifyContent: 'center' }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+              >
+                {t('lobby.noCollectors')}
+              </motion.div>
+            ) : (
+              room.players.map((p, idx) => {
+                const swapWith = (targetIdx: number) => {
+                  if (targetIdx < 0 || targetIdx >= room.players.length) return;
+                  const ids = room.players.map((pl) => pl.id);
+                  [ids[idx], ids[targetIdx]] = [ids[targetIdx], ids[idx]];
+                  onReorderPlayers(ids);
+                };
+                return (
+                  <motion.div
+                    key={p.id}
+                    layout="position"
+                    variants={LIST_ITEM_SPRING}
+                    initial="hidden"
+                    animate="visible"
+                    exit="exit"
+                    transition={{ layout: SPRINGS.snappy }}
+                    className="roster-item"
+                  >
+                    <div className="flex-row" style={{ gap: 6 }}>
+                      {idx === 0 && (
+                        <span className="badge badge-accent" title={t('lobby.opensSeason1Title')}>
+                          {t('app.first')}
+                        </span>
                       )}
-                      {isHost &&
-                        transport === 'ONLINE' &&
-                        !p.isTestPlayer &&
-                        !p.isHost &&
-                        p.connected && (
-                          <button
-                            type="button"
-                            className="btn-sm"
-                            style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
-                            title={t('lobby.makeHostTitle', { name: p.name })}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  t('lobby.confirmTransferHost', {
-                                    joinOrder: p.joinOrder,
-                                    name: p.name,
-                                  })
-                                )
-                              ) {
-                                onTransferHost(p.id);
-                              }
-                            }}
-                          >
-                            {t('lobby.makeHost')}
-                          </button>
-                        )}
-                      <button
-                        type="button"
-                        className="btn-sm btn-danger"
-                        onClick={() => onRemovePlayer(p.id)}
-                      >
-                        {t('lobby.remove')}
-                      </button>
+                      <PlayerCard joinOrder={p.joinOrder} name={p.name} />
+                      {p.id === playerId && <span className="badge badge-ink">{t('app.you')}</span>}
+                      {p.isHost && <span className="badge badge-accent">{t('app.host')}</span>}
+                      {p.isTestPlayer && <span className="badge">{t('app.bot')}</span>}
+                      {!p.connected && <span className="badge badge-alert">{t('app.offline')}</span>}
                     </div>
-                  )}
-                </div>
-              );
-            })
-          )}
+                    {isHost && (
+                      <div className="roster-order-btns">
+                        {room.players.length >= 2 && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn-sm"
+                              style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
+                              disabled={idx === 0}
+                              title={t('lobby.moveEarlierTitle')}
+                              aria-label={t('lobby.moveUpAria', { name: p.name })}
+                              onClick={() => swapWith(idx - 1)}
+                            >
+                              ▲
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-sm"
+                              style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
+                              disabled={idx === room.players.length - 1}
+                              title={t('lobby.moveLaterTitle')}
+                              aria-label={t('lobby.moveDownAria', { name: p.name })}
+                              onClick={() => swapWith(idx + 1)}
+                            >
+                              ▼
+                            </button>
+                          </>
+                        )}
+                        {isHost &&
+                          transport === 'ONLINE' &&
+                          !p.isTestPlayer &&
+                          !p.isHost &&
+                          p.connected && (
+                            <button
+                              type="button"
+                              className="btn-sm"
+                              style={{ minHeight: 28, padding: '2px 7px', fontSize: 11 }}
+                              title={t('lobby.makeHostTitle', { name: p.name })}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    t('lobby.confirmTransferHost', {
+                                      joinOrder: p.joinOrder,
+                                      name: p.name,
+                                    })
+                                  )
+                                ) {
+                                  onTransferHost(p.id);
+                                }
+                              }}
+                            >
+                              {t('lobby.makeHost')}
+                            </button>
+                          )}
+                        <button
+                          type="button"
+                          className="btn-sm btn-danger"
+                          onClick={() => onRemovePlayer(p.id)}
+                        >
+                          {t('lobby.remove')}
+                        </button>
+                      </div>
+                    )}
+                  </motion.div>
+                );
+              })
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Mode & Host PIN triggers */}
@@ -913,11 +949,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 {dynamicArtDistributionNote}
               </div>
               <div className="art-artist-pills" role="tablist" aria-label={t('lobby.assignUploadsTo')}>
-                <button
+                <motion.button
                   type="button"
                   role="tab"
                   aria-selected={artArtist === 'ALL'}
                   className={`art-artist-pill ${artArtist === 'ALL' ? 'active' : ''}`}
+                  whileTap={{ scale: 0.96 }}
+                  transition={SPRINGS.snappy}
                   onClick={() => setArtArtist('ALL')}
                 >
                   <span>{t('lobby.allArtPill', { count: room.customArtCount })}</span>
@@ -926,18 +964,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       {t('lobby.autoPoolCount', { count: unassignedArtCount })}
                     </span>
                   )}
-                </button>
+                </motion.button>
                 {artists.map((a) => {
                   const count = artCountsByArtist[a.id];
                   const full = count >= a.baseCount;
                   const active = artArtist === a.id;
                   return (
-                    <button
+                    <motion.button
                       key={a.id}
                       type="button"
                       role="tab"
                       aria-selected={active}
                       className={`art-artist-pill ${active ? 'active' : ''} ${full ? 'is-full' : ''}`}
+                      whileTap={{ scale: 0.96 }}
+                      transition={SPRINGS.snappy}
                       onClick={() => setArtArtist(a.id)}
                       style={active ? { borderColor: a.accentColor } : undefined}
                     >
@@ -951,7 +991,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                         {count}/{a.baseCount}
                         {full ? ' ✓' : ''}
                       </span>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -1045,21 +1085,23 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               ) : null}
             </div>
 
-            <button
+            <motion.button
               type="button"
               className="btn-primary"
               style={{ width: '100%' }}
               disabled={!canStart}
+              whileTap={canStart ? { scale: 0.96 } : undefined}
+              transition={SPRINGS.snappy}
               onClick={() => {
                 unlockAudio();
                 onStartGame();
               }}
             >
               {t('lobby.startGame', { count: room.players.length })}
-            </button>
+            </motion.button>
           </div>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 };

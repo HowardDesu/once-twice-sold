@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { getCumulativeArtistValue } from '../shared/engine';
+import { EASE_OUT_EXPO, SPRINGS } from '../shared/motion';
 import { ActionPrompt } from '../shared/prompts';
 import { ArtistId, GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
@@ -164,67 +166,74 @@ export const HandPanel: React.FC<HandPanelProps> = ({
         </div>
       )}
 
-      {selectedCard && selectedArtist && selectedAuction && (
-        <div
-          className={`hand-confirm-bar ${isSeasonEnding ? 'is-danger' : ''}`}
-          role="region"
-          aria-label={t('hand.confirmAria')}
-        >
-          <div className="flex-row" style={{ justifyContent: 'space-between', gap: 6 }}>
-            <div className="flex-row" style={{ gap: 6 }}>
-              <span className="color-pip" style={{ background: selectedArtist.accentColor }} />
-              <strong>{selectedArtist.name}</strong>
-              <span className="muted" style={{ fontSize: 12 }}>
-                {selectedCard.title}
-              </span>
-              <span className="badge badge-ink">
-                {selectedAuction.symbol} {selectedAuction.name}
-              </span>
+      <AnimatePresence initial={false}>
+        {selectedCard && selectedArtist && selectedAuction && (
+          <motion.div
+            key={selectedCard.id}
+            className={`hand-confirm-bar ${isSeasonEnding ? 'is-danger' : ''}`}
+            role="region"
+            aria-label={t('hand.confirmAria')}
+            initial={{ opacity: 0, y: -10, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.98, transition: { duration: 0.14, ease: EASE_OUT_EXPO } }}
+            transition={SPRINGS.snappy}
+          >
+            <div className="flex-row" style={{ justifyContent: 'space-between', gap: 6 }}>
+              <div className="flex-row" style={{ gap: 6 }}>
+                <span className="color-pip" style={{ background: selectedArtist.accentColor }} />
+                <strong>{selectedArtist.name}</strong>
+                <span className="muted" style={{ fontSize: 12 }}>
+                  {selectedCard.title}
+                </span>
+                <span className="badge badge-ink">
+                  {selectedAuction.symbol} {selectedAuction.name}
+                </span>
+              </div>
+              {isSeasonEnding && (
+                <span className="badge badge-alert">{t('hand.endsSeasonWarn')}</span>
+              )}
             </div>
-            {isSeasonEnding && (
-              <span className="badge badge-alert">{t('hand.endsSeasonWarn')}</span>
+            <div style={{ fontSize: 12 }}>{selectedAuction.hint}</div>
+            {isLowCashFixedPrice && (
+              <div className="hand-confirm-warn" role="alert">
+                {cashHidden
+                  ? t('hand.lowCashHidden')
+                  : activePlayer.cash === 0
+                    ? t('hand.lowCashZero')
+                    : t('hand.lowCashAmt', { cash: activePlayer.cash ?? 0 })}
+              </div>
             )}
-          </div>
-          <div style={{ fontSize: 12 }}>{selectedAuction.hint}</div>
-          {isLowCashFixedPrice && (
-            <div className="hand-confirm-warn" role="alert">
-              {cashHidden
-                ? t('hand.lowCashHidden')
-                : activePlayer.cash === 0
-                  ? t('hand.lowCashZero')
-                  : t('hand.lowCashAmt', { cash: activePlayer.cash ?? 0 })}
+            <div className="muted" style={{ fontSize: 11 }}>
+              {t('hand.metaLine', {
+                count: selectedArtistCount,
+                limit,
+                value: selectedArtistValue,
+              })}
+              {isSeasonEnding && isMyDoubleOffer ? t('hand.neitherDoubleSold') : ''}
             </div>
-          )}
-          <div className="muted" style={{ fontSize: 11 }}>
-            {t('hand.metaLine', {
-              count: selectedArtistCount,
-              limit,
-              value: selectedArtistValue,
-            })}
-            {isSeasonEnding && isMyDoubleOffer ? t('hand.neitherDoubleSold') : ''}
-          </div>
-          <div className="flex-row" style={{ gap: 8 }}>
-            <button
-              type="button"
-              className={isSeasonEnding ? 'btn-sm btn-danger' : 'btn-sm btn-primary'}
-              onClick={handleConfirmPlay}
-            >
-              {isMyDoubleOffer
-                ? t('hand.pairTakeOver')
-                : isSeasonEnding
-                  ? t('hand.endSeasonBtn')
-                  : t('hand.playCard')}
-            </button>
-            <button
-              type="button"
-              className="btn-sm"
-              onClick={() => setSelectedCardId(null)}
-            >
-              {t('app.cancel')}
-            </button>
-          </div>
-        </div>
-      )}
+            <div className="flex-row" style={{ gap: 8 }}>
+              <button
+                type="button"
+                className={isSeasonEnding ? 'btn-sm btn-danger' : 'btn-sm btn-primary'}
+                onClick={handleConfirmPlay}
+              >
+                {isMyDoubleOffer
+                  ? t('hand.pairTakeOver')
+                  : isSeasonEnding
+                    ? t('hand.endSeasonBtn')
+                    : t('hand.playCard')}
+              </button>
+              <button
+                type="button"
+                className="btn-sm"
+                onClick={() => setSelectedCardId(null)}
+              >
+                {t('app.cancel')}
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {isHandHidden ? (
         <div className="muted" style={{ padding: '14px 4px' }}>
@@ -236,29 +245,41 @@ export const HandPanel: React.FC<HandPanelProps> = ({
         </div>
       ) : (
         <div className="hand-grid">
-          {sortedHand.map((card) => {
-            const eligibleForDouble = Boolean(
-              isMyDoubleOffer &&
-                doubleAuction &&
-                card.artist === doubleAuction.firstCard.artist &&
-                card.auctionType !== 'DOUBLE'
-            );
-            const interactive = isMyCardPlayTurn || eligibleForDouble;
-            const dimmed =
-              isLockedCardPlay || isWaitingDouble || (isMyDoubleOffer && !eligibleForDouble);
-            const handleSelect = () => {
-              setSelectedCardId((prev) => (prev === card.id ? null : card.id));
-            };
-            return (
-              <PaintingCard
-                key={card.id}
-                card={card}
-                onClick={interactive ? handleSelect : undefined}
-                dimmed={dimmed}
-                highlighted={eligibleForDouble || card.id === selectedCardId}
-              />
-            );
-          })}
+          <AnimatePresence mode="popLayout" initial={false}>
+            {sortedHand.map((card) => {
+              const eligibleForDouble = Boolean(
+                isMyDoubleOffer &&
+                  doubleAuction &&
+                  card.artist === doubleAuction.firstCard.artist &&
+                  card.auctionType !== 'DOUBLE'
+              );
+              const interactive = isMyCardPlayTurn || eligibleForDouble;
+              const dimmed =
+                isLockedCardPlay || isWaitingDouble || (isMyDoubleOffer && !eligibleForDouble);
+              const handleSelect = () => {
+                setSelectedCardId((prev) => (prev === card.id ? null : card.id));
+              };
+              return (
+                <motion.div
+                  key={card.id}
+                  layout
+                  className={eligibleForDouble ? 'anim-card-shimmer' : undefined}
+                  style={{ display: 'inline-flex', borderRadius: 'var(--card-radius)' }}
+                  initial={{ opacity: 0, y: 16, scale: 0.9 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -10, scale: 0.86, transition: { duration: 0.16, ease: EASE_OUT_EXPO } }}
+                  transition={SPRINGS.card}
+                >
+                  <PaintingCard
+                    card={card}
+                    onClick={interactive ? handleSelect : undefined}
+                    dimmed={dimmed}
+                    highlighted={eligibleForDouble || card.id === selectedCardId}
+                  />
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
         </div>
       )}
     </section>

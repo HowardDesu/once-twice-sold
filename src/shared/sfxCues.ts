@@ -43,6 +43,10 @@ export type SfxCueId =
   | 'CARD_PLAYED'
   | 'BLIND_REVEAL'
   | 'GAVEL_CALL'
+  | 'FIXED_PRICE_SET'
+  | 'ROOM_ENTER'
+  | 'PLAYER_JOIN'
+  | 'EASTER_EGG_UNLOCK'
   | 'MODE_CONFIRM';
 
 export interface SfxCueSpec {
@@ -97,6 +101,12 @@ export const FOLEY_CUE_IDS: readonly SfxCueId[] = [
   'CARD_PLAYED',
   'BLIND_REVEAL',
   'GAVEL_CALL',
+];
+
+export const ROOM_LOBBY_CUE_IDS: readonly SfxCueId[] = [
+  'ROOM_ENTER',
+  'PLAYER_JOIN',
+  'EASTER_EGG_UNLOCK',
 ];
 
 export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
@@ -402,6 +412,49 @@ export const SFX_CUES: Record<SfxCueId, SfxCueSpec> = {
     ],
     foley: [{ kind: 'GAVEL_BANG', offsetMs: 0, peakGain: 0.14 }],
   },
+  FIXED_PRICE_SET: {
+    id: 'FIXED_PRICE_SET',
+    label: 'Fixed Price Locked',
+    scope: 'ROOM',
+    cooldownMs: 320,
+    tones: [
+      { freq: 784.0, offsetMs: 0, durationMs: 65, wave: 'triangle', peakGain: 0.08, attackMs: 8 },
+      { freq: 1174.7, offsetMs: 70, durationMs: 165, wave: 'sine', peakGain: 0.095, attackMs: 8 },
+    ],
+  },
+
+  // --- Room, Lobby & Easter Egg cues ---
+  ROOM_ENTER: {
+    id: 'ROOM_ENTER',
+    label: 'Room Enter',
+    scope: 'PERSONAL',
+    cooldownMs: 450,
+    tones: [
+      { freq: 349.2, offsetMs: 0, durationMs: 140, wave: 'sine', peakGain: 0.09, attackMs: 16 },
+      { freq: 523.3, offsetMs: 110, durationMs: 260, wave: 'sine', peakGain: 0.10, attackMs: 18 },
+    ],
+  },
+  PLAYER_JOIN: {
+    id: 'PLAYER_JOIN',
+    label: 'Collector Seated',
+    scope: 'ROOM',
+    cooldownMs: 450,
+    tones: [
+      { freq: 493.9, offsetMs: 0, durationMs: 70, wave: 'sine', peakGain: 0.065, attackMs: 12 },
+      { freq: 659.3, offsetMs: 65, durationMs: 110, wave: 'sine', peakGain: 0.075, attackMs: 12 },
+    ],
+  },
+  EASTER_EGG_UNLOCK: {
+    id: 'EASTER_EGG_UNLOCK',
+    label: 'Easter Egg Unlocked',
+    scope: 'ROOM',
+    cooldownMs: 900,
+    tones: [
+      { freq: 587.3, offsetMs: 0, durationMs: 100, wave: 'triangle', peakGain: 0.10, attackMs: 10 },
+      { freq: 740.0, offsetMs: 95, durationMs: 110, wave: 'triangle', peakGain: 0.11, attackMs: 10 },
+      { freq: 880.0, offsetMs: 190, durationMs: 280, wave: 'sine', peakGain: 0.12, attackMs: 12 },
+    ],
+  },
 
   // --- UI confirmation ping ---
   MODE_CONFIRM: {
@@ -564,4 +617,45 @@ export function isTimeoutLogText(text: string): boolean {
 export function buildAuctionResultKey(result: AuctionResult): string {
   const cardIds = result.lotCards.map((c) => c.id).join(',');
   return `${result.round}:${result.auctioneerId}:${result.winnerId}:${result.price}:${cardIds}`;
+}
+
+export function getAuctionStyleCueIdForPhase(phase: string): SfxCueId | null {
+  switch (phase) {
+    case 'AUCTION_OPEN':
+      return 'AUCTION_OPEN';
+    case 'AUCTION_HIDDEN':
+      return 'AUCTION_HIDDEN';
+    case 'AUCTION_ONCE_AROUND':
+      return 'AUCTION_ONCE_AROUND';
+    case 'AUCTION_FIXED_PRICE':
+      return 'AUCTION_FIXED_PRICE';
+    case 'AUCTION_DOUBLE_OFFER':
+      return 'AUCTION_DOUBLE';
+    default:
+      return null;
+  }
+}
+
+export function shouldFireRoomEnter(
+  prevRoomCode: string | null | undefined,
+  prevTransport: 'ONLINE' | 'OFFLINE' | undefined,
+  nextRoomCode: string | null | undefined,
+  nextTransport: 'ONLINE' | 'OFFLINE' | undefined
+): boolean {
+  if (prevTransport === 'ONLINE' && nextTransport === 'OFFLINE') {
+    return true;
+  }
+  if (nextTransport === 'OFFLINE') {
+    return false;
+  }
+  if (typeof nextRoomCode !== 'string' || nextRoomCode.trim().length === 0) {
+    return false;
+  }
+  if (prevRoomCode === null || prevRoomCode === '') {
+    return true;
+  }
+  if (typeof prevRoomCode === 'string' && prevRoomCode !== nextRoomCode) {
+    return true;
+  }
+  return false;
 }

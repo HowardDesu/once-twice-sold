@@ -1,11 +1,58 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { useI18n } from '../i18n/I18nContext';
 import { computeGameAwards, formatShareableRecap } from '../shared/gameAwards';
+import { MODAL_POP, SPRINGS, fireGameOverConfetti, prefersReducedMotion } from '../shared/motion';
 import { SanitizedGameState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
 import { PlayerCard, PlayerSup } from './PlayerChip';
 import { TimerBar } from './TimerBar';
+
+const AnimatedCashRollup: React.FC<{ value: number; prefix?: string; delayMs?: number }> = ({
+  value,
+  prefix = '',
+  delayMs = 0,
+}) => {
+  const [display, setDisplay] = React.useState<number>(() =>
+    prefersReducedMotion() || value === 0 ? value : 0
+  );
+
+  React.useEffect(() => {
+    if (prefersReducedMotion() || value === 0) {
+      setDisplay(value);
+      return;
+    }
+
+    let rafId: number | null = null;
+    let startTime: number | null = null;
+    const duration = 680;
+    const timeoutId = window.setTimeout(() => {
+      const tick = (now: number) => {
+        if (startTime === null) startTime = now;
+        const t = Math.min(1, (now - startTime) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        setDisplay(Math.round(value * eased));
+        if (t < 1) {
+          rafId = window.requestAnimationFrame(tick);
+        }
+      };
+      rafId = window.requestAnimationFrame(tick);
+    }, delayMs);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [value, delayMs]);
+
+  return (
+    <>
+      {prefix}
+      {display}
+    </>
+  );
+};
 
 interface RoundSummaryModalProps {
   state: SanitizedGameState;
@@ -29,6 +76,18 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   const { artists, artistMap } = useArtists();
   const [copiedRecap, setCopiedRecap] = React.useState(false);
   const copyTimerRef = React.useRef<number | null>(null);
+  const prevPhaseRef = React.useRef<SanitizedGameState['phase'] | null>(null);
+
+  React.useEffect(() => {
+    if (prevPhaseRef.current === null) {
+      prevPhaseRef.current = state.phase;
+      return;
+    }
+    if (state.phase === 'GAME_OVER' && prevPhaseRef.current !== 'GAME_OVER') {
+      fireGameOverConfetti();
+    }
+    prevPhaseRef.current = state.phase;
+  }, [state.phase]);
 
   React.useEffect(() => {
     return () => {
@@ -96,8 +155,18 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
       : undefined;
 
     return (
-      <div className="modal-backdrop">
-        <div className="modal-card">
+      <motion.div
+        className="modal-backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.2 }}
+      >
+        <motion.div
+          className="modal-card"
+          variants={MODAL_POP}
+          initial="hidden"
+          animate="visible"
+        >
           <div className="season-end-hero">
             <div className="flex-row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
               <span className="badge badge-ink">{t('summary.seasonComplete', { round: summary.round })}</span>
@@ -106,7 +175,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
             <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 900, letterSpacing: '0.06em' }}>
               {t('summary.endOfSeason', { round: summary.round })}
             </h2>
-            <div className="status-pills">
+            <div className="status-pills" style={{ perspective: 600 }}>
               {summary.rankings.length === 0 ? (
                 <span className="badge">{t('summary.noArtistsRanked')}</span>
               ) : (
@@ -114,19 +183,28 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                   const artist = artistMap[artistId];
                   const tileVal = summary.roundTileValues[artistId];
                   return (
-                    <span
+                    <motion.span
                       key={artistId}
                       className="badge"
                       style={{ borderLeft: `4px solid ${artist.accentColor}` }}
+                      initial={{ opacity: 0, rotateY: -90, scale: 0.85 }}
+                      animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+                      transition={{ ...SPRINGS.snappy, delay: 0.08 + idx * 0.12 }}
                     >
                       #{idx + 1} {artist.name} (+${tileVal})
-                    </span>
+                    </motion.span>
                   );
                 })
               )}
             </div>
             {state.unauctionedRoundEndCards.length > 0 && (
-              <div className="cliffhanger-strip" aria-label={t('summary.unauctionedAria')}>
+              <motion.div
+                className="cliffhanger-strip"
+                aria-label={t('summary.unauctionedAria')}
+                initial={{ opacity: 0, y: -14, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ ...SPRINGS.gavel, delay: 0.28 }}
+              >
                 <div className="cliffhanger-cards">
                   {state.unauctionedRoundEndCards.map((c) => (
                     <PaintingCard
@@ -138,7 +216,15 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                   ))}
                 </div>
                 <div className="cliffhanger-copy">
-                  <span className="badge badge-alert">{t('summary.notAuctioned')}</span>
+                  <motion.span
+                    className="badge badge-alert"
+                    initial={{ scale: 1.3, rotate: -6, opacity: 0 }}
+                    animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                    transition={{ ...SPRINGS.gavel, delay: 0.36 }}
+                    style={{ display: 'inline-block' }}
+                  >
+                    {t('summary.notAuctioned')}
+                  </motion.span>
                   <div style={{ fontSize: 12, marginTop: 4 }}>
                     {endedByPlayer ? (
                       <>
@@ -154,7 +240,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                       : t('summary.notSoldSingle')}
                   </div>
                 </div>
-              </div>
+              </motion.div>
             )}
           </div>
 
@@ -223,7 +309,9 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                       {artists.map((a) => (
                         <td key={a.id}>{pp.paintingsByArtist[a.id] || '—'}</td>
                       ))}
-                      <td style={{ fontWeight: 800 }}>+${pp.earned}</td>
+                      <td style={{ fontWeight: 800 }}>
+                        <AnimatedCashRollup value={pp.earned} prefix="+$" delayMs={180} />
+                      </td>
                     </tr>
                   );
                 })}
@@ -280,8 +368,8 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               </button>
             </div>
           </div>
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
     );
   }
 
@@ -292,21 +380,34 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
     const recapText = formatShareableRecap(state, awards, locale);
 
     return (
-      <div className="modal-backdrop">
-        <div className="modal-card">
+      <motion.div
+        className="modal-backdrop"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.2 }}
+      >
+        <motion.div
+          className="modal-card"
+          variants={MODAL_POP}
+          initial="hidden"
+          animate="visible"
+        >
           <div className="panel-header">
             <span>{t('summary.finalStandings')}</span>
             <span className="badge badge-ink">{t('summary.gameOver')}</span>
           </div>
 
           <div className="roster-list" style={{ marginBottom: 16 }}>
-            {standings.map((p) => {
+            {standings.map((p, idx) => {
               const isWinner = (p.cash ?? 0) === topCash;
               return (
-                <div
+                <motion.div
                   key={p.id}
                   className="roster-item"
                   style={isWinner ? { background: 'var(--surface-butter)', borderWidth: 2 } : undefined}
+                  initial={{ opacity: 0, y: isWinner ? -12 : 12, scale: isWinner ? 0.92 : 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: isWinner ? 1.01 : 1 }}
+                  transition={{ ...SPRINGS.snappy, delay: idx * 0.08 }}
                 >
                   <div className="flex-row">
                     <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isWinner} />
@@ -315,8 +416,10 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                       {t('summary.paintingsSold', { count: p.totalPaintingsSold })}
                     </span>
                   </div>
-                  <strong style={{ fontSize: 16 }}>${p.cash ?? 0}</strong>
-                </div>
+                  <strong style={{ fontSize: 16 }}>
+                    <AnimatedCashRollup value={p.cash ?? 0} prefix="$" delayMs={idx * 80} />
+                  </strong>
+                </motion.div>
               );
             })}
           </div>
@@ -327,8 +430,14 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 <span>{t('summary.tableAwards')}</span>
               </div>
               <div className="awards-grid">
-                {awards.map((award) => (
-                  <div key={award.id} className="award-card">
+                {awards.map((award, idx) => (
+                  <motion.div
+                    key={award.id}
+                    className="award-card"
+                    initial={{ opacity: 0, y: 12, scale: 0.94 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ ...SPRINGS.snappy, delay: 0.18 + idx * 0.08 }}
+                  >
                     <div className="award-icon" aria-hidden="true">
                       {award.icon}
                     </div>
@@ -340,7 +449,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                       </div>
                       <div className="award-detail">{award.detail}</div>
                     </div>
-                  </div>
+                  </motion.div>
                 ))}
               </div>
             </section>
@@ -367,8 +476,8 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               )}
             </div>
           </div>
-        </div>
-      </div>
+        </motion.div>
+      </motion.div>
     );
   }
 
