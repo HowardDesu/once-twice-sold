@@ -31,6 +31,7 @@ import { MarketBoard } from './MarketBoard';
 import { PaintingCard } from './PaintingCard';
 import { PlayerCard, PlayerSup } from './PlayerChip';
 import { ThemePicker } from './ThemePicker';
+import { TvClockwiseTableStrip } from './TvClockwiseTableStrip';
 import { ViewModeSwitcher } from './ViewModeSwitcher';
 
 interface TvBoardViewProps {
@@ -592,6 +593,8 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
           );
         })}
       </section>
+
+      <TvClockwiseTableStrip state={state} />
 
       <div className="tv-stage-grid">
         {/* Main Stage (Left ~64%) */}
