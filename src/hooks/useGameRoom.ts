@@ -364,6 +364,7 @@ export interface UseGameRoomResult {
   reindexPlayers: () => void;
   uploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
   clearArt: () => void;
+  reloadEasterEggArt: () => void;
   startGame: () => void;
   rematchGame: () => void;
   resetToLobby: () => void;
@@ -898,6 +899,9 @@ export function useGameRoom(): UseGameRoomResult {
     clearArt: () => {
       if (isOffline) dispatchOffline({ type: 'CLEAR_ART' });
       else sendWs({ type: 'HOST_CLEAR_ART' });
+    },
+    reloadEasterEggArt: () => {
+      if (!isOffline) sendWs({ type: 'HOST_RELOAD_EASTER_EGG_ART' });
     },
     startGame: () => {
       if (isOffline) dispatchOffline({ type: 'START_GAME' });

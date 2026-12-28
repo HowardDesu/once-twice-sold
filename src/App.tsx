@@ -19,6 +19,7 @@ import { SoundboardModal } from './components/SoundboardModal';
 import { ThemePicker } from './components/ThemePicker';
 import { TvBoardView } from './components/TvBoardView';
 import { ViewModeSwitcher } from './components/ViewModeSwitcher';
+import { ArtistProvider } from './context/ArtistContext';
 import { playModeConfirmPing, unlockAudio } from './hooks/useChime';
 import { useGameAudio } from './hooks/useGameAudio';
 import { useGameRoom } from './hooks/useGameRoom';
@@ -134,6 +135,7 @@ export const App: React.FC = () => {
   };
 
   return (
+    <ArtistProvider overrides={room.room.easterEgg?.artists ?? room.state.artistOverrides}>
     <div className="app-shell">
       {room.transport === 'ONLINE' && !room.roomCode ? (
         <RoomGatewayView
@@ -227,6 +229,7 @@ export const App: React.FC = () => {
           onReindexPlayers={room.reindexPlayers}
           onUploadArt={room.uploadArt}
           onClearArt={room.clearArt}
+          onReloadEasterEggArt={room.reloadEasterEggArt}
           onStartGame={room.startGame}
         />
       ) : viewMode === 'CONTROLLER' ? (
@@ -518,5 +521,6 @@ export const App: React.FC = () => {
         </div>
       )}
     </div>
+    </ArtistProvider>
   );
 };

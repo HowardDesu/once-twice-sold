@@ -1,7 +1,7 @@
 import React from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, localizeSaleNote } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
-import { ARTIST_MAP } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
 import { PlayerCard, PlayerSup } from './PlayerChip';
 
@@ -12,12 +12,13 @@ interface LastSaleCardProps {
 
 export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerId }) => {
   const { locale, t } = useI18n();
+  const { artistMap } = useArtists();
   const result = state.lastAuctionResult;
   if (!result || result.lotCards.length === 0) {
     return null;
   }
 
-  const artist = ARTIST_MAP[result.lotCards[0].artist];
+  const artist = artistMap[result.lotCards[0].artist];
   const auctionInfo = getLocalizedAuctionInfo(result.auctionType, locale);
   const winner = state.players.find((p) => p.id === result.winnerId);
   const seller = state.players.find((p) => p.id === result.auctioneerId);

@@ -3,6 +3,7 @@
  * Uses SQLite storage persistence + WebSocket Hibernation API + DO alarms so active
  * games survive snack breaks, DO eviction, and deploys while staying Free-Tier friendly.
  */
+import { parseEasterEggEnv } from '../server/easterEgg';
 import { RoomManager, RoomSnapshot, SocketLike } from '../server/roomManager';
 import { normalizeRoomCode } from '../src/shared/roomCode';
 import { ArtistId, CustomArtItem } from '../src/shared/types';
@@ -58,6 +59,10 @@ export interface Env {
   ASSETS: { fetch(req: Request): Promise<Response> };
   MODERN_ART_ROOM: DurableObjectNamespaceLike;
   HOST_PIN?: string;
+  EASTER_EGG_PIN?: string;
+  EASTER_EGG_CONFIG?: string;
+  EASTER_EGG_ART_PACK_URL?: string;
+  EASTER_EGG_ART_PACK_TOKEN?: string;
 }
 
 interface RoomStateRow {
@@ -118,6 +123,12 @@ export class ModernArtRoom {
 
       this.room = new RoomManager({
         hostPin: env.HOST_PIN || '1234',
+        easterEggConfig: parseEasterEggEnv({
+          EASTER_EGG_PIN: env.EASTER_EGG_PIN,
+          EASTER_EGG_CONFIG: env.EASTER_EGG_CONFIG,
+          EASTER_EGG_ART_PACK_URL: env.EASTER_EGG_ART_PACK_URL,
+          EASTER_EGG_ART_PACK_TOKEN: env.EASTER_EGG_ART_PACK_TOKEN,
+        }),
         roomName: 'PRIVATE GALLERY',
         autoClaimFirstHost: true,
         externalScheduler: true,

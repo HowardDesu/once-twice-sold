@@ -1,6 +1,6 @@
 import { LocaleId, t } from '../i18n';
-import { ARTIST_MAP } from './constants';
-import { SanitizedGameState } from './types';
+import { resolveArtist } from './artists';
+import { ArtistId, ArtistOverrides, SanitizedGameState } from './types';
 
 export type GameAwardId =
   | 'biggest_spender'
@@ -21,8 +21,12 @@ export interface GameAward {
 
 const SHARE_URL = 'https://once-twice-sold.howardata-py.workers.dev/';
 
-function formatLotLabel(artistId: keyof typeof ARTIST_MAP, count: number): string {
-  const artistName = ARTIST_MAP[artistId]?.name ?? artistId;
+function formatLotLabel(
+  artistId: ArtistId,
+  count: number,
+  artistOverrides?: ArtistOverrides
+): string {
+  const artistName = resolveArtist(artistId, artistOverrides)?.name ?? artistId;
   return count > 1 ? `${count}× ${artistName}` : artistName;
 }
 
@@ -106,7 +110,7 @@ export function computeGameAwards(
         price: res.price,
         lotValue,
         round: res.round,
-        lotLabel: formatLotLabel(artist, res.lotCards.length),
+        lotLabel: formatLotLabel(artist, res.lotCards.length, state.artistOverrides),
       };
     }
   }
@@ -155,7 +159,9 @@ export function computeGameAwards(
         price: res.price,
         runnerUp,
         round: res.round,
-        lotLabel: artist ? formatLotLabel(artist, res.lotCards.length) : 'Lot',
+        lotLabel: artist
+          ? formatLotLabel(artist, res.lotCards.length, state.artistOverrides)
+          : 'Lot',
       };
     }
   }

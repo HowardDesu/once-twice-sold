@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { EasterEggServerConfig } from '../../../server/easterEgg';
 import { RoomManager, SocketLike } from '../../../server/roomManager';
 import { ClientMessage, ServerMessage } from '../types';
 
@@ -905,6 +906,309 @@ describe('RoomManager Multi-Room Host Lifecycle', () => {
     send(room, guest.socket, { type: 'LEAVE_ROOM' });
     expect(room.exportSnapshot().hostSessionToken).toBeNull();
     expect(room.isEmptyRoom()).toBe(true);
+    room.dispose();
+  });
+});
+
+describe('RoomManager Secret PIN Easter Egg', () => {
+  const secretConfig: EasterEggServerConfig = {
+    pin: 'my-party-pin-secret',
+    label: 'Friday Party Edition',
+    badge: '🎉 VIP',
+    artists: {
+      lite_metal: { name: 'Friend One', shortName: 'FR1', accentColor: '#112233' },
+      yoko: { name: 'Friend Two', shortName: 'FR2' },
+    },
+    artPackUrl: 'https://your-private-bucket.example.com/party-pack.json',
+    artPackToken: 'super-secret-bearer-token',
+  };
+
+  async function flushAsync() {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  it('activates via HELLO, hydrates photos asynchronously, propagates artistOverrides into game/logs/rematch, and survives snapshots without leaking secrets', async () => {
+    const fetchPack = vi.fn().mockResolvedValue({
+      ok: true as const,
+      packName: 'Party Pack',
+      items: [
+        {
+          id: 'ee-1',
+          title: 'Memory 1',
+          artistId: 'lite_metal' as const,
+          dataUrl: 'https://your-private-bucket.example.com/photo-1.jpg',
+        },
+        {
+          id: 'ee-2',
+          title: 'Memory 2',
+          artistId: 'yoko' as const,
+          dataUrl: 'data:image/png;base64,AA==',
+        },
+      ],
+    });
+
+    const room = new RoomManager({
+      hostPin: '9999',
+      roomCode: 'VIP1',
+      autoClaimFirstHost: true,
+      externalScheduler: true,
+      easterEggConfig: secretConfig,
+      fetchEasterEggPack: fetchPack,
+    });
+    const host = createMockSocket();
+    const g1 = createMockSocket();
+    const g2 = createMockSocket();
+    for (const s of [host, g1, g2]) room.handleOpen(s.socket);
+
+    send(room, host.socket, {
+      type: 'HELLO',
+      claimCreatorHost: true,
+      customHostPin: secretConfig.pin,
+    });
+
+    const activated = host.lastOf('ROOM_UPDATE')!;
+    expect(activated.isHost).toBe(true);
+    expect(activated.room.roomName).toBe('Friday Party Edition');
+    expect(activated.room.easterEgg).toEqual({
+      active: true,
+      label: 'Friday Party Edition',
+      badge: '🎉 VIP',
+      artists: secretConfig.artists,
+      hasPhotoPackUrl: true,
+      photoPackStatus: 'LOADING',
+      photoPackCount: 0,
+    });
+    expect(
+      host.messages.some((m) => m.type === 'INFO' && m.message === 'Party Easter Egg unlocked!')
+    ).toBe(true);
+    expect(fetchPack).toHaveBeenCalledTimes(1);
+
+    await flushAsync();
+    const hydrated = host.lastOf('ROOM_UPDATE')!;
+    expect(hydrated.room.easterEgg?.photoPackStatus).toBe('LOADED');
+    expect(hydrated.room.easterEgg?.photoPackCount).toBe(2);
+    expect(hydrated.room.customArtCount).toBe(2);
+    expect(hydrated.room.customArt.map((a) => a.id)).toEqual(['ee-1', 'ee-2']);
+    expect(
+      host.messages.some((m) => m.type === 'INFO' && m.message === 'Party photos loaded.')
+    ).toBe(true);
+
+    // Start game and verify artistOverrides propagate into state & game logs
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+    send(room, g1.socket, { type: 'JOIN_ROOM', name: 'Bob' });
+    send(room, g2.socket, { type: 'JOIN_ROOM', name: 'Cara' });
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+
+    const started = host.lastOf('ROOM_UPDATE')!;
+    expect(started.state.artistOverrides).toEqual(secretConfig.artists);
+
+    // Force an overridden artist card to be played so log uses overridden name
+    const internalState = (room as unknown as {
+      state: {
+        players: Array<{
+          hand: Array<{ id: string; artist: string; auctionType: string; title: string; artSeed: number }>;
+        }>;
+      };
+    }).state;
+    internalState.players[0].hand[0] = {
+      id: 'ee-open-card',
+      artist: 'lite_metal',
+      auctionType: 'OPEN',
+      title: 'Memory 1',
+      artSeed: 1,
+    };
+    send(room, host.socket, {
+      type: 'GAME_ACTION',
+      action: { type: 'PLAY_CARD', playerId: started.state.players[0].id, cardId: 'ee-open-card' },
+    });
+
+    const afterPlay = host.lastOf('ROOM_UPDATE')!;
+    expect(afterPlay.state.log.some((entry) => entry.text.includes('Friend One'))).toBe(true);
+    expect(afterPlay.state.log.some((entry) => entry.text.includes('Crimson Vale'))).toBe(false);
+
+    // Force GAME_OVER and verify HOST_REMATCH preserves artistOverrides
+    (room as unknown as { state: { phase: string } }).state.phase = 'GAME_OVER';
+    send(room, host.socket, { type: 'HOST_REMATCH' });
+    const rematch = host.lastOf('ROOM_UPDATE')!;
+    expect(rematch.state.phase).toBe('AWAITING_CARD_PLAY');
+    expect(rematch.state.artistOverrides).toEqual(secretConfig.artists);
+
+    // Snapshot & ROOM_UPDATE messages must NOT leak Easter Egg pin, artPackUrl, or artPackToken
+    // (roomHostPin is the existing per-room Host PIN persistence field, never broadcast in ROOM_UPDATE)
+    const snap = room.exportSnapshot();
+    expect(Object.keys(snap.easterEggMeta ?? {}).sort()).toEqual(['artists', 'badge', 'label']);
+    const { roomHostPin: _roomHostPin, ...snapWithoutRoomPin } = snap;
+    expect(JSON.stringify(snapWithoutRoomPin)).not.toContain(secretConfig.pin);
+    const snapJson = JSON.stringify(snap);
+    expect(snapJson).not.toContain(secretConfig.artPackUrl!);
+    expect(snapJson).not.toContain(secretConfig.artPackToken!);
+    const allMessagesJson = JSON.stringify([...host.messages, ...g1.messages, ...g2.messages]);
+    expect(allMessagesJson).not.toContain(secretConfig.pin);
+    expect(allMessagesJson).not.toContain(secretConfig.artPackUrl!);
+    expect(allMessagesJson).not.toContain(secretConfig.artPackToken!);
+
+    // Restore into a fresh RoomManager without even passing easterEggConfig
+    const restored = new RoomManager({
+      hostPin: '9999',
+      roomCode: 'VIP1',
+      externalScheduler: true,
+    });
+    restored.loadSnapshot(snap);
+    const host2 = createMockSocket();
+    restored.reattachSocket(host2.socket, snap.hostSessionToken!);
+    send(restored, host2.socket, { type: 'HELLO', sessionToken: snap.hostSessionToken! });
+
+    const welcomed = host2.lastOf('WELCOME')!;
+    expect(welcomed.room.roomName).toBe('Friday Party Edition');
+    expect(welcomed.room.easterEgg?.active).toBe(true);
+    expect(welcomed.room.easterEgg?.label).toBe('Friday Party Edition');
+    expect(welcomed.room.easterEgg?.badge).toBe('🎉 VIP');
+    expect(welcomed.room.easterEgg?.artists).toEqual(secretConfig.artists);
+    expect(welcomed.room.easterEgg?.photoPackStatus).toBe('LOADED');
+    expect(welcomed.room.easterEgg?.photoPackCount).toBe(2);
+    expect(welcomed.state.artistOverrides).toEqual(secretConfig.artists);
+
+    room.dispose();
+    restored.dispose();
+  });
+
+  it('never exposes easterEgg or artistOverrides on public rooms (no PIN or wrong PIN)', async () => {
+    const fetchPack = vi.fn();
+    for (const customHostPin of [undefined, '', 'wrong-pin']) {
+      const room = new RoomManager({
+        hostPin: '9999',
+        roomCode: 'PUB1',
+        autoClaimFirstHost: true,
+        externalScheduler: true,
+        easterEggConfig: secretConfig,
+        fetchEasterEggPack: fetchPack,
+      });
+      const host = createMockSocket();
+      const g1 = createMockSocket();
+      const g2 = createMockSocket();
+      for (const s of [host, g1, g2]) room.handleOpen(s.socket);
+
+      send(room, host.socket, {
+        type: 'HELLO',
+        claimCreatorHost: true,
+        ...(customHostPin !== undefined ? { customHostPin } : {}),
+      });
+      send(room, host.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+      send(room, g1.socket, { type: 'JOIN_ROOM', name: 'Bob' });
+      send(room, g2.socket, { type: 'JOIN_ROOM', name: 'Cara' });
+      send(room, host.socket, { type: 'HOST_START_GAME' });
+
+      await flushAsync();
+      const update = host.lastOf('ROOM_UPDATE')!;
+      expect(update.room.easterEgg).toBeUndefined();
+      expect(update.room.roomName).toBe('ROOM PUB1');
+      expect(update.state.artistOverrides).toBeUndefined();
+      const serialized = JSON.stringify(host.messages);
+      expect(serialized).not.toContain('easterEgg');
+      expect(serialized).not.toContain(secretConfig.label);
+      expect(serialized).not.toContain(secretConfig.pin);
+      room.dispose();
+    }
+    expect(fetchPack).not.toHaveBeenCalled();
+  });
+
+  it('activates via HOST_SET_ROOM_PIN in lobby, reloads/clears photos, handles fetch errors, and resets on idle', async () => {
+    const fetchPack = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true as const,
+        packName: 'First',
+        items: [{ id: 'p-1', title: 'Pic 1', dataUrl: 'data:image/png;base64,AA==' }],
+      })
+      .mockResolvedValueOnce({
+        ok: false as const,
+        error: 'Art pack fetch failed (HTTP 503).',
+      });
+
+    const room = new RoomManager({
+      hostPin: '9999',
+      roomCode: 'SET9',
+      autoClaimFirstHost: true,
+      externalScheduler: true,
+      idleTimeoutMs: 5_000,
+      hardIdleTimeoutMs: 20_000,
+      easterEggConfig: secretConfig,
+      fetchEasterEggPack: fetchPack,
+    });
+    const host = createMockSocket();
+    const guest = createMockSocket();
+    room.handleOpen(host.socket);
+    room.handleOpen(guest.socket);
+    send(room, host.socket, { type: 'HELLO', claimCreatorHost: true });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+
+    // Wrong PIN does not activate
+    send(room, host.socket, { type: 'HOST_SET_ROOM_PIN', pin: '0000' });
+    expect(host.lastOf('ROOM_UPDATE')?.room.easterEgg).toBeUndefined();
+
+    // Matching PIN activates in Lobby
+    send(room, host.socket, { type: 'HOST_SET_ROOM_PIN', pin: secretConfig.pin });
+    expect(host.lastOf('ROOM_UPDATE')?.room.easterEgg?.active).toBe(true);
+    expect(host.lastOf('ROOM_UPDATE')?.room.roomName).toBe('Friday Party Edition');
+    await flushAsync();
+    expect(host.lastOf('ROOM_UPDATE')?.room.easterEgg?.photoPackStatus).toBe('LOADED');
+    expect(host.lastOf('ROOM_UPDATE')?.room.customArtCount).toBe(1);
+
+    // Non-host cannot reload Easter Egg art
+    send(room, guest.socket, { type: 'HOST_RELOAD_EASTER_EGG_ART' });
+    expect(guest.lastOf('ERROR')?.message).toBe('Host PIN required.');
+
+    // Host reload triggers second fetch which returns error
+    send(room, host.socket, { type: 'HOST_RELOAD_EASTER_EGG_ART' });
+    expect(host.lastOf('ROOM_UPDATE')?.room.easterEgg?.photoPackStatus).toBe('LOADING');
+    await flushAsync();
+    expect(fetchPack).toHaveBeenCalledTimes(2);
+    expect(host.lastOf('ROOM_UPDATE')?.room.easterEgg?.photoPackStatus).toBe('ERROR');
+    expect(
+      host.messages.some((m) => m.type === 'INFO' && m.message === 'Failed to load party photos.')
+    ).toBe(true);
+
+    // Clear art resets photo status to IDLE
+    send(room, host.socket, { type: 'HOST_CLEAR_ART' });
+    expect(host.lastOf('ROOM_UPDATE')?.room.easterEgg?.photoPackStatus).toBe('IDLE');
+    expect(host.lastOf('ROOM_UPDATE')?.room.customArtCount).toBe(0);
+
+    // Idle reset clears Easter Egg state & restores room name
+    const baseTime = room.exportSnapshot().lastActivityAt;
+    expect(room.resetIfIdle(baseTime + 25_000)).toBe(true);
+    const afterReset = host.lastOf('ROOM_UPDATE')!;
+    expect(afterReset.room.easterEgg).toBeUndefined();
+    expect(afterReset.room.roomName).toBe('ROOM SET9');
+    expect(afterReset.room.hasRoomPin).toBe(false);
+
+    room.dispose();
+  });
+
+  it('does not activate Easter Egg via HOST_SET_ROOM_PIN once a game has already started', () => {
+    const fetchPack = vi.fn();
+    const room = new RoomManager({
+      hostPin: '9999',
+      roomCode: 'MID1',
+      autoClaimFirstHost: true,
+      externalScheduler: true,
+      easterEggConfig: secretConfig,
+      fetchEasterEggPack: fetchPack,
+    });
+    const host = createMockSocket();
+    const g1 = createMockSocket();
+    const g2 = createMockSocket();
+    for (const s of [host, g1, g2]) room.handleOpen(s.socket);
+
+    send(room, host.socket, { type: 'HELLO', claimCreatorHost: true });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+    send(room, g1.socket, { type: 'JOIN_ROOM', name: 'Bob' });
+    send(room, g2.socket, { type: 'JOIN_ROOM', name: 'Cara' });
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+
+    send(room, host.socket, { type: 'HOST_SET_ROOM_PIN', pin: secretConfig.pin });
+    expect(host.lastOf('ROOM_UPDATE')?.room.easterEgg).toBeUndefined();
+    expect(fetchPack).not.toHaveBeenCalled();
+
     room.dispose();
   });
 });

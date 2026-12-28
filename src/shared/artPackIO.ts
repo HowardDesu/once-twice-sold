@@ -3,6 +3,29 @@ import { ArtistId, CustomArtItem } from './types';
 
 export const MAX_ART_PACK_ITEMS = 70;
 export const MAX_ART_DATA_URL_LENGTH = 350_000;
+export const MAX_ART_HTTPS_URL_LENGTH = 2048;
+
+export interface ParseArtPackOptions {
+  allowHttpsUrls?: boolean;
+}
+
+function isValidArtImageUrl(value: unknown, allowHttpsUrls: boolean): value is string {
+  if (typeof value !== 'string' || value.length === 0) {
+    return false;
+  }
+  if (value.startsWith('data:image/')) {
+    return value.length <= MAX_ART_DATA_URL_LENGTH;
+  }
+  if (!allowHttpsUrls || value.length > MAX_ART_HTTPS_URL_LENGTH) {
+    return false;
+  }
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 export interface ArtPackFileV1 {
   version: 1;
@@ -46,18 +69,18 @@ function fallbackId(index: number): string {
   return `art-${Date.now()}-${index}-${rand}`;
 }
 
-function cleanItem(raw: unknown, index: number): CustomArtItem | null {
+function cleanItem(
+  raw: unknown,
+  index: number,
+  allowHttpsUrls = false
+): CustomArtItem | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return null;
   }
 
   const record = raw as Record<string, unknown>;
   const dataUrl = record.dataUrl;
-  if (
-    typeof dataUrl !== 'string' ||
-    !dataUrl.startsWith('data:image/') ||
-    dataUrl.length > MAX_ART_DATA_URL_LENGTH
-  ) {
+  if (!isValidArtImageUrl(dataUrl, allowHttpsUrls)) {
     return null;
   }
 
@@ -108,7 +131,11 @@ export function serializeArtPack(
   return JSON.stringify(payload, null, 2);
 }
 
-export function parseArtPackJson(raw: string): ParseArtPackResult {
+export function parseArtPackJson(
+  raw: string,
+  options?: ParseArtPackOptions
+): ParseArtPackResult {
+  const allowHttpsUrls = Boolean(options?.allowHttpsUrls);
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -143,7 +170,7 @@ export function parseArtPackJson(raw: string): ParseArtPackResult {
       continue;
     }
 
-    const cleaned = cleanItem(record.items[i], i);
+    const cleaned = cleanItem(record.items[i], i, allowHttpsUrls);
     if (!cleaned) {
       skipped += 1;
       continue;

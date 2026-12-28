@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { useI18n } from '../i18n/I18nContext';
-import { ARTISTS } from '../shared/constants';
 import { getCumulativeArtistValue } from '../shared/engine';
 import { SanitizedGameState } from '../shared/types';
 
@@ -10,6 +10,7 @@ interface MarketBoardProps {
 
 export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
   const { t } = useI18n();
+  const { artists } = useArtists();
   const limit = state.config.fifthCardLimit;
   const [collapsed, setCollapsed] = useState<boolean>(
     () => typeof window !== 'undefined' && window.innerWidth < 768
@@ -33,7 +34,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
       </div>
 
       <div className="market-compact-strip" aria-label={t('market.countsAria')}>
-        {ARTISTS.map((a) => {
+        {artists.map((a) => {
           const count = state.roundArtistCounts[a.id];
           const isHot = count >= limit - 1;
           return (
@@ -55,7 +56,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
             <thead>
               <tr>
                 <th>{t('market.metric')}</th>
-                {ARTISTS.map((a) => (
+                {artists.map((a) => (
                   <th key={a.id}>
                     <div className="market-artist-cell">
                       <span className="color-pip" style={{ background: a.accentColor }} />
@@ -71,7 +72,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
             <tbody>
               <tr>
                 <th style={{ textAlign: 'left' }}>{t('market.seasonCount', { round: state.round })}</th>
-                {ARTISTS.map((a) => {
+                {artists.map((a) => {
                   const count = state.roundArtistCounts[a.id];
                   const isHot = count >= limit - 1;
                   return (
@@ -86,7 +87,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
               {[0, 1, 2, 3].map((rIdx) => (
                 <tr key={rIdx}>
                   <th style={{ textAlign: 'left' }}>{t('app.seasonShort', { round: rIdx + 1 })}</th>
-                  {ARTISTS.map((a) => {
+                  {artists.map((a) => {
                     const val = state.marketValues[a.id][rIdx];
                     const isCurrentRound = rIdx === state.round - 1;
                     return (
@@ -103,7 +104,7 @@ export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
               ))}
               <tr>
                 <th style={{ textAlign: 'left' }}>{t('market.sum')}</th>
-                {ARTISTS.map((a) => {
+                {artists.map((a) => {
                   const total = getCumulativeArtistValue(state.marketValues, a.id, state.round);
                   return (
                     <td key={a.id} style={{ fontWeight: 800, background: 'var(--surface-alt)' }}>

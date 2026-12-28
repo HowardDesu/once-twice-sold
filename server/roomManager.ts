@@ -11,6 +11,7 @@ import {
   togglePauseTimer,
 } from '../src/shared/engine';
 import {
+  ArtistOverrides,
   ClientMessage,
   CustomArtItem,
   GameConfig,
@@ -18,6 +19,7 @@ import {
   RoomMeta,
   ServerMessage,
 } from '../src/shared/types';
+import { EasterEggServerConfig, fetchEasterEggArtPack } from './easterEgg';
 
 export interface SocketLike {
   send(data: string): void;
@@ -27,6 +29,8 @@ export interface RoomSnapshot {
   version: 1;
   roomCode?: string | null;
   roomHostPin?: string | null;
+  easterEggActive?: boolean;
+  easterEggMeta?: { label: string; badge: string; artists: ArtistOverrides } | null;
   state: GameState;
   hostSessionToken: string | null;
   hotSeatEnabled: boolean;
@@ -48,6 +52,8 @@ export interface RoomSnapshot {
 
 export interface RoomManagerOptions {
   hostPin?: string;
+  easterEggConfig?: EasterEggServerConfig | null;
+  fetchEasterEggPack?: typeof fetchEasterEggArtPack;
   roomName?: string;
   roomCode?: string;
   autoClaimFirstHost?: boolean;
@@ -86,6 +92,8 @@ function randomToken(prefix: string): string {
 
 export class RoomManager {
   private readonly hostPin: string;
+  private readonly easterEggConfig: EasterEggServerConfig | null;
+  private readonly fetchEasterEggPack: typeof fetchEasterEggArtPack;
   private roomCode: string | null;
   private roomName: string;
   private readonly autoClaimFirstHost: boolean;
@@ -98,6 +106,12 @@ export class RoomManager {
   private state: GameState;
   private hostSessionToken: string | null = null;
   private roomHostPin: string | null = null;
+  private easterEggActive = false;
+  private easterEggMeta: { label: string; badge: string; artists: ArtistOverrides } | null = null;
+  private easterEggPhotoStatus: 'IDLE' | 'LOADING' | 'LOADED' | 'ERROR' = 'IDLE';
+  private easterEggPhotoCount = 0;
+  private easterEggFetchEpoch = 0;
+  private disposed = false;
   private hotSeatEnabled = false;
   private customArt: CustomArtItem[] = [];
   private lobbyPlayers: Array<{
@@ -138,6 +152,8 @@ export class RoomManager {
 
   constructor(options: RoomManagerOptions = {}) {
     this.hostPin = options.hostPin?.trim() || '1234';
+    this.easterEggConfig = options.easterEggConfig ?? null;
+    this.fetchEasterEggPack = options.fetchEasterEggPack ?? fetchEasterEggArtPack;
     this.roomCode = options.roomCode ?? null;
     this.roomName = options.roomName || (this.roomCode ? `ROOM ${this.roomCode}` : 'PRIVATE GALLERY');
     this.autoClaimFirstHost = Boolean(options.autoClaimFirstHost);
@@ -156,7 +172,10 @@ export class RoomManager {
 
   public setRoomCode(code: string | null): void {
     this.roomCode = code;
-    if (this.roomName === 'PRIVATE GALLERY' || this.roomName.startsWith('ROOM ')) {
+    if (
+      !this.easterEggActive &&
+      (this.roomName === 'PRIVATE GALLERY' || this.roomName.startsWith('ROOM '))
+    ) {
       this.roomName = code ? `ROOM ${code}` : 'PRIVATE GALLERY';
     }
   }
@@ -183,6 +202,8 @@ export class RoomManager {
       version: 1,
       roomCode: this.roomCode,
       roomHostPin: this.roomHostPin,
+      easterEggActive: this.easterEggActive,
+      easterEggMeta: this.easterEggMeta ? structuredClone(this.easterEggMeta) : null,
       state: structuredClone(this.state),
       hostSessionToken: this.hostSessionToken,
       hotSeatEnabled: this.hotSeatEnabled,
@@ -210,6 +231,17 @@ export class RoomManager {
     this.hostSessionToken = snapshot.hostSessionToken;
     this.hotSeatEnabled = Boolean(snapshot.hotSeatEnabled);
     this.customArt = structuredClone(snapshot.customArt ?? []);
+    this.easterEggActive = Boolean(snapshot.easterEggActive && snapshot.easterEggMeta);
+    this.easterEggMeta =
+      this.easterEggActive && snapshot.easterEggMeta
+        ? structuredClone(snapshot.easterEggMeta)
+        : null;
+    this.easterEggPhotoStatus =
+      this.easterEggActive && this.customArt.length > 0 ? 'LOADED' : 'IDLE';
+    this.easterEggPhotoCount = this.easterEggActive ? this.customArt.length : 0;
+    if (this.easterEggActive && this.easterEggMeta) {
+      this.roomName = this.easterEggMeta.label;
+    }
     this.lobbyPlayers = structuredClone(snapshot.lobbyPlayers ?? []).map((p) => ({
       ...p,
       connected: p.isTestPlayer ? true : false,
@@ -343,9 +375,17 @@ export class RoomManager {
       }
       if (this.hostSessionToken === null && this.isEmptyRoom() && msg.claimCreatorHost) {
         this.hostSessionToken = session.sessionToken;
-        const cleanPin = msg.customHostPin?.trim().slice(0, 24);
+        const rawPin = msg.customHostPin?.trim() ?? '';
+        const cleanPin = rawPin.slice(0, 24);
         if (cleanPin) {
           this.roomHostPin = cleanPin;
+        }
+        if (
+          this.easterEggConfig &&
+          !this.easterEggActive &&
+          rawPin === this.easterEggConfig.pin
+        ) {
+          this.activateEasterEgg();
         }
         this.touchActivity();
       }
@@ -388,13 +428,23 @@ export class RoomManager {
       }
       case 'HOST_SET_ROOM_PIN': {
         if (!this.requireHost(session, socket)) return;
-        const cleanPin = (msg.pin ?? '').trim().slice(0, 24);
+        const rawPin = (msg.pin ?? '').trim();
+        const cleanPin = rawPin.slice(0, 24);
         this.roomHostPin = cleanPin.length > 0 ? cleanPin : null;
         this.touchActivity();
-        this.send(socket, {
-          type: 'INFO',
-          message: cleanPin.length > 0 ? 'Room PIN updated.' : 'Room PIN cleared.',
-        });
+        const shouldActivateEasterEgg =
+          this.state.phase === 'LOBBY' &&
+          !this.easterEggActive &&
+          this.easterEggConfig !== null &&
+          rawPin === this.easterEggConfig.pin;
+        if (shouldActivateEasterEgg) {
+          this.activateEasterEgg();
+        } else {
+          this.send(socket, {
+            type: 'INFO',
+            message: cleanPin.length > 0 ? 'Room PIN updated.' : 'Room PIN cleared.',
+          });
+        }
         this.broadcast();
         this.notifyStateChanged();
         return;
@@ -678,8 +728,26 @@ export class RoomManager {
       case 'HOST_CLEAR_ART': {
         if (!this.requireHost(session, socket)) return;
         this.customArt = [];
+        this.easterEggFetchEpoch += 1;
+        this.easterEggPhotoStatus = 'IDLE';
+        this.easterEggPhotoCount = 0;
         this.touchActivity();
         this.send(socket, { type: 'INFO', message: 'Cleared custom artwork. Reverted to colored placeholders.' });
+        this.broadcast();
+        this.notifyStateChanged();
+        return;
+      }
+      case 'HOST_RELOAD_EASTER_EGG_ART': {
+        if (!this.requireHost(session, socket)) return;
+        if (!this.easterEggActive || !this.easterEggConfig?.artPackUrl) {
+          this.send(socket, {
+            type: 'ERROR',
+            message: 'No Easter Egg photo pack configured for this room.',
+          });
+          return;
+        }
+        this.touchActivity();
+        this.hydrateEasterEggPhotos();
         this.broadcast();
         this.notifyStateChanged();
         return;
@@ -696,6 +764,10 @@ export class RoomManager {
           })),
           config: this.state.config,
           customArt: this.customArt,
+          artistOverrides:
+            this.easterEggActive && this.easterEggMeta
+              ? this.easterEggMeta.artists
+              : undefined,
         });
         if (!result.ok) {
           this.send(socket, { type: 'ERROR', message: result.error });
@@ -729,6 +801,10 @@ export class RoomManager {
           })),
           config: this.state.config,
           customArt: this.customArt,
+          artistOverrides:
+            this.easterEggActive && this.easterEggMeta
+              ? this.easterEggMeta.artists
+              : undefined,
         });
         if (!result.ok) {
           this.send(socket, { type: 'ERROR', message: result.error });
@@ -973,6 +1049,62 @@ export class RoomManager {
     return true;
   }
 
+  private activateEasterEgg(): void {
+    if (!this.easterEggConfig) return;
+    this.easterEggActive = true;
+    this.easterEggMeta = {
+      label: this.easterEggConfig.label,
+      badge: this.easterEggConfig.badge,
+      artists: structuredClone(this.easterEggConfig.artists),
+    };
+    this.roomName = this.easterEggConfig.label;
+    this.broadcastInfo('Party Easter Egg unlocked!');
+    if (this.easterEggConfig.artPackUrl) {
+      this.hydrateEasterEggPhotos();
+    }
+  }
+
+  private hydrateEasterEggPhotos(): void {
+    if (!this.easterEggActive || !this.easterEggConfig?.artPackUrl) return;
+    const config = this.easterEggConfig;
+    const epoch = ++this.easterEggFetchEpoch;
+    this.easterEggPhotoStatus = 'LOADING';
+    void this.fetchEasterEggPack(config)
+      .then((res) => {
+        if (this.disposed || epoch !== this.easterEggFetchEpoch || !this.easterEggActive) {
+          return;
+        }
+        if (res.ok) {
+          this.customArt = res.items.slice(0, MAX_CUSTOM_ART_ITEMS);
+          this.easterEggPhotoStatus = 'LOADED';
+          this.easterEggPhotoCount = this.customArt.length;
+          this.touchActivity();
+          this.broadcastInfo('Party photos loaded.');
+        } else {
+          this.easterEggPhotoStatus = 'ERROR';
+          this.broadcastInfo('Failed to load party photos.');
+        }
+        this.broadcast();
+        this.notifyStateChanged();
+      })
+      .catch(() => {
+        if (this.disposed || epoch !== this.easterEggFetchEpoch || !this.easterEggActive) {
+          return;
+        }
+        this.easterEggPhotoStatus = 'ERROR';
+        this.broadcastInfo('Failed to load party photos.');
+        this.broadcast();
+        this.notifyStateChanged();
+      });
+  }
+
+  private broadcastInfo(message: string): void {
+    const notice: ServerMessage = { type: 'INFO', message };
+    for (const s of this.sessions.values()) {
+      if (s.socket) this.send(s.socket, notice);
+    }
+  }
+
   private buildRoomMeta(): RoomMeta {
     const bounds = getPlayerBounds(this.state.config.mode);
     const hostSession = this.hostSessionToken ? this.sessions.get(this.hostSessionToken) : undefined;
@@ -981,6 +1113,19 @@ export class RoomManager {
       roomName: this.roomName,
       roomCode: this.roomCode,
       hasRoomPin: this.roomHostPin !== null,
+      ...(this.easterEggActive && this.easterEggMeta
+        ? {
+            easterEgg: {
+              active: true,
+              label: this.easterEggMeta.label,
+              badge: this.easterEggMeta.badge,
+              artists: this.easterEggMeta.artists,
+              hasPhotoPackUrl: Boolean(this.easterEggConfig?.artPackUrl),
+              photoPackStatus: this.easterEggPhotoStatus,
+              photoPackCount: this.easterEggPhotoCount,
+            },
+          }
+        : {}),
       hostClaimed: this.hostSessionToken !== null,
       hostPlayerId,
       hotSeatEnabled: this.hotSeatEnabled,
@@ -1183,6 +1328,12 @@ export class RoomManager {
     this.state = createLobbyState();
     this.hostSessionToken = null;
     this.roomHostPin = null;
+    this.easterEggActive = false;
+    this.easterEggMeta = null;
+    this.easterEggPhotoStatus = 'IDLE';
+    this.easterEggPhotoCount = 0;
+    this.easterEggFetchEpoch += 1;
+    this.roomName = this.roomCode ? `ROOM ${this.roomCode}` : 'PRIVATE GALLERY';
     this.hotSeatEnabled = false;
     this.customArt = [];
     this.lobbyPlayers = [];
@@ -1390,6 +1541,8 @@ export class RoomManager {
   }
 
   public dispose(): void {
+    this.disposed = true;
+    this.easterEggFetchEpoch += 1;
     this.clearActiveTimer();
   }
 

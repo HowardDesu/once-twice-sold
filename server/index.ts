@@ -3,6 +3,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { parseEasterEggEnv } from './easterEgg';
 import { getLanJoinUrl } from './lanUrl';
 import { RoomRegistry } from './roomRegistry';
 
@@ -25,7 +26,10 @@ const MIME_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
-const registry = new RoomRegistry({ hostPin: HOST_PIN });
+const registry = new RoomRegistry({
+  hostPin: HOST_PIN,
+  easterEggConfig: parseEasterEggEnv(process.env),
+});
 const wss = new WebSocketServer({ noServer: true });
 
 wss.on('connection', (ws, req) => {

@@ -270,6 +270,7 @@ export interface LogEntry {
 
 export interface GameState {
   config: GameConfig;
+  artistOverrides?: ArtistOverrides;
   phase: GamePhase;
   round: number; // 1..4
   players: PlayerState[];
@@ -294,6 +295,7 @@ export interface GameState {
 
 export interface SanitizedGameState {
   config: GameConfig;
+  artistOverrides?: ArtistOverrides;
   phase: GamePhase;
   round: number;
   players: SanitizedPlayerState[];
@@ -343,10 +345,30 @@ export interface RoomPlayerMeta {
   autoPilot?: boolean;
 }
 
+export interface ArtistOverride {
+  name: string;
+  shortName?: string;
+  accentColor?: string;
+  secondaryColor?: string;
+}
+
+export type ArtistOverrides = Partial<Record<ArtistId, ArtistOverride>>;
+
+export interface RoomEasterEggMeta {
+  active: boolean;
+  label: string;
+  badge: string;
+  artists: ArtistOverrides;
+  hasPhotoPackUrl: boolean;
+  photoPackStatus?: 'IDLE' | 'LOADING' | 'LOADED' | 'ERROR';
+  photoPackCount?: number;
+}
+
 export interface RoomMeta {
   roomName: string;
   roomCode?: string | null;
   hasRoomPin?: boolean;
+  easterEgg?: RoomEasterEggMeta;
   hostClaimed: boolean;
   hostPlayerId: string | null;
   hotSeatEnabled: boolean;
@@ -374,6 +396,7 @@ export type ClientMessage =
   | { type: 'HOST_UNDO' }
   | { type: 'HOST_UPLOAD_ART'; artistId?: ArtistId; images: Array<{ id: string; title: string; dataUrl: string }> }
   | { type: 'HOST_CLEAR_ART' }
+  | { type: 'HOST_RELOAD_EASTER_EGG_ART' }
   | { type: 'HOST_START_GAME' }
   | { type: 'HOST_REMATCH' }
   | { type: 'HOST_RESET_TO_LOBBY' }

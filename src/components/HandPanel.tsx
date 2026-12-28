@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
-import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { getCumulativeArtistValue } from '../shared/engine';
 import { ActionPrompt } from '../shared/prompts';
 import { ArtistId, GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
@@ -26,6 +26,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
   onAction,
 }) => {
   const { locale, t } = useI18n();
+  const { artists, artistMap } = useArtists();
   const [filter, setFilter] = useState<'ALL' | ArtistId>('ALL');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
@@ -52,13 +53,13 @@ export const HandPanel: React.FC<HandPanelProps> = ({
   const sortedHand = useMemo(() => {
     if (!activePlayer) return [];
     const base = [...activePlayer.hand].sort((a, b) => {
-      const orderDiff = ARTIST_MAP[a.artist].boardOrder - ARTIST_MAP[b.artist].boardOrder;
+      const orderDiff = artistMap[a.artist].boardOrder - artistMap[b.artist].boardOrder;
       if (orderDiff !== 0) return orderDiff;
       return a.auctionType.localeCompare(b.auctionType);
     });
     if (filter === 'ALL') return base;
     return base.filter((c) => c.artist === filter);
-  }, [activePlayer, filter]);
+  }, [activePlayer, filter, artistMap]);
 
   useEffect(() => {
     if (!selectedCardId) return;
@@ -87,7 +88,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
   const selectedCard = selectedCardId
     ? sortedHand.find((c) => c.id === selectedCardId) ?? null
     : null;
-  const selectedArtist = selectedCard ? ARTIST_MAP[selectedCard.artist] : null;
+  const selectedArtist = selectedCard ? artistMap[selectedCard.artist] : null;
   const selectedAuction = selectedCard ? getLocalizedAuctionInfo(selectedCard.auctionType, locale) : null;
   const selectedArtistCount = selectedCard ? state.roundArtistCounts[selectedCard.artist] : 0;
   const selectedArtistValue = selectedCard
@@ -144,7 +145,7 @@ export const HandPanel: React.FC<HandPanelProps> = ({
           >
             {t('hand.allCount', { count: activePlayer.hand.length })}
           </button>
-          {ARTISTS.map((a) => {
+          {artists.map((a) => {
             const count = activePlayer.hand.filter((c) => c.artist === a.id).length;
             if (count === 0) return null;
             return (

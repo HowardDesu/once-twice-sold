@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
+import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
-import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
 import { buildRoomJoinUrl } from '../shared/roomCode';
 import { SfxMode } from '../shared/sfxCues';
@@ -72,6 +72,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
   onAction,
 }) => {
   const { locale, t } = useI18n();
+  const { artists, artistMap } = useArtists();
   const themeMeta = getUiThemeMeta(theme);
   const [joinUrl, setJoinUrl] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.origin : ''
@@ -253,6 +254,11 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
             <span className="badge badge-accent tv-kicker-badge">
               {t('tv.scanControllerBadge')}
             </span>
+            {room.easterEgg?.active && (
+              <span className="badge badge-ink easter-egg-tv-badge">
+                {room.easterEgg.badge} {room.easterEgg.label}
+              </span>
+            )}
             <h1 className="tv-lobby-heading">{t('tv.grabYourPhone')}</h1>
             {transport === 'ONLINE' && roomCode && (
               <div className="tv-room-code-display">
@@ -411,7 +417,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
 
       {/* Live 5-Artist Table Counter Strip */}
       <section className="tv-artist-strip" aria-label={t('market.countsAria')}>
-        {ARTISTS.map((a) => {
+        {artists.map((a) => {
           const count = state.roundArtistCounts[a.id] ?? 0;
           const isDanger = count >= limit - 1;
           return (
@@ -452,7 +458,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
           {isShowingSaleResult && state.lastAuctionResult ? (
             (() => {
               const result = state.lastAuctionResult!;
-              const artist = ARTIST_MAP[result.lotCards[0].artist];
+              const artist = artistMap[result.lotCards[0].artist];
               const auctionInfo = getLocalizedAuctionInfo(result.auctionType, locale);
               const winner = state.players.find((p) => p.id === result.winnerId);
               const seller = state.players.find((p) => p.id === result.auctioneerId);
@@ -604,7 +610,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
             (() => {
               const lotCards =
                 auction.kind === 'DOUBLE_OFFER' ? [auction.firstCard] : auction.lotCards;
-              const artist = ARTIST_MAP[lotCards[0].artist];
+              const artist = artistMap[lotCards[0].artist];
               const auctionLabel =
                 auction.kind === 'DOUBLE_OFFER'
                   ? getLocalizedAuctionInfo('DOUBLE', locale)
@@ -786,7 +792,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
             </div>
             <div className="tv-collector-grid">
               {state.players.map((p) => {
-                const countsByArtist = ARTISTS.map((a) => ({
+                const countsByArtist = artists.map((a) => ({
                   artist: a,
                   count: p.roundPaintings.filter((c) => c.artist === a.id).length,
                 })).filter((x) => x.count > 0);

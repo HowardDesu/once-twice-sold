@@ -1,6 +1,6 @@
 import React from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { useI18n } from '../i18n/I18nContext';
-import { ARTISTS } from '../shared/constants';
 import { SanitizedGameState } from '../shared/types';
 import { PlayerCard } from './PlayerChip';
 
@@ -26,6 +26,7 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
   hiddenOnMobile,
 }) => {
   const { t } = useI18n();
+  const { artists } = useArtists();
   return (
     <section
       className={`panel ${hiddenOnMobile ? 'tab-hidden-mobile' : ''}`}
@@ -119,7 +120,7 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
             </div>
 
             <div className="collector-art-list">
-              {ARTISTS.map((a) => {
+              {artists.map((a) => {
                 const count = p.roundPaintings.filter((c) => c.artist === a.id).length;
                 if (count === 0) return null;
                 return (

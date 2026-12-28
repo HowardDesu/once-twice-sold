@@ -2,12 +2,16 @@ import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Plugin } from 'vite';
 import { WebSocketServer } from 'ws';
+import { parseEasterEggEnv } from './easterEgg';
 import { getLanJoinUrl } from './lanUrl';
 import { RoomRegistry } from './roomRegistry';
 
 export function modernArtWsPlugin(): Plugin {
   const hostPin = process.env.HOST_PIN || '1234';
-  const registry = new RoomRegistry({ hostPin });
+  const registry = new RoomRegistry({
+    hostPin,
+    easterEggConfig: parseEasterEggEnv(process.env),
+  });
   const wss = new WebSocketServer({ noServer: true });
   let detectedPort = 5173;
 

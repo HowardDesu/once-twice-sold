@@ -422,6 +422,9 @@ const NOTICE_EXACT_ZH: Record<string, string> = {
   'Room PIN cleared.': '房间 PIN 已清除。',
   'Select a connected human player to transfer Host.': '请选择一位在线真人玩家移交房主。',
   'Invalid room code.': '房间码无效（请输入 4 位字母或数字）。',
+  'Party Easter Egg unlocked!': '派对彩蛋已解锁！',
+  'Party photos loaded.': '派对照片已加载。',
+  'Failed to load party photos.': '派对照片加载失败。',
 };
 
 const NOTICE_EXACT_JA: Record<string, string> = {
@@ -456,6 +459,9 @@ const NOTICE_EXACT_JA: Record<string, string> = {
   'Room PIN cleared.': 'ルームPINをクリアしました。',
   'Select a connected human player to transfer Host.': 'ホスト譲渡先の接続中プレイヤーを選択してください。',
   'Invalid room code.': '無効なルームコードです（英数字4文字）。',
+  'Party Easter Egg unlocked!': 'パーティーイースターエッグが解放されました！',
+  'Party photos loaded.': 'パーティー写真を読み込みました。',
+  'Failed to load party photos.': 'パーティー写真の読み込みに失敗しました。',
 };
 
 export function localizeNotice(message: string, locale: LocaleId): string {
@@ -467,6 +473,12 @@ export function localizeNotice(message: string, locale: LocaleId): string {
   let m = message.match(/^(Added|Uploaded) (\d+) artworks?\.$/);
   if (m) {
     return isZh ? `已添加 ${m[2]} 幅画作。` : `${m[2]} 枚のアートを追加しました。`;
+  }
+
+  m = message.match(/^(?:Loaded (\d+) party photos?|Party photos loaded \((\d+)\))\.$/);
+  if (m) {
+    const count = m[1] || m[2];
+    return isZh ? `已加载 ${count} 张派对照片。` : `パーティー写真を ${count} 枚読み込みました。`;
   }
 
   m = message.match(/^Reindexed seats to P1\.\.P(\d+)\.$/);

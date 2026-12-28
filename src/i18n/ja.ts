@@ -789,4 +789,8 @@ export const JA_DICT: TranslationDict = {
   'lobby.savePin': 'PIN保存',
   'lobby.clearPin': 'クリア',
   'tv.roomCodePrompt': 'またはコード入力',
+  'easterEgg.photosLoading': 'パーティー写真を読み込み中…',
+  'easterEgg.photosLoaded': 'パーティー写真を {count} 枚読み込み済み',
+  'easterEgg.photosError': 'パーティー写真の読み込みに失敗しました',
+  'easterEgg.reloadPhotos': '写真を再読み込み',
 };

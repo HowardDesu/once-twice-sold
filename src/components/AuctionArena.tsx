@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, localizeSaleNote } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
-import { ARTIST_MAP } from '../shared/constants';
 import { canContinueAuctionResult } from '../shared/engine';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
 import { GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
@@ -72,6 +72,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
   onAction,
 }) => {
   const { locale, t } = useI18n();
+  const { artistMap } = useArtists();
   const [bidInput, setBidInput] = useState<string>('1');
   const [fixedInput, setFixedInput] = useState<string>('');
   const [hiddenInput, setHiddenInput] = useState<string>('');
@@ -130,7 +131,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
 
   if (isShowingSaleResult) {
     const result = state.lastAuctionResult!;
-    const artist = ARTIST_MAP[result.lotCards[0].artist];
+    const artist = artistMap[result.lotCards[0].artist];
     const auctionInfo = getLocalizedAuctionInfo(result.auctionType, locale);
     const winner = state.players.find((p) => p.id === result.winnerId);
     const seller = state.players.find((p) => p.id === result.auctioneerId);
@@ -339,7 +340,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
     const isMyTurn = Boolean(
       prompt.canViewerAct && activePlayer && auction.offerTurnPlayerId === activePlayer.id
     );
-    const artist = ARTIST_MAP[auction.firstCard.artist];
+    const artist = artistMap[auction.firstCard.artist];
     const doubleInfo = getLocalizedAuctionInfo('DOUBLE', locale);
     const initiatorPlayer = state.players.find((pl) => pl.id === auction.initiatorId);
     const initiatorLabel = initiatorPlayer
@@ -436,7 +437,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
 
   const auctionType = auction.kind;
   const info = getLocalizedAuctionInfo(auctionType, locale);
-  const lotArtist = ARTIST_MAP[auction.lotCards[0].artist];
+  const lotArtist = artistMap[auction.lotCards[0].artist];
   const lotLabel = auction.lotCards.length > 1 ? t('arena.doubleLot') : t('arena.singleLot');
   const myCash = activePlayer?.cash ?? 0;
 

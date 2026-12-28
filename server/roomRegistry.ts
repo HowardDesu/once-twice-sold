@@ -1,8 +1,10 @@
 import { normalizeRoomCode } from '../src/shared/roomCode';
+import { EasterEggServerConfig } from './easterEgg';
 import { RoomManager } from './roomManager';
 
 export interface RoomRegistryOptions {
   hostPin?: string;
+  easterEggConfig?: EasterEggServerConfig | null;
   idleTimeoutMs?: number;
   hardIdleTimeoutMs?: number;
   cleanupIntervalMs?: number;
@@ -12,6 +14,7 @@ const DEFAULT_CLEANUP_INTERVAL_MS = 15 * 60 * 1000;
 
 export class RoomRegistry {
   private readonly hostPin?: string;
+  private readonly easterEggConfig?: EasterEggServerConfig | null;
   private readonly idleTimeoutMs?: number;
   private readonly hardIdleTimeoutMs?: number;
   private readonly rooms = new Map<string, RoomManager>();
@@ -19,6 +22,7 @@ export class RoomRegistry {
 
   constructor(options: RoomRegistryOptions = {}) {
     this.hostPin = options.hostPin;
+    this.easterEggConfig = options.easterEggConfig;
     this.idleTimeoutMs = options.idleTimeoutMs;
     this.hardIdleTimeoutMs = options.hardIdleTimeoutMs;
 
@@ -39,6 +43,7 @@ export class RoomRegistry {
     if (!room) {
       room = new RoomManager({
         hostPin: this.hostPin,
+        easterEggConfig: this.easterEggConfig,
         roomCode,
         roomName: `ROOM ${roomCode}`,
         autoClaimFirstHost: true,
