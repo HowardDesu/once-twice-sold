@@ -1,38 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion, useAnimationControls } from 'motion/react';
+import { useAnimationControls } from 'motion/react';
 import QRCode from 'qrcode';
 import { useArtists } from '../context/ArtistContext';
-import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
+import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
-import { sortPlayersByRevealedBid } from '../shared/engine';
-import { SPRINGS, fireSaleConfetti } from '../shared/motion';
-import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
+import { fireSaleConfetti } from '../shared/motion';
+import { ActionPrompt } from '../shared/prompts';
 import { buildRoomJoinUrl } from '../shared/roomCode';
 import { SfxMode, buildAuctionResultKey } from '../shared/sfxCues';
 import { computeBidHeatLevel } from '../shared/stageFxEvents';
 import { GameAction, RoomMeta, SanitizedGameState } from '../shared/types';
 import { ViewMode } from '../shared/viewMode';
-
-const BID_HEAT_WINDOW_MS = 4500;
-const BID_CALLOUT_TTL_MS = 950;
-const MAX_BID_CALLOUTS = 3;
-
-interface BidCallout {
-  id: number;
-  text: string;
-}
 import { unlockAudio } from '../hooks/useChime';
 import { TransportMode } from '../hooks/useGameRoom';
 import { getUiThemeMeta, UiThemeId } from '../hooks/useUiTheme';
 import { ActionPromptBanner } from './ActionPromptBanner';
 import { LanguagePicker } from './LanguagePicker';
-import { LastSaleCard } from './LastSaleCard';
 import { MarketBoard } from './MarketBoard';
-import { PaintingCard } from './PaintingCard';
-import { PlayerCard, PlayerSup } from './PlayerChip';
+import { PlayerCard } from './PlayerChip';
 import { ThemePicker } from './ThemePicker';
-import { TvClockwiseTableStrip } from './TvClockwiseTableStrip';
+import { TvBidCalloutItem, TvClockwiseTableStrip } from './TvClockwiseTableStrip';
 import { ViewModeSwitcher } from './ViewModeSwitcher';
+
+const BID_HEAT_WINDOW_MS = 4500;
+const BID_CALLOUT_TTL_MS = 950;
+const MAX_BID_CALLOUTS = 3;
 
 interface TvBoardViewProps {
   state: SanitizedGameState;
@@ -95,7 +87,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
   const [pinOpen, setPinOpen] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [openHeatLevel, setOpenHeatLevel] = useState<0 | 1 | 2 | 3>(0);
-  const [bidCallouts, setBidCallouts] = useState<BidCallout[]>([]);
+  const [bidCallouts, setBidCallouts] = useState<TvBidCalloutItem[]>([]);
   const easelPulseControls = useAnimationControls();
   const heatAuctionKeyRef = useRef<string | null>(null);
   const heatLastBidRef = useRef<number>(0);
@@ -150,11 +142,6 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
       cancelled = true;
     };
   }, [controllerJoinUrl, themeMeta.qrDark, themeMeta.qrLight]);
-
-  const renderSup = (id: string | null | undefined): React.ReactNode => {
-    const p = state.players.find((pl) => pl.id === id);
-    return p ? <PlayerSup joinOrder={p.joinOrder} name={p.name} /> : '—';
-  };
 
   const canStart =
     room.players.length >= room.minPlayers && room.players.length <= room.maxPlayers;
@@ -562,7 +549,6 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
   // TV LIVE STAGE (Spectator-safe — NEVER shows hands or hidden cash!)
   // =========================================================================
   const limit = state.config.fifthCardLimit;
-  const auction = state.auction;
 
   return (
     <div className="tv-shell">
@@ -594,509 +580,74 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
         })}
       </section>
 
-      <TvClockwiseTableStrip state={state} />
+      <div className="tv-prompt-ribbon">
+        <ActionPromptBanner
+          prompt={prompt}
+          players={state.players}
+          announcement={state.announcement}
+          activeTimer={state.activeTimer}
+          canSkipTimer={isHost && Boolean(state.activeTimer && !state.activeTimer.manualOnly)}
+          onSkipTimer={onSkipTimer}
+        />
+      </div>
 
-      <div className="tv-stage-grid">
-        {/* Main Stage (Left ~64%) */}
-        <main className="tv-main-stage">
-          <div className="tv-prompt-scale">
-            <ActionPromptBanner
-              prompt={prompt}
-              players={state.players}
-              announcement={state.announcement}
-              activeTimer={state.activeTimer}
-              canSkipTimer={isHost && Boolean(state.activeTimer && !state.activeTimer.manualOnly)}
-              onSkipTimer={onSkipTimer}
-            />
+      <TvClockwiseTableStrip
+        state={state}
+        isShowingSaleResult={isShowingSaleResult}
+        isHost={isHost}
+        onAction={onAction}
+        openHeatLevel={openHeatLevel}
+        bidCallouts={bidCallouts}
+        easelPulseControls={easelPulseControls}
+      />
+
+      <div className="tv-bottom-grid">
+        <MarketBoard state={state} />
+
+        <section className="panel tv-collector-wall" aria-label={t('collectors.aria')}>
+          <div className="panel-header">
+            <span>{t('collectors.title', { count: state.players.length })}</span>
+            {state.config.publicCash && <span className="badge">{t('tv.publicCash')}</span>}
           </div>
-
-          {isShowingSaleResult && state.lastAuctionResult ? (
-            (() => {
-              const result = state.lastAuctionResult!;
-              const artist = artistMap[result.lotCards[0].artist];
-              const auctionInfo = getLocalizedAuctionInfo(result.auctionType, locale);
-              const winner = state.players.find((p) => p.id === result.winnerId);
-              const seller = state.players.find((p) => p.id === result.auctioneerId);
-              const nextPlayer = state.players.find((p) => p.id === state.currentTurnPlayerId);
-              const isNoSale = result.price === 0 && result.winnerId === result.auctioneerId;
+          <div className="tv-collector-grid">
+            {state.players.map((p) => {
+              const countsByArtist = artists.map((a) => ({
+                artist: a,
+                count: p.roundPaintings.filter((c) => c.artist === a.id).length,
+              })).filter((x) => x.count > 0);
+              const isTurn =
+                state.phase === 'AWAITING_CARD_PLAY' && state.currentTurnPlayerId === p.id;
               return (
-                <section
-                  className={`panel tv-stage-card tv-sold-stage ${isNoSale ? 'is-no-sale' : 'is-sold anim-shockwave'}`}
-                  style={{ borderLeft: `10px solid ${artist.accentColor}` }}
-                >
-                  <div className="tv-stage-eyebrow">
-                    <span className={`badge ${isNoSale ? '' : 'badge-accent'}`}>
-                      {isNoSale ? t('badge.noSale') : t('arena.soldBadge')}
-                    </span>
-                    <span className="badge">
-                      {auctionInfo.symbol} {auctionInfo.name}
-                    </span>
-                  </div>
-
-                  <div className="tv-easel-hero">
-                    <div className="tv-easel-cards" key={result.lotCards.map((c) => c.id).join(',')}>
-                      {result.lotCards.map((c, idx) => {
-                        const isDouble = result.lotCards.length === 2;
-                        return (
-                          <motion.div
-                            key={c.id}
-                            className={isDouble ? 'anim-card-shimmer' : undefined}
-                            style={{ display: 'inline-flex', borderRadius: 18 }}
-                            initial={
-                              isDouble
-                                ? { opacity: 0, x: idx === 0 ? -24 : 24, y: 18, scale: 0.92, rotate: idx === 0 ? -8 : 8 }
-                                : { opacity: 0, y: 26, scale: 0.9, rotate: -3 }
-                            }
-                            animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
-                            transition={SPRINGS.card}
-                          >
-                            <PaintingCard card={c} size="large" highlighted />
-                          </motion.div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="tv-bid-callout">
-                      <div className={`tv-bid-number ${isNoSale ? '' : 'anim-gavel-slam'}`}>
-                        {isNoSale ? '$0' : `$${result.price}`}
-                      </div>
-                      <div className="tv-bid-sub">
-                        <span className="muted">{t('arena.winner')}</span>
-                        {winner ? (
-                          <PlayerCard joinOrder={winner.joinOrder} name={winner.name} active />
-                        ) : (
-                          '—'
+                <div key={p.id} className={`tv-collector-card ${isTurn ? 'is-turn' : ''}`}>
+                  <div className="flex-row" style={{ justifyContent: 'space-between', gap: 6 }}>
+                    <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isTurn} />
+                    <div className="flex-row" style={{ gap: 6 }}>
+                      {(state.config.publicCash || state.phase === 'GAME_OVER') &&
+                        p.cash !== null && (
+                          <span className="badge badge-ink">${p.cash}</span>
                         )}
-                      </div>
-                      <div className="tv-bid-sub">
-                        <span className="muted">{t('arena.paidTo')}</span>
-                        {isNoSale ? (
-                          <strong>{t('tv.freeKeeps')}</strong>
-                        ) : result.paidToBank ? (
-                          <strong>{t('app.bank')}</strong>
-                        ) : seller ? (
-                          <PlayerCard joinOrder={seller.joinOrder} name={seller.name} />
-                        ) : (
-                          '—'
-                        )}
-                      </div>
-                      {result.hiddenBidsRevealed && (
-                        <div className="last-sale-bids" style={{ marginTop: 8 }}>
-                          <span className="last-sale-bids-label">{t('arena.bidsLabel')}</span>
-                          {sortPlayersByRevealedBid(
-                            state.players,
-                            result.hiddenBidsRevealed,
-                            result.auctioneerId,
-                            result.winnerId
-                          ).map((p) => (
-                            <PlayerCard
-                              key={p.id}
-                              joinOrder={p.joinOrder}
-                              name={p.name}
-                              active={p.id === result.winnerId}
-                              suffix={`: $${result.hiddenBidsRevealed?.[p.id] ?? 0}`}
-                            />
-                          ))}
-                        </div>
-                      )}
+                      <span className="badge">🃏 {p.handCount}</span>
                     </div>
                   </div>
-
-                  <div className="sale-result-footer">
-                    <div className="sale-result-next">
-                      {state.phase === 'ROUND_SUMMARY' ? (
-                        <span>{t('tv.seasonCompleteReady', { round: state.round })}</span>
-                      ) : nextPlayer ? (
-                        <>
-                          <span className="muted">{t('arena.nextToChoose')}</span>
-                          <PlayerCard joinOrder={nextPlayer.joinOrder} name={nextPlayer.name} />
-                        </>
-                      ) : null}
-                    </div>
-                    {isHost && (
-                      <button
-                        type="button"
-                        className="btn-primary"
-                        onClick={() =>
-                          onAction({ type: 'CONTINUE_AFTER_AUCTION', playerId: '' })
-                        }
-                      >
-                        {state.phase === 'ROUND_SUMMARY' ? t('tv.viewPayouts') : t('arena.nextTurn')}
-                      </button>
+                  <div className="tv-collector-art">
+                    {countsByArtist.length === 0 ? (
+                      <span className="muted" style={{ fontSize: 11 }}>
+                        {t('tv.noPaintingsSeason')}
+                      </span>
+                    ) : (
+                      countsByArtist.map(({ artist, count }) => (
+                        <span key={artist.id} className="tv-art-chip">
+                          <span className="color-pip" style={{ background: artist.accentColor }} />
+                          {artist.shortName} ×{count}
+                        </span>
+                      ))
                     )}
                   </div>
-                </section>
+                </div>
               );
-            })()
-          ) : state.phase === 'AWAITING_CARD_PLAY' ? (
-            (() => {
-              const seatedPlayers = [...state.players].sort((a, b) => a.seatIndex - b.seatIndex);
-              const startIdx = Math.max(
-                0,
-                seatedPlayers.findIndex((p) => p.id === state.currentTurnPlayerId)
-              );
-              const turnOrder = [
-                ...seatedPlayers.slice(startIdx),
-                ...seatedPlayers.slice(0, startIdx),
-              ];
-              const picker = turnOrder[0];
-              return (
-                <>
-                  <section className="panel tv-stage-card tv-pick-stage">
-                    <span className="badge badge-ink">{t('tv.choosingNext')}</span>
-                    <div className="tv-pick-hero">
-                      {picker && (
-                        <PlayerCard
-                          joinOrder={picker.joinOrder}
-                          name={picker.name}
-                          active
-                        />
-                      )}
-                      <span className="muted" style={{ fontSize: 16 }}>
-                        {t('tv.pickFromPhone')}
-                      </span>
-                    </div>
-                    <div className="turn-rail" aria-label={t('arena.turnRailAria')}>
-                      {turnOrder.map((p, idx) => (
-                        <React.Fragment key={p.id}>
-                          {idx > 0 && (
-                            <span className="turn-rail-arrow" aria-hidden="true">
-                              →
-                            </span>
-                          )}
-                          <span
-                            className={`turn-rail-node ${idx === 0 ? 'is-now' : ''} ${p.handCount === 0 ? 'is-empty' : ''}`}
-                          >
-                            <PlayerCard
-                              joinOrder={p.joinOrder}
-                              name={p.name}
-                              bare
-                              suffix={idx === 0 ? t('app.now') : idx === 1 ? t('app.next') : undefined}
-                            />
-                          </span>
-                        </React.Fragment>
-                      ))}
-                    </div>
-                  </section>
-                  <LastSaleCard state={state} viewerPlayerId={null} />
-                </>
-              );
-            })()
-          ) : auction ? (
-            (() => {
-              const lotCards =
-                auction.kind === 'DOUBLE_OFFER' ? [auction.firstCard] : auction.lotCards;
-              const artist = artistMap[lotCards[0].artist];
-              const auctionLabel =
-                auction.kind === 'DOUBLE_OFFER'
-                  ? getLocalizedAuctionInfo('DOUBLE', locale)
-                  : getLocalizedAuctionInfo(auction.kind, locale);
-
-              const openHeatClass =
-                auction.kind === 'OPEN' && openHeatLevel > 0 ? `bid-heat-${openHeatLevel}` : '';
-              return (
-                <section
-                  className={`panel tv-stage-card ${openHeatClass}`.trim()}
-                  style={{ borderLeft: `10px solid ${artist.accentColor}` }}
-                >
-                  <div className="tv-stage-eyebrow">
-                    <span className="tv-auction-title">
-                      {auctionLabel.symbol} {auctionLabel.loudTitle}
-                    </span>
-                    <span className="badge badge-ink">
-                      {lotCards.length > 1 ? t('arena.doubleLot') : t('arena.singleLot')}
-                    </span>
-                  </div>
-
-                  <div className="tv-easel-hero">
-                    <motion.div
-                      className="tv-easel-cards"
-                      key={lotCards.map((c) => c.id).join(',')}
-                      animate={auction.kind === 'OPEN' ? easelPulseControls : undefined}
-                    >
-                      {lotCards.map((c, idx) => {
-                        const isDouble = lotCards.length === 2;
-                        return (
-                          <motion.div
-                            key={c.id}
-                            className={isDouble || auction.kind === 'DOUBLE_OFFER' ? 'anim-card-shimmer' : undefined}
-                            style={{ display: 'inline-flex', borderRadius: 18 }}
-                            initial={
-                              isDouble
-                                ? { opacity: 0, x: idx === 0 ? -24 : 24, y: 20, scale: 0.9, rotate: idx === 0 ? -8 : 8 }
-                                : { opacity: 0, y: 32, scale: 0.9, rotate: -3 }
-                            }
-                            animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
-                            transition={SPRINGS.card}
-                          >
-                            <PaintingCard card={c} size="large" highlighted revealFlip />
-                          </motion.div>
-                        );
-                      })}
-                    </motion.div>
-
-                    <div className="tv-bid-callout">
-                      {auction.kind === 'OPEN' && (
-                        <>
-                          {auction.gavelStage === 1 && (
-                            <span className="badge badge-alert tv-gavel-stamp anim-gavel-once">{t('arena.goingOnce')}</span>
-                          )}
-                          {auction.gavelStage === 2 && (
-                            <span className="badge badge-alert tv-gavel-stamp anim-gavel-twice">{t('arena.goingTwice')}</span>
-                          )}
-                          {openHeatLevel >= 2 && (
-                            <span
-                              key={`heat-${openHeatLevel}`}
-                              className={`badge bid-heat-badge ${openHeatLevel >= 3 ? 'badge-alert is-war' : 'badge-accent'}`}
-                              role="status"
-                              aria-live="polite"
-                            >
-                              {openHeatLevel >= 3 ? t('stageFx.biddingWar') : t('stageFx.heatingUp')}
-                            </span>
-                          )}
-                          <div style={{ position: 'relative' }}>
-                            {bidCallouts.length > 0 && (
-                              <div className="bid-war-callout-layer" aria-hidden="true">
-                                {bidCallouts.map((c) => (
-                                  <span key={c.id} className="bid-war-callout">
-                                    {c.text}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                            <div className="tv-bid-label">{t('tv.highBidLabel')}</div>
-                            <motion.div
-                              key={auction.currentBid}
-                              className="tv-bid-number"
-                              initial={{ scale: 1.2, y: -3 }}
-                              animate={{ scale: 1, y: 0 }}
-                              transition={SPRINGS.gavel}
-                            >
-                              {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
-                            </motion.div>
-                          </div>
-                          <div className="tv-bid-sub">
-                            <span className="muted">{t('arena.leader')}</span>
-                            {auction.highestBidderId ? renderSup(auction.highestBidderId) : t('arena.noBidsYet')}
-                          </div>
-                          <div className="tv-bid-sub">
-                            <span className="muted">{t('tv.sellerLabel')}</span>
-                            {renderSup(auction.auctioneerId)}
-                          </div>
-                          {(() => {
-                            const stillIn = state.players.filter(
-                              (p) =>
-                                p.id !== auction.highestBidderId &&
-                                !auction.passedPlayerIds.includes(p.id)
-                            );
-                            const passedTotal = auction.highestBidderId
-                              ? state.players.length - 1
-                              : state.players.length;
-                            return (
-                              <>
-                                {stillIn.length > 0 && (
-                                  <div className="status-pills" style={{ marginTop: 8, alignItems: 'center' }}>
-                                    <span className="muted" style={{ fontSize: 12 }}>
-                                      {t('arena.waitingPassList')}
-                                    </span>
-                                    {stillIn.map((p) => (
-                                      <span key={p.id} className="badge badge-accent">
-                                        <PlayerSup joinOrder={p.joinOrder} name={p.name} />
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-                                <div className="status-pills" style={{ marginTop: 6, alignItems: 'center' }}>
-                                  <span className="badge">
-                                    {t('arena.passedCount', {
-                                      count: auction.passedPlayerIds.length,
-                                      total: passedTotal,
-                                    })}
-                                  </span>
-                                  {auction.passedPlayerIds.map((pid) => (
-                                    <span key={pid} className="badge">
-                                      {renderSup(pid)} {t('arena.passTag')}
-                                    </span>
-                                  ))}
-                                </div>
-                              </>
-                            );
-                          })()}
-                        </>
-                      )}
-
-                      {auction.kind === 'ONCE_AROUND' && (
-                        <>
-                          <div className="tv-bid-label">{t('tv.onceHighBidLabel')}</div>
-                          <div className="tv-bid-number">
-                            {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
-                          </div>
-                          <div className="tv-bid-sub">
-                            <span className="muted">{t('tv.biddingLabel')}</span>
-                            {renderSup(auction.turnQueue[auction.queueIndex])}
-                          </div>
-                          <div className="status-pills" style={{ marginTop: 8 }}>
-                            {auction.turnQueue.map((pid, idx) => (
-                              <span
-                                key={pid}
-                                className={`badge ${idx === auction.queueIndex ? 'badge-ink anim-spotlight-pulse' : ''}`}
-                              >
-                                {renderSup(pid)}
-                                {auction.actions[pid]
-                                  ? auction.actions[pid].type === 'PASS'
-                                    ? ` ${t('arena.passTag')}`
-                                    : ` ($${auction.actions[pid].amount})`
-                                  : ''}
-                              </span>
-                            ))}
-                          </div>
-                        </>
-                      )}
-
-                      {auction.kind === 'HIDDEN' && !auction.rebid && (
-                        <>
-                          <div className="tv-bid-label">{t('tv.blindLockedLabel')}</div>
-                          <div className="tv-bid-number">
-                            {auction.submittedPlayerIds.length} / {state.players.length}
-                          </div>
-                          <div className="status-pills" style={{ marginTop: 8 }}>
-                            {sortPlayersAlphabetically(state.players).map((p) => {
-                              const locked = auction.submittedPlayerIds.includes(p.id);
-                              return (
-                                <span key={p.id} className={`badge ${locked ? 'badge-ink' : ''}`}>
-                                  <PlayerSup joinOrder={p.joinOrder} name={p.name} />:{' '}
-                                  {locked ? `🔒 ${t('arena.blindLockedState')}` : '…'}
-                                </span>
-                              );
-                            })}
-                          </div>
-                        </>
-                      )}
-
-                      {auction.kind === 'HIDDEN' && auction.rebid && (
-                        <>
-                          <span className="badge badge-alert tv-gavel-stamp">{t('tv.tieRebidStamp')}</span>
-                          <div className="tv-bid-label">{t('tv.highestRebidLabel')}</div>
-                          <div className="tv-bid-number">${auction.rebid.currentBid}</div>
-                          <div className="tv-bid-sub">
-                            <span className="muted">{t('tv.tiedLabel')}</span>
-                            {auction.rebid.tiedPlayerIds.map((pid) => (
-                              <span key={pid} style={{ marginRight: 6 }}>
-                                {renderSup(pid)}
-                              </span>
-                            ))}
-                          </div>
-                        </>
-                      )}
-
-                      {auction.kind === 'FIXED_PRICE' && (
-                        <>
-                          <div className="tv-bid-label">{t('tv.fixedPriceLabel')}</div>
-                          <div
-                            key={auction.substep === 'OFFER_AROUND' ? `price-${auction.price}` : 'set-price'}
-                            className={`tv-bid-number ${auction.substep === 'OFFER_AROUND' ? 'anim-price-stamp' : ''}`}
-                          >
-                            {auction.substep === 'SET_PRICE' ? t('tv.setPriceDots') : `$${auction.price}`}
-                          </div>
-                          <div className="tv-bid-sub">
-                            <span className="muted">
-                              {auction.substep === 'SET_PRICE' ? t('tv.sellerLabel') : t('arena.offeredTo')}
-                            </span>
-                            {auction.substep === 'SET_PRICE'
-                              ? renderSup(auction.auctioneerId)
-                              : renderSup(auction.turnQueue[auction.queueIndex])}
-                          </div>
-                          {auction.substep === 'OFFER_AROUND' && (
-                            <div className="status-pills" style={{ marginTop: 8 }}>
-                              {auction.turnQueue.map((pid, idx) => (
-                                <span
-                                  key={pid}
-                                  className={`badge ${idx === auction.queueIndex ? 'badge-ink' : ''}`}
-                                >
-                                  {renderSup(pid)}
-                                  {auction.passedPlayerIds.includes(pid) ? ` ${t('arena.passTag')}` : ''}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </>
-                      )}
-
-                      {auction.kind === 'DOUBLE_OFFER' && (
-                        <>
-                          <div className="tv-bid-label">{t('tv.doublePairingLabel')}</div>
-                          <div className="tv-bid-number" style={{ fontSize: 'clamp(22px, 3vw, 32px)' }}>
-                            {artist.name}
-                          </div>
-                          <div className="tv-bid-sub">
-                            <span className="muted">{t('tv.decidingLabel')}</span>
-                            {renderSup(auction.offerTurnPlayerId)}
-                          </div>
-                          <div className="tv-bid-sub">
-                            <span className="muted">{t('tv.passedLabel')}</span>
-                            <strong>
-                              {auction.askedPlayerIds.length} / {state.players.length}
-                            </strong>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </section>
-              );
-            })()
-          ) : null}
-        </main>
-
-        {/* Right Side Rail (Market Board + Public Collector Wall) */}
-        <aside className="tv-side-rail">
-          <MarketBoard state={state} />
-
-          <section className="panel tv-collector-wall" aria-label={t('collectors.aria')}>
-            <div className="panel-header">
-              <span>{t('collectors.title', { count: state.players.length })}</span>
-              {state.config.publicCash && <span className="badge">{t('tv.publicCash')}</span>}
-            </div>
-            <div className="tv-collector-grid">
-              {state.players.map((p) => {
-                const countsByArtist = artists.map((a) => ({
-                  artist: a,
-                  count: p.roundPaintings.filter((c) => c.artist === a.id).length,
-                })).filter((x) => x.count > 0);
-                const isTurn =
-                  state.phase === 'AWAITING_CARD_PLAY' && state.currentTurnPlayerId === p.id;
-                return (
-                  <div key={p.id} className={`tv-collector-card ${isTurn ? 'is-turn' : ''}`}>
-                    <div className="flex-row" style={{ justifyContent: 'space-between', gap: 6 }}>
-                      <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isTurn} />
-                      <div className="flex-row" style={{ gap: 6 }}>
-                        {(state.config.publicCash || state.phase === 'GAME_OVER') &&
-                          p.cash !== null && (
-                            <span className="badge badge-ink">${p.cash}</span>
-                          )}
-                        <span className="badge">🃏 {p.handCount}</span>
-                      </div>
-                    </div>
-                    <div className="tv-collector-art">
-                      {countsByArtist.length === 0 ? (
-                        <span className="muted" style={{ fontSize: 11 }}>
-                          {t('tv.noPaintingsSeason')}
-                        </span>
-                      ) : (
-                        countsByArtist.map(({ artist, count }) => (
-                          <span key={artist.id} className="tv-art-chip">
-                            <span className="color-pip" style={{ background: artist.accentColor }} />
-                            {artist.shortName} ×{count}
-                          </span>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </aside>
+            })}
+          </div>
+        </section>
       </div>
     </div>
   );

@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useAnimationControls } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
+import { sortPlayersByRevealedBid } from '../shared/engine';
 import { SPRINGS, prefersReducedMotion } from '../shared/motion';
 import { BubbleAlign, computeRoundTableSeats } from '../shared/roundTableLayout';
 import {
@@ -12,14 +13,28 @@ import {
   extractTvShoutSnapshot,
 } from '../shared/tvShoutEvents';
 import {
+  GameAction,
   SanitizedAuctionState,
   SanitizedGameState,
   SanitizedPlayerState,
 } from '../shared/types';
 import { BeeMood, GeminiBeeAvatar } from './GeminiBeeAvatar';
+import { PaintingCard } from './PaintingCard';
+import { PlayerCard, PlayerSup } from './PlayerChip';
+
+export interface TvBidCalloutItem {
+  id: number;
+  text: string;
+}
 
 export interface TvClockwiseTableStripProps {
   state: SanitizedGameState;
+  isShowingSaleResult?: boolean;
+  isHost?: boolean;
+  onAction?: (action: GameAction) => void;
+  openHeatLevel?: number;
+  bidCallouts?: TvBidCalloutItem[];
+  easelPulseControls?: ReturnType<typeof useAnimationControls>;
 }
 
 interface SeatStatus {
@@ -140,10 +155,20 @@ function deriveBeeMood(
   return 'idle';
 }
 
-export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ state }) => {
+export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({
+  state,
+  isShowingSaleResult,
+  isHost = false,
+  onAction,
+  openHeatLevel = 0,
+  bidCallouts,
+  easelPulseControls,
+}) => {
   const { locale, t } = useI18n();
   const { artistMap } = useArtists();
   const reducedMotion = prefersReducedMotion();
+  const rawMarkerId = useId();
+  const arrowheadMarkerId = `tv-cw-arrowhead-${rawMarkerId.replace(/:/g, '')}`;
 
   const [activeShouts, setActiveShouts] = useState<Record<string, TvShoutEvent>>({});
   const prevSnapshotRef = useRef<TvShoutSnapshot | null>(null);
@@ -220,7 +245,7 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ st
   );
 
   const seatPositions = useMemo(
-    () => computeRoundTableSeats(seatedPlayers.length),
+    () => computeRoundTableSeats(seatedPlayers.length, 43.5, 40.5, 50, 51),
     [seatedPlayers.length]
   );
 
@@ -228,25 +253,30 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ st
     return null;
   }
 
-  const isSaleBeat = Boolean(
+  const defaultIsSaleBeat = Boolean(
     state.activeTimer?.kind === 'BEAT' &&
       state.announcement?.kind === 'BID_WINNER' &&
-      state.lastAuctionResult
+      state.lastAuctionResult &&
+      state.lastAuctionResult.lotCards.length > 0
   );
-  const isNoSale = Boolean(
+  const isSaleBeat = Boolean(
+    (isShowingSaleResult ?? defaultIsSaleBeat) &&
+      state.lastAuctionResult &&
+      state.lastAuctionResult.lotCards.length > 0
+  );
+  const isLastSaleNoSale = Boolean(
     state.lastAuctionResult &&
       state.lastAuctionResult.price === 0 &&
       state.lastAuctionResult.winnerId === state.lastAuctionResult.auctioneerId
   );
   const saleWinnerId =
-    isSaleBeat && !isNoSale ? state.lastAuctionResult?.winnerId ?? null : null;
+    isSaleBeat && !isLastSaleNoSale ? state.lastAuctionResult?.winnerId ?? null : null;
   const sellerId = getAuctionSellerId(state.auction);
   const beeSize = seatedPlayers.length >= 9 ? 50 : 56;
 
-  const findPlayerName = (playerId: string | null | undefined): string | null => {
-    if (!playerId) return null;
-    const found = seatedPlayers.find((pl) => pl.id === playerId);
-    return found ? found.name : null;
+  const renderSup = (id: string | null | undefined): React.ReactNode => {
+    const found = seatedPlayers.find((pl) => pl.id === id);
+    return found ? <PlayerSup joinOrder={found.joinOrder} name={found.name} /> : '—';
   };
 
   const renderShoutContent = (ev: TvShoutEvent): React.ReactNode => {
@@ -300,158 +330,467 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ st
     }
   };
 
-  const renderCenterMedallion = (): React.ReactNode => {
+  const renderCenterpiece = (): React.ReactNode => {
+    // Case 1 — Sale Result
     if (isSaleBeat && state.lastAuctionResult) {
       const result = state.lastAuctionResult;
       const artistId = result.lotCards[0]?.artist;
       const artist = artistId ? artistMap[artistId] : undefined;
-      const winner = !isNoSale
-        ? seatedPlayers.find((pl) => pl.id === result.winnerId)
-        : undefined;
+      const auctionInfo = getLocalizedAuctionInfo(result.auctionType, locale);
+      const winner = state.players.find((pl) => pl.id === result.winnerId);
+      const seller = state.players.find((pl) => pl.id === result.auctioneerId);
+      const nextPlayer = state.players.find((pl) => pl.id === state.currentTurnPlayerId);
+      const isNoSale = result.price === 0 && result.winnerId === result.auctioneerId;
+      const isDouble = result.lotCards.length > 1;
 
       return (
-        <div className={`tv-round-center ${isNoSale ? 'is-no-sale' : 'is-sold'}`}>
-          <div className="tv-round-center-top">
-            {artist && (
-              <span
-                className="tv-round-artist-pip"
-                style={{ backgroundColor: artist.accentColor }}
-                aria-hidden="true"
-              />
+        <div
+          className={`tv-round-center-stage is-sale-result ${isNoSale ? 'is-no-sale' : 'is-sold anim-shockwave'}`}
+          style={artist ? { borderLeft: `6px solid ${artist.accentColor}` } : undefined}
+        >
+          <div
+            className={`tv-center-cards${isDouble ? ' is-double' : ''}`}
+            key={result.lotCards.map((c) => c.id).join(',')}
+          >
+            {result.lotCards.map((c, idx) =>
+              reducedMotion ? (
+                <div
+                  key={c.id}
+                  className={isDouble ? 'anim-card-shimmer' : undefined}
+                  style={{ display: 'inline-flex', borderRadius: 12 }}
+                >
+                  <PaintingCard card={c} size="normal" highlighted />
+                </div>
+              ) : (
+                <motion.div
+                  key={c.id}
+                  className={isDouble ? 'anim-card-shimmer' : undefined}
+                  style={{ display: 'inline-flex', borderRadius: 12 }}
+                  initial={
+                    isDouble
+                      ? {
+                          opacity: 0,
+                          x: idx === 0 ? -18 : 18,
+                          y: 12,
+                          scale: 0.92,
+                          rotate: idx === 0 ? -6 : 6,
+                        }
+                      : { opacity: 0, y: 18, scale: 0.92, rotate: -2 }
+                  }
+                  animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
+                  transition={SPRINGS.card}
+                >
+                  <PaintingCard card={c} size="normal" highlighted />
+                </motion.div>
+              )
             )}
-            <span className="tv-round-center-artist">
-              {artist ? artist.name : `S${state.round}/4`}
-            </span>
           </div>
-          <div className="tv-round-center-metric">
-            {isNoSale ? t('badge.noSale') : `${t('arena.soldBadge')} $${result.price}`}
+
+          <div className="tv-center-info">
+            <div className="tv-center-eyebrow">
+              <span className={`badge ${isNoSale ? '' : 'badge-accent'}`}>
+                {isNoSale ? t('badge.noSale') : t('arena.soldBadge')}
+              </span>
+              <span className="badge">
+                {auctionInfo.symbol} {auctionInfo.name}
+              </span>
+            </div>
+
+            <div className={`tv-center-price${isNoSale ? '' : ' anim-gavel-slam'}`}>
+              {isNoSale ? '$0' : `$${result.price}`}
+            </div>
+
+            <div className="tv-center-meta">
+              <span className="tv-center-meta-item">
+                <span className="muted">{t('arena.winner')}</span>{' '}
+                {winner ? (
+                  <PlayerCard joinOrder={winner.joinOrder} name={winner.name} active />
+                ) : (
+                  '—'
+                )}
+              </span>
+              <span className="tv-center-meta-item">
+                <span className="muted">{t('arena.paidTo')}</span>{' '}
+                {isNoSale ? (
+                  <strong>{t('tv.freeKeeps')}</strong>
+                ) : result.paidToBank ? (
+                  <strong>{t('app.bank')}</strong>
+                ) : seller ? (
+                  <PlayerCard joinOrder={seller.joinOrder} name={seller.name} />
+                ) : (
+                  '—'
+                )}
+              </span>
+            </div>
+
+            {result.hiddenBidsRevealed && (
+              <div className="tv-center-bids" aria-label={t('lastSale.bidsAria')}>
+                <span className="last-sale-bids-label">{t('arena.bidsLabel')}</span>
+                {sortPlayersByRevealedBid(
+                  state.players,
+                  result.hiddenBidsRevealed,
+                  result.auctioneerId,
+                  result.winnerId
+                ).map((p) => (
+                  <PlayerCard
+                    key={p.id}
+                    joinOrder={p.joinOrder}
+                    name={p.name}
+                    active={p.id === result.winnerId}
+                    suffix={`: $${result.hiddenBidsRevealed?.[p.id] ?? 0}`}
+                  />
+                ))}
+              </div>
+            )}
+
+            <div className="tv-center-footer">
+              <div className="tv-center-next">
+                {state.phase === 'ROUND_SUMMARY' ? (
+                  <span>{t('tv.seasonCompleteReady', { round: state.round })}</span>
+                ) : nextPlayer ? (
+                  <>
+                    <span className="muted">{t('arena.nextToChoose')}</span>
+                    <PlayerCard joinOrder={nextPlayer.joinOrder} name={nextPlayer.name} />
+                  </>
+                ) : null}
+              </div>
+              {isHost && onAction && (
+                <button
+                  type="button"
+                  className="btn-sm btn-primary"
+                  onClick={() =>
+                    onAction({ type: 'CONTINUE_AFTER_AUCTION', playerId: '' })
+                  }
+                >
+                  {state.phase === 'ROUND_SUMMARY' ? t('tv.viewPayouts') : t('arena.nextTurn')}
+                </button>
+              )}
+            </div>
           </div>
-          {winner && (
-            <div className="tv-round-center-sub">
-              <span aria-hidden="true">🏆</span> P{winner.joinOrder} {winner.name}
+        </div>
+      );
+    }
+
+    // Case 2 — Active Auction
+    if (state.auction) {
+      const auction = state.auction;
+      const lotCards =
+        auction.kind === 'DOUBLE_OFFER' ? [auction.firstCard] : auction.lotCards;
+      const leadArtistId = lotCards[0]?.artist;
+      const artist = leadArtistId ? artistMap[leadArtistId] : undefined;
+      const auctionLabel =
+        auction.kind === 'DOUBLE_OFFER'
+          ? getLocalizedAuctionInfo('DOUBLE', locale)
+          : getLocalizedAuctionInfo(auction.kind, locale);
+      const isDouble = lotCards.length > 1;
+      const openHeatClass =
+        auction.kind === 'OPEN' && openHeatLevel > 0 ? `bid-heat-${openHeatLevel}` : '';
+      const hasDynamicBadges =
+        (auction.kind === 'OPEN' &&
+          (auction.gavelStage === 1 || auction.gavelStage === 2 || openHeatLevel >= 2)) ||
+        (auction.kind === 'HIDDEN' && Boolean(auction.rebid));
+
+      return (
+        <div
+          className={['tv-round-center-stage', 'is-live', openHeatClass]
+            .filter(Boolean)
+            .join(' ')}
+          style={artist ? { borderLeft: `6px solid ${artist.accentColor}` } : undefined}
+        >
+          <motion.div
+            className={`tv-center-cards${isDouble ? ' is-double' : ''}`}
+            key={lotCards.map((c) => c.id).join(',')}
+            animate={auction.kind === 'OPEN' ? easelPulseControls : undefined}
+          >
+            {lotCards.map((c, idx) =>
+              reducedMotion ? (
+                <div
+                  key={c.id}
+                  className={
+                    isDouble || auction.kind === 'DOUBLE_OFFER'
+                      ? 'anim-card-shimmer'
+                      : undefined
+                  }
+                  style={{ display: 'inline-flex', borderRadius: 12 }}
+                >
+                  <PaintingCard card={c} size="normal" highlighted />
+                </div>
+              ) : (
+                <motion.div
+                  key={c.id}
+                  className={
+                    isDouble || auction.kind === 'DOUBLE_OFFER'
+                      ? 'anim-card-shimmer'
+                      : undefined
+                  }
+                  style={{ display: 'inline-flex', borderRadius: 12 }}
+                  initial={
+                    isDouble
+                      ? {
+                          opacity: 0,
+                          x: idx === 0 ? -18 : 18,
+                          y: 12,
+                          scale: 0.92,
+                          rotate: idx === 0 ? -6 : 6,
+                        }
+                      : { opacity: 0, y: 20, scale: 0.92, rotate: -2 }
+                  }
+                  animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
+                  transition={SPRINGS.card}
+                >
+                  <PaintingCard card={c} size="normal" highlighted revealFlip />
+                </motion.div>
+              )
+            )}
+          </motion.div>
+
+          <div className="tv-center-info">
+            <div className="tv-center-eyebrow">
+              <span className="tv-center-auction-title">
+                {auctionLabel.symbol} {auctionLabel.loudTitle}
+              </span>
+              <span className="badge badge-ink">
+                {isDouble ? t('arena.doubleLot') : t('arena.singleLot')}
+              </span>
+            </div>
+
+            {hasDynamicBadges && (
+              <div className="tv-center-badges">
+                {auction.kind === 'OPEN' && auction.gavelStage === 1 && (
+                  <span className="badge badge-alert tv-gavel-stamp anim-gavel-once">
+                    {t('arena.goingOnce')}
+                  </span>
+                )}
+                {auction.kind === 'OPEN' && auction.gavelStage === 2 && (
+                  <span className="badge badge-alert tv-gavel-stamp anim-gavel-twice">
+                    {t('arena.goingTwice')}
+                  </span>
+                )}
+                {auction.kind === 'OPEN' && openHeatLevel >= 2 && (
+                  <span
+                    key={`heat-${openHeatLevel}`}
+                    className={`badge bid-heat-badge ${openHeatLevel >= 3 ? 'badge-alert is-war' : 'badge-accent'}`}
+                    role="status"
+                    aria-live="polite"
+                  >
+                    {openHeatLevel >= 3 ? t('stageFx.biddingWar') : t('stageFx.heatingUp')}
+                  </span>
+                )}
+                {auction.kind === 'HIDDEN' && auction.rebid && (
+                  <span className="badge badge-alert tv-gavel-stamp">
+                    {t('tv.tieRebidStamp')}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {auction.kind === 'OPEN' && (
+              <>
+                <div className="tv-center-price-wrap" style={{ position: 'relative' }}>
+                  {bidCallouts && bidCallouts.length > 0 && (
+                    <div className="bid-war-callout-layer" aria-hidden="true">
+                      {bidCallouts.map((c) => (
+                        <span key={c.id} className="bid-war-callout">
+                          {c.text}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <div className="tv-center-label">{t('tv.highBidLabel')}</div>
+                  {reducedMotion ? (
+                    <div className="tv-center-price">
+                      {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
+                    </div>
+                  ) : (
+                    <motion.div
+                      key={auction.currentBid}
+                      className="tv-center-price"
+                      initial={{ scale: 1.18, y: -3 }}
+                      animate={{ scale: 1, y: 0 }}
+                      transition={SPRINGS.gavel}
+                    >
+                      {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
+                    </motion.div>
+                  )}
+                </div>
+                <div className="tv-center-meta">
+                  <span className="tv-center-meta-item">
+                    <span className="muted">{t('arena.leader')}</span>{' '}
+                    {auction.highestBidderId
+                      ? renderSup(auction.highestBidderId)
+                      : t('arena.noBidsYet')}
+                  </span>
+                  <span className="tv-center-meta-item">
+                    <span className="muted">{t('tv.sellerLabel')}</span>{' '}
+                    {renderSup(auction.auctioneerId)}
+                  </span>
+                </div>
+              </>
+            )}
+
+            {auction.kind === 'ONCE_AROUND' && (
+              <>
+                <div className="tv-center-label">{t('tv.onceHighBidLabel')}</div>
+                <div className="tv-center-price">
+                  {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
+                </div>
+                <div className="tv-center-meta">
+                  <span className="tv-center-meta-item">
+                    <span className="muted">{t('tv.biddingLabel')}</span>{' '}
+                    {renderSup(auction.turnQueue[auction.queueIndex])}
+                  </span>
+                  <span className="tv-center-meta-item">
+                    <span className="muted">{t('arena.leader')}</span>{' '}
+                    {auction.highestBidderId
+                      ? renderSup(auction.highestBidderId)
+                      : t('arena.noBidsYet')}
+                  </span>
+                </div>
+              </>
+            )}
+
+            {auction.kind === 'HIDDEN' && !auction.rebid && (
+              <>
+                <div className="tv-center-label">{t('tv.blindLockedLabel')}</div>
+                <div className="tv-center-price">
+                  <span aria-hidden="true">🔒 </span>
+                  {auction.submittedPlayerIds.length} / {state.players.length}
+                </div>
+                <div className="tv-center-meta">
+                  <span className="tv-center-meta-item">
+                    <span className="muted">{t('tv.sellerLabel')}</span>{' '}
+                    {renderSup(auction.auctioneerId)}
+                  </span>
+                </div>
+              </>
+            )}
+
+            {auction.kind === 'HIDDEN' && auction.rebid && (
+              <>
+                <div className="tv-center-label">{t('tv.highestRebidLabel')}</div>
+                <div className="tv-center-price">${auction.rebid.currentBid}</div>
+                <div className="tv-center-meta">
+                  <span className="tv-center-meta-item">
+                    <span className="muted">{t('tv.tiedLabel')}</span>{' '}
+                    {auction.rebid.tiedPlayerIds.map((pid) => (
+                      <span key={pid} style={{ marginRight: 6 }}>
+                        {renderSup(pid)}
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              </>
+            )}
+
+            {auction.kind === 'FIXED_PRICE' && (
+              <>
+                <div className="tv-center-label">{t('tv.fixedPriceLabel')}</div>
+                <div
+                  key={
+                    auction.substep === 'OFFER_AROUND'
+                      ? `price-${auction.price}`
+                      : 'set-price'
+                  }
+                  className={`tv-center-price${auction.substep === 'OFFER_AROUND' ? ' anim-price-stamp' : ''}`}
+                >
+                  {auction.substep === 'SET_PRICE'
+                    ? t('tv.setPriceDots')
+                    : `$${auction.price}`}
+                </div>
+                <div className="tv-center-meta">
+                  <span className="tv-center-meta-item">
+                    <span className="muted">
+                      {auction.substep === 'SET_PRICE'
+                        ? t('tv.sellerLabel')
+                        : t('arena.offeredTo')}
+                    </span>{' '}
+                    {auction.substep === 'SET_PRICE'
+                      ? renderSup(auction.auctioneerId)
+                      : renderSup(auction.turnQueue[auction.queueIndex])}
+                  </span>
+                </div>
+              </>
+            )}
+
+            {auction.kind === 'DOUBLE_OFFER' && (
+              <>
+                <div className="tv-center-label">{t('tv.doublePairingLabel')}</div>
+                <div className="tv-center-price is-text">
+                  {artist ? artist.name : '—'}
+                </div>
+                <div className="tv-center-meta">
+                  <span className="tv-center-meta-item">
+                    <span className="muted">{t('tv.decidingLabel')}</span>{' '}
+                    {renderSup(auction.offerTurnPlayerId)}
+                  </span>
+                  <span className="tv-center-meta-item">
+                    <span className="muted">{t('tv.passedLabel')}</span>{' '}
+                    <strong>
+                      {auction.askedPlayerIds.length} / {state.players.length}
+                    </strong>
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // Case 3 — Waiting for Card Play
+    if (state.phase === 'AWAITING_CARD_PLAY') {
+      const picker = seatedPlayers.find((pl) => pl.id === state.currentTurnPlayerId);
+      const lastRes = state.lastAuctionResult;
+      const lastArtistId = lastRes?.lotCards[0]?.artist;
+      const lastArtist = lastArtistId ? artistMap[lastArtistId] : undefined;
+      const lastNoSale = Boolean(
+        lastRes && lastRes.price === 0 && lastRes.winnerId === lastRes.auctioneerId
+      );
+      const lastWinner =
+        lastRes && !lastNoSale
+          ? seatedPlayers.find((pl) => pl.id === lastRes.winnerId)
+          : undefined;
+
+      return (
+        <div className="tv-round-center-stage is-picking">
+          <span className="badge badge-ink">{t('tv.choosingNext')}</span>
+          <div className="tv-center-picker">
+            <span aria-hidden="true">🎨</span>
+            {picker ? (
+              <PlayerCard joinOrder={picker.joinOrder} name={picker.name} active />
+            ) : (
+              '—'
+            )}
+            <span className="muted">{t('tv.pickFromPhone')}</span>
+          </div>
+          {lastRes && (
+            <div className="tv-center-last-sale" aria-label={t('lastSale.aria')}>
+              <span className="muted">{t('lastSale.label')}</span>
+              {lastArtist && (
+                <span
+                  className="color-pip"
+                  style={{ background: lastArtist.accentColor }}
+                  aria-hidden="true"
+                />
+              )}
+              {lastArtist && <strong>{lastArtist.name}</strong>}
+              <span className={lastNoSale ? 'muted' : 'tv-center-last-sale-price'}>
+                {lastNoSale ? t('badge.noSale') : `$${lastRes.price}`}
+              </span>
+              {lastWinner && (
+                <span className="muted">
+                  P{lastWinner.joinOrder} {lastWinner.name}
+                </span>
+              )}
             </div>
           )}
         </div>
       );
     }
 
-    if (state.auction) {
-      const auction = state.auction;
-      const leadCard =
-        auction.kind === 'DOUBLE_OFFER' ? auction.firstCard : auction.lotCards[0];
-      const artist = leadCard ? artistMap[leadCard.artist] : undefined;
-      const auctionInfo = getLocalizedAuctionInfo(
-        auction.kind === 'DOUBLE_OFFER' ? 'DOUBLE' : auction.kind,
-        locale
-      );
-
-      let metricNode: React.ReactNode = null;
-      let subNode: React.ReactNode = null;
-
-      switch (auction.kind) {
-        case 'OPEN':
-        case 'ONCE_AROUND': {
-          if (auction.currentBid > 0) {
-            const leaderName = findPlayerName(auction.highestBidderId);
-            metricNode = `$${auction.currentBid}`;
-            if (leaderName) {
-              subNode = (
-                <>
-                  <span aria-hidden="true">👑</span> {leaderName}
-                </>
-              );
-            }
-          } else {
-            metricNode = (
-              <span className="tv-round-center-status">
-                {t('tvShout.centerAwaitingBid')}
-              </span>
-            );
-          }
-          break;
-        }
-        case 'HIDDEN': {
-          if (auction.rebid) {
-            const leaderName = findPlayerName(auction.rebid.highestBidderId);
-            metricNode = `$${auction.rebid.currentBid}`;
-            if (leaderName) {
-              subNode = (
-                <>
-                  <span aria-hidden="true">👑</span> {leaderName}
-                </>
-              );
-            }
-          } else {
-            metricNode = (
-              <span className="tv-round-center-status">
-                {t('tvShout.centerBlindCount', {
-                  submitted: auction.submittedPlayerIds.length,
-                  total: seatedPlayers.length,
-                })}
-              </span>
-            );
-          }
-          break;
-        }
-        case 'FIXED_PRICE': {
-          if (auction.price !== null) {
-            metricNode = `$${auction.price}`;
-          } else {
-            metricNode = (
-              <span className="tv-round-center-status">
-                {t('tvShout.centerSettingPrice')}
-              </span>
-            );
-          }
-          break;
-        }
-        case 'DOUBLE_OFFER': {
-          metricNode = (
-            <span className="tv-round-center-status">
-              {t('tvShout.centerDoubleOffer')}
-            </span>
-          );
-          break;
-        }
-      }
-
-      return (
-        <div className="tv-round-center is-live">
-          <div className="tv-round-center-top">
-            {artist && (
-              <span
-                className="tv-round-artist-pip"
-                style={{ backgroundColor: artist.accentColor }}
-                aria-hidden="true"
-              />
-            )}
-            <span className="tv-round-center-artist">
-              {artist ? artist.name : `S${state.round}/4`}
-            </span>
-            <span className="tv-round-mode-pill">
-              <span aria-hidden="true">{auctionInfo.symbol}</span> {auctionInfo.name}
-            </span>
-          </div>
-          <div className="tv-round-center-metric">{metricNode}</div>
-          {subNode && <div className="tv-round-center-sub">{subNode}</div>}
-        </div>
-      );
-    }
-
-    if (state.phase === 'AWAITING_CARD_PLAY') {
-      const pickerName = findPlayerName(state.currentTurnPlayerId) ?? '—';
-      return (
-        <div className="tv-round-center is-picking">
-          <div className="tv-round-center-season">S{state.round}/4</div>
-          <div className="tv-round-center-status">
-            {t('tvShout.centerPicking', { name: pickerName })}
-          </div>
-        </div>
-      );
-    }
-
+    // Case 4 — Fallback (ROUND_SUMMARY / GAME_OVER / other)
     return (
-      <div className="tv-round-center is-idle">
+      <div className="tv-round-center-stage is-idle">
         <div className="tv-round-center-season">S{state.round}/4</div>
       </div>
     );
@@ -628,7 +967,7 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ st
           >
             <defs>
               <marker
-                id="tv-cw-arrowhead"
+                id={arrowheadMarkerId}
                 viewBox="0 0 10 10"
                 refX="7"
                 refY="5"
@@ -646,7 +985,7 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ st
               strokeWidth="2.2"
               strokeDasharray="6 6"
               strokeLinecap="round"
-              markerEnd="url(#tv-cw-arrowhead)"
+              markerEnd={`url(#${arrowheadMarkerId})`}
             />
             <path
               d="M 826 147 A 412 90 0 0 1 629 191"
@@ -654,7 +993,7 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ st
               strokeWidth="2.2"
               strokeDasharray="6 6"
               strokeLinecap="round"
-              markerEnd="url(#tv-cw-arrowhead)"
+              markerEnd={`url(#${arrowheadMarkerId})`}
             />
             <path
               d="M 271 191 A 412 90 0 0 1 74 147"
@@ -662,7 +1001,7 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ st
               strokeWidth="2.2"
               strokeDasharray="6 6"
               strokeLinecap="round"
-              markerEnd="url(#tv-cw-arrowhead)"
+              markerEnd={`url(#${arrowheadMarkerId})`}
             />
             <path
               d="M 74 73 A 412 90 0 0 1 271 29"
@@ -670,12 +1009,12 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ st
               strokeWidth="2.2"
               strokeDasharray="6 6"
               strokeLinecap="round"
-              markerEnd="url(#tv-cw-arrowhead)"
+              markerEnd={`url(#${arrowheadMarkerId})`}
             />
           </svg>
         </div>
 
-        {renderCenterMedallion()}
+        {renderCenterpiece()}
 
         <div className="tv-round-seats" role="list">
           {seatedPlayers.map((p, idx) => {
@@ -699,7 +1038,8 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({ st
         </div>
       </div>
 
-      {/* Compact Mobile Fallback Grid (<= 760px) */}
+      {/* Compact Mobile Fallback Centerpiece + Grid (<= 760px) */}
+      <div className="tv-round-mobile-center">{renderCenterpiece()}</div>
       <div className="tv-round-compact-grid" role="list">
         {seatedPlayers.map((p) => {
           const status = computeSeatStatus(p.id, state, sellerId, isSaleBeat, saleWinnerId);

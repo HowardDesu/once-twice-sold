@@ -179,7 +179,7 @@
 .tv-round-arena {
   position: relative;
   width: 100%;
-  height: 324px;
+  height: 516px;
   margin-top: 12px;
   overflow: visible;
 }
@@ -187,7 +187,7 @@
 /* Outer rim + inner felt pill/ellipse */
 .tv-round-table-felt {
   position: absolute;
-  inset: 58px 11% 46px;
+  inset: 66px 8.5% 58px;
   border-radius: 999px;
   z-index: 1;
   background:
@@ -253,7 +253,470 @@
 }
 
 /* =====================================================================
-   Center Tabletop Medallion (spectator-safe live auction summary)
+   Center Tabletop Centerpiece (Live Lot, Artwork, Sale Result & Host CTA)
+   ===================================================================== */
+.tv-round-center-stage {
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: min(58%, 580px);
+  max-height: none;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--table-center-border);
+  background: var(--table-center-bg);
+  color: var(--table-center-ink);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  overflow: visible;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.tv-round-center-stage.is-sale-result {
+  z-index: 25;
+}
+
+.tv-round-center-stage.is-picking,
+.tv-round-center-stage.is-idle {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  min-width: 210px;
+  padding: 12px 20px;
+}
+
+.tv-round-center-stage.is-sold {
+  border-color: #b45309;
+  background: linear-gradient(135deg, #fefce8 0%, #fef08a 100%);
+  --table-center-ink: #2b1a00;
+  --table-center-muted: #713f12;
+  --table-center-border: rgba(146, 64, 14, 0.35);
+  color: #2b1a00;
+}
+
+.tv-round-center-stage.is-no-sale {
+  border-color: #64748b;
+  background: rgba(241, 245, 249, 0.96);
+  --table-center-ink: #1e293b;
+  --table-center-muted: #475569;
+  --table-center-border: rgba(71, 85, 105, 0.3);
+  color: #1e293b;
+}
+
+/* Theme harmony for centerpiece across all 8 palettes */
+[data-theme='original'] .tv-round-center-stage {
+  box-shadow: 0 4px 0 rgba(17, 17, 17, 0.18);
+}
+
+[data-theme='sakura'] .tv-round-center-stage.is-sold {
+  background: linear-gradient(135deg, #fff7ed 0%, #fde68a 100%);
+}
+
+[data-theme='toybox'] .tv-round-center-stage.is-sold {
+  background: linear-gradient(135deg, #fef9c3 0%, #fde047 100%);
+}
+
+[data-theme='woodland'] .tv-round-center-stage.is-sold {
+  background: linear-gradient(135deg, #fdf3c7 0%, #f5d061 100%);
+}
+
+[data-theme='animated'] .tv-round-center-stage {
+  border-width: 2.5px;
+  box-shadow: 0 5px 0 rgba(24, 24, 27, 0.24);
+}
+
+[data-theme='pixel'] .tv-round-center-stage {
+  border-radius: 6px;
+}
+
+[data-theme='pixel'] .tv-round-center-stage.is-sold {
+  background: linear-gradient(135deg, #fef08a 0%, #facc15 100%);
+  border-color: #b45309;
+  --table-center-ink: #18181b;
+  --table-center-muted: #713f12;
+  --table-center-border: rgba(146, 64, 14, 0.45);
+  color: #18181b;
+}
+
+[data-theme='pixel'] .tv-round-center-stage.is-no-sale {
+  background: rgba(30, 30, 58, 0.96);
+  border-color: #64748b;
+  --table-center-ink: #e2e8f0;
+  --table-center-muted: #94a3b8;
+  --table-center-border: rgba(148, 163, 184, 0.42);
+  color: #e2e8f0;
+}
+
+[data-theme='deco'] .tv-round-center-stage {
+  border-radius: 8px;
+}
+
+[data-theme='deco'] .tv-round-center-stage.is-sold {
+  background: linear-gradient(135deg, #2d2410 0%, #463513 100%);
+  border-color: #d4af37;
+  --table-center-ink: #fef08a;
+  --table-center-muted: #e5c158;
+  --table-center-border: rgba(212, 175, 55, 0.5);
+  color: #fef08a;
+}
+
+[data-theme='deco'] .tv-round-center-stage.is-no-sale {
+  background: rgba(24, 29, 40, 0.96);
+  border-color: #9ca3af;
+  --table-center-ink: #f3f4f6;
+  --table-center-muted: #cbd5e1;
+  --table-center-border: rgba(156, 163, 175, 0.42);
+  color: #f3f4f6;
+}
+
+/* Open-bid heat subtle background warmth (borders/glows driven by stageFx.css) */
+.tv-round-center-stage.bid-heat-1 {
+  background: linear-gradient(135deg, var(--table-center-bg) 0%, rgba(254, 243, 199, 0.92) 100%);
+}
+
+.tv-round-center-stage.bid-heat-2 {
+  background: linear-gradient(135deg, var(--table-center-bg) 0%, rgba(255, 237, 213, 0.94) 100%);
+}
+
+.tv-round-center-stage.bid-heat-3 {
+  background: linear-gradient(135deg, var(--table-center-bg) 0%, rgba(254, 226, 226, 0.96) 100%);
+}
+
+[data-theme='pixel'] .tv-round-center-stage.bid-heat-1,
+[data-theme='deco'] .tv-round-center-stage.bid-heat-1 {
+  background: linear-gradient(135deg, var(--table-center-bg) 0%, rgba(120, 53, 15, 0.48) 100%);
+}
+
+[data-theme='pixel'] .tv-round-center-stage.bid-heat-2,
+[data-theme='deco'] .tv-round-center-stage.bid-heat-2 {
+  background: linear-gradient(135deg, var(--table-center-bg) 0%, rgba(154, 52, 18, 0.56) 100%);
+}
+
+[data-theme='pixel'] .tv-round-center-stage.bid-heat-3,
+[data-theme='deco'] .tv-round-center-stage.bid-heat-3 {
+  background: linear-gradient(135deg, var(--table-center-bg) 0%, rgba(127, 29, 29, 0.68) 100%);
+}
+
+/* Compact PaintingCard Scaling Inside Felt Centerpiece */
+.tv-center-cards {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+.tv-center-cards.is-double {
+  gap: 6px;
+}
+
+.tv-center-cards .painting-flip-scene {
+  flex: 0 0 auto;
+}
+
+.tv-center-cards .painting-card {
+  width: 128px;
+  min-height: 0;
+  padding: 5px;
+  gap: 3px;
+  border-width: 2.5px;
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--divider);
+}
+
+.tv-center-cards .painting-card.highlighted {
+  border-width: 2.5px;
+  box-shadow: 0 3px 0 var(--accent-deep);
+}
+
+.tv-center-cards .card-frame {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  max-height: 116px;
+  border-width: 1.5px;
+  border-radius: 7px;
+}
+
+.tv-center-cards .card-meta-top {
+  font-size: 9.5px;
+  gap: 3px;
+  line-height: 1.1;
+}
+
+.tv-center-cards .card-auction-tag {
+  padding: 1.5px 5px;
+  font-size: 9px;
+  border-width: 1px;
+}
+
+.tv-center-cards .card-artist-row {
+  font-size: 10px;
+  line-height: 1.15;
+  gap: 3px;
+}
+
+.tv-center-cards .card-title {
+  font-size: 9.5px;
+  line-height: 1.15;
+}
+
+.tv-center-cards.is-double .painting-card {
+  width: 104px;
+  padding: 4px;
+  gap: 2px;
+  border-radius: 10px;
+}
+
+.tv-center-cards.is-double .card-frame {
+  max-height: 98px;
+  border-radius: 6px;
+}
+
+.tv-center-cards.is-double .card-meta-top {
+  font-size: 9px;
+}
+
+.tv-center-cards.is-double .card-auction-tag {
+  padding: 1px 4px;
+  font-size: 8.5px;
+}
+
+.tv-center-cards.is-double .card-artist-row {
+  font-size: 9.5px;
+}
+
+.tv-center-cards.is-double .card-title {
+  font-size: 9px;
+}
+
+/* Centerpiece Info Column */
+.tv-center-info {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.tv-round-center-stage.is-picking .tv-center-info,
+.tv-round-center-stage.is-idle .tv-center-info {
+  align-items: center;
+  text-align: center;
+}
+
+.tv-center-eyebrow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--table-center-muted);
+  max-width: 100%;
+}
+
+.tv-center-auction-title {
+  color: var(--table-center-ink);
+  font-weight: 900;
+}
+
+.tv-center-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.15;
+  color: var(--table-center-muted);
+}
+
+.tv-center-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.tv-center-price-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  max-width: 100%;
+}
+
+.tv-center-price {
+  position: relative;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 3vw, 40px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--table-center-ink);
+}
+
+.tv-center-price.is-text {
+  font-size: clamp(18px, 2vw, 26px);
+  line-height: 1.15;
+}
+
+.tv-center-price-wrap .bid-war-callout-layer,
+.tv-center-price .bid-war-callout-layer,
+.tv-center-info .bid-war-callout-layer {
+  position: absolute;
+  left: 0;
+  right: auto;
+  bottom: 100%;
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin-bottom: 2px;
+  max-width: 100%;
+  pointer-events: none;
+  z-index: 8;
+}
+
+.tv-center-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--table-center-ink);
+  max-width: 100%;
+}
+
+.tv-center-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tv-round-center-stage.is-picking .tv-center-meta,
+.tv-round-center-stage.is-idle .tv-center-meta {
+  justify-content: center;
+}
+
+.tv-center-bids {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  max-width: 100%;
+  max-height: 58px;
+  overflow-y: auto;
+  padding-right: 2px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.tv-center-bids .last-sale-bids-label {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--table-center-muted);
+  margin-right: 2px;
+  white-space: nowrap;
+}
+
+.tv-center-bids > :not(.last-sale-bids-label),
+.tv-center-bid-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--table-center-border);
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--table-center-ink);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+[data-theme='pixel'] .tv-round-center-stage:not(.is-sold) .tv-center-bids > :not(.last-sale-bids-label),
+[data-theme='pixel'] .tv-round-center-stage:not(.is-sold) .tv-center-bid-chip,
+[data-theme='deco'] .tv-center-bids > :not(.last-sale-bids-label),
+[data-theme='deco'] .tv-center-bid-chip {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.tv-center-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  width: 100%;
+  padding-top: 4px;
+  border-top: 1px dashed var(--table-center-border);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--table-center-muted);
+}
+
+.tv-center-next {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tv-center-footer .btn-sm {
+  min-height: 30px;
+  padding: 4px 12px;
+  white-space: nowrap;
+}
+
+.tv-center-last-sale {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--table-center-border);
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--table-center-muted);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+[data-theme='pixel'] .tv-center-last-sale,
+[data-theme='deco'] .tv-center-last-sale {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tv-round-mobile-center {
+  display: none;
+}
+
+/* =====================================================================
+   Legacy Center Tabletop Medallion (standalone fallback)
    ===================================================================== */
 .tv-round-center {
   position: absolute;
@@ -392,7 +855,7 @@
 .tv-round-seat {
   position: absolute;
   transform: translate(-50%, -50%);
-  z-index: 10;
+  z-index: 12;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -403,27 +866,27 @@
 }
 
 .tv-round-seat.is-seller {
-  z-index: 12;
-}
-
-.tv-round-seat.is-leader {
   z-index: 14;
 }
 
-.tv-round-seat.is-active {
+.tv-round-seat.is-leader {
   z-index: 16;
 }
 
-.tv-round-seat.is-winner {
+.tv-round-seat.is-active {
   z-index: 18;
 }
 
+.tv-round-seat.is-winner {
+  z-index: 20;
+}
+
 .tv-round-seat.has-bubble {
-  z-index: 28;
+  z-index: 32;
 }
 
 .tv-round-seat.is-shouting {
-  z-index: 32;
+  z-index: 40;
 }
 
 .tv-round-seat.is-passed {
@@ -784,6 +1247,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
+  min-width: 58px;
   max-width: 176px;
   padding: 5px 10px;
   border: 2.5px solid var(--bubble-border);
@@ -840,14 +1304,14 @@
 /* Tail hugs the bee's head when clamped near left/right edge */
 .tv-shout-anchor.align-left .tv-shout-bubble::before,
 .tv-shout-anchor.align-left .tv-shout-bubble::after {
-  left: 34px;
+  left: 24px;
   transform: translateX(-50%);
 }
 
 .tv-shout-anchor.align-right .tv-shout-bubble::before,
 .tv-shout-anchor.align-right .tv-shout-bubble::after {
   left: auto;
-  right: 34px;
+  right: 24px;
   transform: translateX(50%);
 }
 
@@ -970,13 +1434,45 @@
 }
 
 @media (max-width: 1120px) {
+  .tv-round-arena {
+    height: 476px;
+  }
+
   .tv-round-table-felt {
-    inset: 58px 9% 46px;
+    inset: 62px 7.5% 54px;
   }
 
   .tv-bee-nameplate {
     max-width: 102px;
     padding: 2px 6px;
+  }
+
+  .tv-round-center-stage {
+    max-width: min(58%, 500px);
+    max-height: none;
+    padding: 8px 11px;
+    gap: 10px;
+  }
+
+  .tv-center-cards .painting-card {
+    width: 112px;
+    padding: 4px;
+  }
+
+  .tv-center-cards .card-frame {
+    max-height: 100px;
+  }
+
+  .tv-center-cards.is-double .painting-card {
+    width: 92px;
+  }
+
+  .tv-center-cards.is-double .card-frame {
+    max-height: 84px;
+  }
+
+  .tv-center-price {
+    font-size: clamp(24px, 2.8vw, 34px);
   }
 
   .tv-round-center {
@@ -992,6 +1488,23 @@
 @media (max-width: 760px) {
   .tv-round-arena {
     display: none;
+  }
+
+  .tv-round-mobile-center {
+    display: block;
+    margin-bottom: 10px;
+  }
+
+  .tv-round-mobile-center .tv-round-center-stage {
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+    max-width: 100%;
+    max-height: none;
+    width: 100%;
+    flex-wrap: wrap;
+    overflow: visible;
   }
 
   .tv-round-compact-grid {
@@ -1026,7 +1539,7 @@
   }
 
   .tv-round-compact-seat.is-shouting {
-    z-index: 32;
+    z-index: 40;
   }
 
   .tv-shout-bubble {
@@ -1042,6 +1555,15 @@
 @media (prefers-reduced-motion: reduce) {
   .tv-round-seat,
   .tv-round-compact-seat,
+  .tv-round-center-stage,
+  .tv-round-center-stage.is-sold,
+  .tv-round-center-stage.is-sold::after,
+  .tv-round-center-stage .painting-flip-inner,
+  .tv-round-center-stage .painting-flip-sheen,
+  .tv-round-center-stage .bid-war-callout,
+  .tv-center-cards,
+  .tv-center-cards .anim-card-shimmer::after,
+  .tv-center-price,
   .tv-bee-nameplate,
   .tv-round-seat.is-active .tv-bee-nameplate,
   .tv-round-compact-seat.is-active .tv-bee-nameplate,
