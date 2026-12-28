@@ -143,7 +143,7 @@ export function computeGameAwards(
     lotLabel: string;
   } | null = null;
   for (const res of history) {
-    if (res.auctionType !== 'HIDDEN' || !res.hiddenBidsRevealed) continue;
+    if (res.auctionType !== 'HIDDEN' || !res.hiddenBidsRevealed || res.wasTieRebid) continue;
     const bidValues = Object.values(res.hiddenBidsRevealed).sort((a, b) => b - a);
     if (bidValues.length < 2) continue;
     const runnerUp = bidValues[1];

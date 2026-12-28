@@ -138,6 +138,7 @@ export interface HiddenRebidState {
   currentBid: number;
   highestBidderId: string | null;
   passedPlayerIds: string[];
+  rebidBids?: Record<string, number>; // latest bid per tied player (initialized to baseBid)
 }
 
 export interface HiddenAuctionState {
@@ -192,6 +193,7 @@ export interface AuctionResult {
   paidToBank: boolean;
   lotCards: Card[];
   hiddenBidsRevealed?: Record<string, number>;
+  wasTieRebid?: boolean;
   note?: string;
 }
 

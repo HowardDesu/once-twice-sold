@@ -211,10 +211,17 @@ describe('Sealed Bid (Hidden) Auction', () => {
     // Must bid at least $26
     expect(applyGameAction(s, { type: 'HIDDEN_REBID', playerId: 'p2', amount: 25 }).ok).toBe(false);
 
+    s.config.pauseOnAuctionResult = true;
+    s = mustApply(s, { type: 'HIDDEN_REBID', playerId: 'p2', amount: 28 });
     s = mustApply(s, { type: 'HIDDEN_REBID', playerId: 'p3', amount: 32 });
     s = mustApply(s, { type: 'HIDDEN_REBID_PASS', playerId: 'p2' });
     expect(s.lastAuctionResult?.winnerId).toBe('p3');
     expect(s.lastAuctionResult?.price).toBe(32);
+    expect(s.lastAuctionResult?.wasTieRebid).toBe(true);
+    expect(s.lastAuctionResult?.hiddenBidsRevealed).toEqual({ p3: 32, p2: 28 });
+    expect(s.announcement?.kind).toBe('BID_WINNER');
+    const bidList = s.announcement?.subtitle?.match(/\s\[(\[\d+\].+)\]$/)?.[1];
+    expect(bidList).toBe('[3] P3: $32, [2] P2: $28');
     expect(s.players[2].cash).toBe(68);
     expect(s.players[0].cash).toBe(132);
   });
@@ -261,6 +268,8 @@ describe('Sealed Bid (Hidden) Auction', () => {
     s = mustApply(s, { type: 'HIDDEN_REBID_PASS', playerId: 'p3' });
     expect(s.lastAuctionResult?.winnerId).toBe('p2');
     expect(s.lastAuctionResult?.price).toBe(25);
+    expect(s.lastAuctionResult?.wasTieRebid).toBe(true);
+    expect(s.lastAuctionResult?.hiddenBidsRevealed).toEqual({ p2: 25, p3: 25 });
     expect(s.players[1].cash).toBe(75);
     expect(s.players[0].cash).toBe(125);
   });
@@ -928,6 +937,12 @@ describe('Batch C Open Bid Gavel Flow', () => {
       'p2',
       'p0',
       'p1',
+    ]);
+
+    // Subset bids map (e.g., Round-2 tie rebid) returns only participating players sorted descending
+    expect(sortPlayersByRevealedBid(players, { p2: 28, p3: 32 }, 'p1', 'p3').map((p) => p.id)).toEqual([
+      'p3',
+      'p2',
     ]);
   });
 
