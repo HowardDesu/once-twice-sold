@@ -833,6 +833,19 @@ export const EN_DICT = {
   'heroFx.COIN_FOUNTAIN': '🪙 Coin Fountain',
   'heroFx.BLIND_ENVELOPE': '✉️ Blind Envelope',
   'heroFx.WINNER_TROPHY': '🏆 Winner Trophy',
+  'tvShout.tableOrderTitle': 'Clockwise Table Order',
+  'tvShout.clockwiseHint': 'Clockwise →',
+  'tvShout.pass': 'PASS',
+  'tvShout.gavelOnce': '🔨 ONCE!',
+  'tvShout.gavelTwice': '🔨 TWICE!!',
+  'tvShout.gavelSold': '🔨 SOLD!',
+  'tvShout.blindLock': '🔒 LOCKED',
+  'tvShout.fixedAsk': 'ASKING ${amount}!',
+  'tvShout.fixedBuy': 'BUY ${amount}!',
+  'tvShout.doubleOffer': '2× PAIR?',
+  'tvShout.doubleTakeover': '2× TAKEOVER!',
+  'tvShout.won': '🏆 WON ${amount}!',
+  'tvShout.noSale': 'NO SALE',
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;

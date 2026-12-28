@@ -1,0 +1,514 @@
+/* =====================================================================
+   TV Clockwise Table Order Strip & Animated Comic Shout Bubbles
+   Fixed physical seat order (Seat 1 -> Seat N -> wrap) with spectator-
+   safe spotlights, role chips, and comic speech bubbles above seats.
+   Theme-aware across all 8 UI themes (light & dark).
+   ===================================================================== */
+
+.tv-table-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border: var(--border-thin);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: 0 2px 0 var(--divider);
+  overflow: visible;
+}
+
+.tv-table-strip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tv-table-strip-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.tv-table-strip-title {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.tv-table-strip-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: var(--border-soft);
+  background: var(--surface-alt);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.tv-table-strip-count {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 9px;
+}
+
+/* Panoramic clockwise row with headroom for shout bubbles above every row */
+.tv-table-strip-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  justify-content: center;
+  gap: 42px 6px;
+  padding-top: 38px;
+  padding-bottom: 2px;
+  overflow: visible;
+}
+
+.tv-seat-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1 1 112px;
+  min-width: 100px;
+  max-width: 186px;
+  overflow: visible;
+}
+
+/* Shout bubble anchor floats directly above each seat card */
+.tv-shout-anchor {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 7px);
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* Seat Card */
+.tv-seat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 5px;
+  min-height: 56px;
+  padding: 7px 9px 6px;
+  border: var(--border-thin);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--divider);
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    background-color 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.tv-seat-card.is-active {
+  background: var(--surface-butter);
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 2px var(--focus-ring),
+    0 3px 0 var(--accent-deep);
+  animation: tvSeatSpotlight 1.5s ease-in-out infinite;
+}
+
+.tv-seat-card.is-leader {
+  background: var(--accent-gold-soft);
+  border-color: var(--accent-gold);
+  box-shadow:
+    0 0 0 2px rgba(245, 185, 66, 0.34),
+    0 3px 0 var(--accent-gold);
+}
+
+.tv-seat-card.is-winner {
+  background: var(--surface-mint);
+  border-color: var(--accent-teal);
+  box-shadow:
+    0 0 0 3px rgba(46, 168, 155, 0.32),
+    0 4px 0 var(--accent-teal);
+  transform: translateY(-2px);
+}
+
+.tv-seat-card.is-passed {
+  opacity: 0.54;
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--divider);
+}
+
+.tv-seat-card.is-offline {
+  opacity: 0.45;
+  border-style: dashed;
+}
+
+/* Seller still keeps crisp readability even when not active */
+.tv-seat-card.is-seller:not(.is-passed):not(.is-active):not(.is-leader):not(.is-winner) {
+  background: var(--surface);
+  border-color: var(--divider-strong);
+}
+
+.tv-seat-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tv-seat-num {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.tv-seat-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-seat-card.is-active .tv-seat-name,
+.tv-seat-card.is-leader .tv-seat-name,
+.tv-seat-card.is-winner .tv-seat-name {
+  color: var(--ink);
+}
+
+.tv-seat-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-height: 18px;
+}
+
+.tv-seat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--divider-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.tv-seat-chip.is-seller {
+  background: var(--surface-peach);
+  border-color: var(--accent-deep);
+  color: var(--ink);
+}
+
+.tv-seat-chip.is-turn {
+  background: var(--accent);
+  border-color: var(--accent-deep);
+  color: var(--btn-primary-ink);
+}
+
+.tv-seat-chip.is-leader {
+  background: var(--val-active-bg);
+  border-color: var(--accent-ink);
+  color: var(--val-active-ink);
+}
+
+.tv-seat-chip.is-lock {
+  background: var(--surface-sky);
+  border-color: var(--accent-teal);
+  color: var(--ink);
+}
+
+.tv-seat-chip.is-win {
+  background: #facc15;
+  border-color: #92400e;
+  color: #2b1d12;
+}
+
+.tv-seat-chip.is-pass {
+  background: var(--surface-alt);
+  border-color: var(--divider-strong);
+  color: var(--muted);
+}
+
+/* Clockwise directional arrows between seats + wrap glyph */
+.tv-seat-arrow {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--muted);
+  user-select: none;
+  padding: 0 1px;
+  line-height: 1;
+}
+
+.tv-seat-arrow.is-wrap {
+  font-size: 15px;
+  color: var(--accent);
+  opacity: 0.85;
+}
+
+/* =====================================================================
+   Animated Comic Shout Bubbles
+   Tail triangles inherit --bubble-border and --bubble-bg automatically.
+   ===================================================================== */
+.tv-shout-bubble {
+  --bubble-bg: var(--surface);
+  --bubble-ink: var(--ink);
+  --bubble-border: var(--ink);
+  --bubble-shadow: rgba(0, 0, 0, 0.24);
+
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  max-width: 170px;
+  padding: 5px 10px;
+  border: 2.5px solid var(--bubble-border);
+  border-radius: 14px;
+  background: var(--bubble-bg);
+  color: var(--bubble-ink);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 3px 0 var(--bubble-shadow);
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+
+/* Outer border triangle tail */
+.tv-shout-bubble::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 8px solid var(--bubble-border);
+}
+
+/* Inner fill triangle tail */
+.tv-shout-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(100% - 2px);
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--bubble-bg);
+}
+
+.tv-shout-main {
+  display: inline-block;
+}
+
+.tv-shout-delta {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: var(--radius-pill);
+  background: rgba(0, 0, 0, 0.14);
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+/* Comic shout tone palettes (high contrast on both light & dark themes) */
+.tv-shout-bubble.is-bid {
+  --bubble-bg: #fff1b8;
+  --bubble-ink: #3b2306;
+  --bubble-border: #b45309;
+  --bubble-shadow: #92400e;
+}
+
+.tv-shout-bubble.is-pass {
+  --bubble-bg: #e2e8f0;
+  --bubble-ink: #334155;
+  --bubble-border: #64748b;
+  --bubble-shadow: #475569;
+  font-size: 11.5px;
+}
+
+.tv-shout-bubble.is-gavel {
+  --bubble-bg: #dc2626;
+  --bubble-ink: #fffdf7;
+  --bubble-border: #7f1d1d;
+  --bubble-shadow: #7f1d1d;
+}
+
+.tv-shout-bubble.is-gavel .tv-shout-delta {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.tv-shout-bubble.is-lock {
+  --bubble-bg: #e0f2fe;
+  --bubble-ink: #0c4a6e;
+  --bubble-border: #0284c7;
+  --bubble-shadow: #0369a1;
+}
+
+.tv-shout-bubble.is-win {
+  --bubble-bg: #facc15;
+  --bubble-ink: #2b1a00;
+  --bubble-border: #92400e;
+  --bubble-shadow: #78350f;
+}
+
+.tv-shout-bubble.is-double {
+  --bubble-bg: #7c3aed;
+  --bubble-ink: #fffdf7;
+  --bubble-border: #4c1d95;
+  --bubble-shadow: #4c1d95;
+}
+
+.tv-shout-bubble.is-double .tv-shout-delta {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.tv-shout-bubble.is-ask {
+  --bubble-bg: #0f766e;
+  --bubble-ink: #f0fdfa;
+  --bubble-border: #134e4a;
+  --bubble-shadow: #134e4a;
+}
+
+.tv-shout-bubble.is-highlight {
+  font-size: 14.5px;
+  padding: 6px 12px;
+  border-width: 3px;
+  box-shadow:
+    0 4px 0 var(--bubble-shadow),
+    0 0 12px rgba(245, 185, 66, 0.35);
+}
+
+/* Pixel & Deco subtle theme harmony */
+[data-theme='pixel'] .tv-shout-bubble,
+[data-theme='pixel'] .tv-seat-card {
+  border-radius: 4px;
+}
+
+[data-theme='deco'] .tv-seat-card,
+[data-theme='deco'] .tv-shout-bubble {
+  border-radius: 4px;
+}
+
+/* Subtle spotlight pulse for the active player */
+@keyframes tvSeatSpotlight {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px var(--focus-ring),
+      0 3px 0 var(--accent-deep);
+  }
+  50% {
+    box-shadow:
+      0 0 0 5px var(--focus-ring),
+      0 3px 0 var(--accent-deep);
+  }
+}
+
+/* Responsive sizing for 6–10 players on TV & laptop viewports */
+@media (max-width: 1100px) {
+  .tv-table-strip-row {
+    gap: 40px 5px;
+  }
+
+  .tv-seat-slot {
+    flex: 1 1 104px;
+    min-width: 96px;
+    max-width: 168px;
+  }
+}
+
+@media (max-width: 680px) {
+  .tv-table-strip {
+    padding: 8px 10px 10px;
+  }
+
+  .tv-table-strip-row {
+    gap: 38px 4px;
+    padding-top: 36px;
+  }
+
+  .tv-seat-slot {
+    flex: 1 1 88px;
+    min-width: 84px;
+  }
+
+  .tv-seat-name {
+    font-size: 11.5px;
+  }
+
+  .tv-shout-bubble {
+    font-size: 12px;
+    padding: 4px 8px;
+    max-width: 140px;
+  }
+}
+
+/* Reduced motion: disable all seat/bubble animations and transitions */
+@media (prefers-reduced-motion: reduce) {
+  .tv-seat-card,
+  .tv-seat-card.is-active,
+  .tv-seat-card.is-leader,
+  .tv-seat-card.is-winner,
+  .tv-shout-bubble,
+  .tv-shout-bubble.is-highlight {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .tv-seat-card.is-winner {
+    transform: none;
+  }
+}

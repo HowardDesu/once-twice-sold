@@ -6,6 +6,7 @@ import { I18nProvider } from './i18n/I18nContext';
 import './styles.css';
 import './styles/animations.css';
 import './styles/stageFx.css';
+import './styles/tvTableStrip.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
