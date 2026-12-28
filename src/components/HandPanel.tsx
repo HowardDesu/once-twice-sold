@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo } from '../i18n';
@@ -31,6 +31,54 @@ export const HandPanel: React.FC<HandPanelProps> = ({
   const { artists, artistMap } = useArtists();
   const [filter, setFilter] = useState<'ALL' | ArtistId>('ALL');
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const [dealing, setDealing] = useState(false);
+  const [dealCycle, setDealCycle] = useState(0);
+  const prevRoundRef = useRef<number>(state.round);
+  const prevHandLenRef = useRef<number>(activePlayer?.hand.length ?? 0);
+  const prevPlayerIdRef = useRef<string | null>(activePlayer?.id ?? null);
+  const dealTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const playerId = activePlayer?.id ?? null;
+    const handLen = activePlayer?.hand.length ?? 0;
+
+    if (prevPlayerIdRef.current !== playerId) {
+      prevPlayerIdRef.current = playerId;
+      prevRoundRef.current = state.round;
+      prevHandLenRef.current = handLen;
+      return;
+    }
+
+    const roundChanged = state.round !== prevRoundRef.current;
+    const handJumped = handLen - prevHandLenRef.current >= 3;
+    prevRoundRef.current = state.round;
+    prevHandLenRef.current = handLen;
+
+    if (state.phase === 'LOBBY') {
+      return;
+    }
+
+    if ((roundChanged && handLen > 0) || handJumped) {
+      setDealing(true);
+      setDealCycle((c) => c + 1);
+      if (dealTimerRef.current !== null) {
+        window.clearTimeout(dealTimerRef.current);
+      }
+      dealTimerRef.current = window.setTimeout(() => {
+        setDealing(false);
+        dealTimerRef.current = null;
+      }, 700);
+    }
+  }, [state.round, state.phase, activePlayer?.id, activePlayer?.hand.length]);
+
+  useEffect(() => {
+    return () => {
+      if (dealTimerRef.current !== null) {
+        window.clearTimeout(dealTimerRef.current);
+        dealTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const isMyCardPlayTurn = Boolean(
     prompt.canViewerAct &&
@@ -244,9 +292,9 @@ export const HandPanel: React.FC<HandPanelProps> = ({
           {t('hand.empty')}
         </div>
       ) : (
-        <div className="hand-grid">
-          <AnimatePresence mode="popLayout" initial={false}>
-            {sortedHand.map((card) => {
+        <div className="hand-grid" key={`hand-grid-${dealCycle}`}>
+          <AnimatePresence mode="popLayout" initial={dealCycle > 0}>
+            {sortedHand.map((card, idx) => {
               const eligibleForDouble = Boolean(
                 isMyDoubleOffer &&
                   doubleAuction &&
@@ -265,10 +313,18 @@ export const HandPanel: React.FC<HandPanelProps> = ({
                   layout
                   className={eligibleForDouble ? 'anim-card-shimmer' : undefined}
                   style={{ display: 'inline-flex', borderRadius: 'var(--card-radius)' }}
-                  initial={{ opacity: 0, y: 16, scale: 0.9 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  initial={
+                    dealing
+                      ? { x: -20, y: -24, scale: 0.85, rotate: -6, opacity: 0 }
+                      : { opacity: 0, y: 16, scale: 0.9 }
+                  }
+                  animate={{ x: 0, y: 0, scale: 1, rotate: 0, opacity: 1 }}
                   exit={{ opacity: 0, y: -10, scale: 0.86, transition: { duration: 0.16, ease: EASE_OUT_EXPO } }}
-                  transition={SPRINGS.card}
+                  transition={
+                    dealing
+                      ? { ...SPRINGS.card, delay: Math.min(idx, 10) * 0.042 }
+                      : SPRINGS.card
+                  }
                 >
                   <PaintingCard
                     card={card}

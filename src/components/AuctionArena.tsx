@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useAnimationControls } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, localizeSaleNote } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
@@ -7,9 +7,19 @@ import { canContinueAuctionResult } from '../shared/engine';
 import { SPRINGS, fireSaleConfetti } from '../shared/motion';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
 import { buildAuctionResultKey } from '../shared/sfxCues';
+import { computeBidHeatLevel } from '../shared/stageFxEvents';
 import { GameAction, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
 import { PlayerCard, PlayerSup, RichPlayerText } from './PlayerChip';
+
+const BID_HEAT_WINDOW_MS = 4500;
+const BID_CALLOUT_TTL_MS = 950;
+const MAX_BID_CALLOUTS = 3;
+
+interface BidCallout {
+  id: number;
+  text: string;
+}
 
 function parseWholeDollar(raw: string): number | null {
   const trimmed = raw.trim();
@@ -80,6 +90,15 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
   const [fixedInput, setFixedInput] = useState<string>('');
   const [hiddenInput, setHiddenInput] = useState<string>('');
   const [peekBlindBid, setPeekBlindBid] = useState(false);
+  const [openHeatLevel, setOpenHeatLevel] = useState<0 | 1 | 2 | 3>(0);
+  const [bidCallouts, setBidCallouts] = useState<BidCallout[]>([]);
+  const easelPulseControls = useAnimationControls();
+  const heatAuctionKeyRef = useRef<string | null>(null);
+  const heatLastBidRef = useRef<number>(0);
+  const heatTimestampsRef = useRef<number[]>([]);
+  const heatDecayTimerRef = useRef<number | null>(null);
+  const calloutTimersRef = useRef<Map<number, number>>(new Map());
+  const calloutSeqRef = useRef<number>(0);
 
   const auction = state.auction;
   const currentBid =
@@ -109,13 +128,120 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
     return p ? <PlayerSup joinOrder={p.joinOrder} name={p.name} /> : '—';
   };
 
+  const isShowingSaleResult = Boolean(
+    state.activeTimer?.kind === 'BEAT' &&
+      state.announcement?.kind === 'BID_WINNER' &&
+      state.lastAuctionResult &&
+      state.lastAuctionResult.lotCards.length > 0
+  );
+
+  const openAuctionKey =
+    !isShowingSaleResult && auction?.kind === 'OPEN'
+      ? `${state.round}:OPEN:${auction.lotCards.map((c) => c.id).join(',')}`
+      : null;
+  const openCurrentBid = auction?.kind === 'OPEN' ? auction.currentBid : 0;
+  const openHighestBidderId = auction?.kind === 'OPEN' ? auction.highestBidderId : null;
+
+  useEffect(() => {
+    const clearAllHeatTimers = () => {
+      if (heatDecayTimerRef.current !== null) {
+        window.clearTimeout(heatDecayTimerRef.current);
+        heatDecayTimerRef.current = null;
+      }
+      calloutTimersRef.current.forEach((tid) => window.clearTimeout(tid));
+      calloutTimersRef.current.clear();
+    };
+
+    const scheduleDecay = () => {
+      if (heatDecayTimerRef.current !== null) {
+        window.clearTimeout(heatDecayTimerRef.current);
+        heatDecayTimerRef.current = null;
+      }
+      if (heatTimestampsRef.current.length === 0) return;
+      const oldest = heatTimestampsRef.current[0];
+      const delay = Math.max(50, oldest + BID_HEAT_WINDOW_MS - Date.now() + 20);
+      heatDecayTimerRef.current = window.setTimeout(() => {
+        heatDecayTimerRef.current = null;
+        const cutoff = Date.now() - BID_HEAT_WINDOW_MS;
+        heatTimestampsRef.current = heatTimestampsRef.current.filter((t) => t > cutoff);
+        setOpenHeatLevel(computeBidHeatLevel(heatTimestampsRef.current.length));
+        scheduleDecay();
+      }, delay);
+    };
+
+    if (!openAuctionKey) {
+      if (heatAuctionKeyRef.current !== null) {
+        clearAllHeatTimers();
+        heatAuctionKeyRef.current = null;
+        heatLastBidRef.current = 0;
+        heatTimestampsRef.current = [];
+        setOpenHeatLevel(0);
+        setBidCallouts([]);
+      }
+      return;
+    }
+
+    if (heatAuctionKeyRef.current !== openAuctionKey) {
+      clearAllHeatTimers();
+      heatAuctionKeyRef.current = openAuctionKey;
+      heatLastBidRef.current = openCurrentBid;
+      heatTimestampsRef.current = [];
+      setOpenHeatLevel(0);
+      setBidCallouts([]);
+      return;
+    }
+
+    if (openCurrentBid > heatLastBidRef.current) {
+      const delta = openCurrentBid - heatLastBidRef.current;
+      heatLastBidRef.current = openCurrentBid;
+      const now = Date.now();
+      heatTimestampsRef.current = [
+        ...heatTimestampsRef.current.filter((t) => now - t <= BID_HEAT_WINDOW_MS),
+        now,
+      ];
+      setOpenHeatLevel(computeBidHeatLevel(heatTimestampsRef.current.length));
+      scheduleDecay();
+
+      const bidder = openHighestBidderId
+        ? state.players.find((pl) => pl.id === openHighestBidderId)
+        : undefined;
+      const calloutId = ++calloutSeqRef.current;
+      const calloutText = bidder ? `P${bidder.joinOrder} +$${delta}!` : `+$${delta}!`;
+      setBidCallouts((prev) => [...prev, { id: calloutId, text: calloutText }].slice(-MAX_BID_CALLOUTS));
+      const removeTid = window.setTimeout(() => {
+        calloutTimersRef.current.delete(calloutId);
+        setBidCallouts((prev) => prev.filter((item) => item.id !== calloutId));
+      }, BID_CALLOUT_TTL_MS);
+      calloutTimersRef.current.set(calloutId, removeTid);
+
+      void easelPulseControls.start({
+        scale: [1, 1.03, 1],
+        transition: { duration: 0.26, ease: 'easeOut' },
+      });
+    } else if (openCurrentBid < heatLastBidRef.current) {
+      heatLastBidRef.current = openCurrentBid;
+    }
+  }, [openAuctionKey, openCurrentBid, openHighestBidderId, state.players, easelPulseControls]);
+
+  useEffect(() => {
+    return () => {
+      if (heatDecayTimerRef.current !== null) {
+        window.clearTimeout(heatDecayTimerRef.current);
+        heatDecayTimerRef.current = null;
+      }
+      calloutTimersRef.current.forEach((tid) => window.clearTimeout(tid));
+      calloutTimersRef.current.clear();
+    };
+  }, []);
+
   const badgeLabel =
     prompt.viewerBadge === 'YOUR ACTION'
       ? t('badge.yourAction')
       : prompt.viewerBadge === 'HOST ACTION'
         ? t('badge.hostAction')
         : t('badge.waiting');
-  const floorClass = `panel auction-floor-panel ${prompt.canViewerAct ? 'is-your-action' : ''}`;
+  const openHeatClass = openAuctionKey && openHeatLevel > 0 ? `bid-heat-${openHeatLevel}` : '';
+  const floorClass = `panel auction-floor-panel ${prompt.canViewerAct ? 'is-your-action' : ''} ${openHeatClass}`.trim();
   const floorBar = (
     <div className="auction-floor-bar">
       <span>{t('arena.floorBar', { round: state.round })}</span>
@@ -123,13 +249,6 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
         {badgeLabel}
       </span>
     </div>
-  );
-
-  const isShowingSaleResult = Boolean(
-    state.activeTimer?.kind === 'BEAT' &&
-      state.announcement?.kind === 'BID_WINNER' &&
-      state.lastAuctionResult &&
-      state.lastAuctionResult.lotCards.length > 0
   );
 
   const confettiInitRef = useRef(false);
@@ -444,7 +563,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
               animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
               transition={SPRINGS.card}
             >
-              <PaintingCard card={auction.firstCard} size="large" badgeText={t('arena.firstCardBadge')} />
+              <PaintingCard card={auction.firstCard} size="large" badgeText={t('arena.firstCardBadge')} revealFlip />
             </motion.div>
           </div>
           <div className="bid-controls">
@@ -540,7 +659,11 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
       </div>
 
       <div className="arena-grid">
-        <div className="easel-cards" key={auction.lotCards.map((c) => c.id).join(',')}>
+        <motion.div
+          className="easel-cards"
+          key={auction.lotCards.map((c) => c.id).join(',')}
+          animate={auction.kind === 'OPEN' ? easelPulseControls : undefined}
+        >
           {auction.lotCards.map((c, idx) => {
             const isDouble = auction.lotCards.length === 2;
             return (
@@ -560,11 +683,12 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                   card={c}
                   size={auction.lotCards.length > 1 ? 'normal' : 'large'}
                   badgeText={auction.lotCards.length > 1 ? t('arena.lotNum', { num: idx + 1 }) : undefined}
+                  revealFlip
                 />
               </motion.div>
             );
           })}
-        </div>
+        </motion.div>
 
         <div className="bid-controls">
           <div className="muted" style={{ fontSize: 11 }}>
@@ -602,26 +726,47 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                     </div>
                   )}
 
-                  <div className="status-pills">
-                    <motion.span
-                      key={auction.currentBid}
-                      className="badge badge-ink"
-                      initial={{ scale: 1.22, y: -2 }}
-                      animate={{ scale: 1, y: 0 }}
-                      transition={SPRINGS.gavel}
-                    >
-                      {t('arena.highBid', { bid: auction.currentBid })}
-                    </motion.span>
-                    <span className="badge">
-                      {t('arena.leader')}{' '}
-                      {auction.highestBidderId ? renderSup(auction.highestBidderId) : t('app.none')}
-                    </span>
-                    <span className="badge">
-                      {t('arena.passedCount', {
-                        count: auction.passedPlayerIds.length,
-                        total: auction.highestBidderId ? state.players.length - 1 : state.players.length,
-                      })}
-                    </span>
+                  <div style={{ position: 'relative' }}>
+                    {bidCallouts.length > 0 && (
+                      <div className="bid-war-callout-layer" aria-hidden="true">
+                        {bidCallouts.map((c) => (
+                          <span key={c.id} className="bid-war-callout">
+                            {c.text}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <div className="status-pills">
+                      <motion.span
+                        key={auction.currentBid}
+                        className="badge badge-ink"
+                        initial={{ scale: 1.22, y: -2 }}
+                        animate={{ scale: 1, y: 0 }}
+                        transition={SPRINGS.gavel}
+                      >
+                        {t('arena.highBid', { bid: auction.currentBid })}
+                      </motion.span>
+                      {openHeatLevel >= 2 && (
+                        <span
+                          key={`heat-${openHeatLevel}`}
+                          className={`badge bid-heat-badge ${openHeatLevel >= 3 ? 'badge-alert is-war' : 'badge-accent'}`}
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {openHeatLevel >= 3 ? t('stageFx.biddingWar') : t('stageFx.heatingUp')}
+                        </span>
+                      )}
+                      <span className="badge">
+                        {t('arena.leader')}{' '}
+                        {auction.highestBidderId ? renderSup(auction.highestBidderId) : t('app.none')}
+                      </span>
+                      <span className="badge">
+                        {t('arena.passedCount', {
+                          count: auction.passedPlayerIds.length,
+                          total: auction.highestBidderId ? state.players.length - 1 : state.players.length,
+                        })}
+                      </span>
+                    </div>
                   </div>
 
                   {hasPassed && (

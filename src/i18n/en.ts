@@ -808,6 +808,16 @@ export const EN_DICT = {
   'lobby.reassignArtAria': 'Assign artist for {title}',
   'lobby.unassignedArtWarning': '{count} photo(s) are unassigned (AUTO) and will only fill artists with 0 dedicated photos.',
   'lobby.noArtForArtist': 'No dedicated photos assigned to {name} yet.',
+  'stageFx.soldStamp': 'SOLD!',
+  'stageFx.noSaleStamp': 'NO SALE',
+  'stageFx.goingOnce': 'GOING ONCE!',
+  'stageFx.goingTwice': 'GOING TWICE!!',
+  'stageFx.seasonOverStamp': 'SEASON OVER!',
+  'stageFx.fifthCardHit': '{count}/{limit} CARDS — NOT AUCTIONED',
+  'stageFx.biddingWar': '🔥 BIDDING WAR!',
+  'stageFx.heatingUp': '⚡ HEATING UP',
+  'stageFx.paidToBank': '→ BANK',
+  'stageFx.seasonPayout': 'SEASON {round} PAYOUTS',
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;

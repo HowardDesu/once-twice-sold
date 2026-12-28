@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActionPromptBanner } from './components/ActionPromptBanner';
 import { AuctionArena } from './components/AuctionArena';
 import { BlindRevealModal } from './components/BlindRevealModal';
@@ -16,6 +16,7 @@ import { RoomGatewayView } from './components/RoomGatewayView';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
 import { RulesGuideModal } from './components/RulesGuideModal';
 import { SoundboardModal } from './components/SoundboardModal';
+import { StageFxOverlay } from './components/StageFxOverlay';
 import { ThemePicker } from './components/ThemePicker';
 import { TvBoardView } from './components/TvBoardView';
 import { ViewModeSwitcher } from './components/ViewModeSwitcher';
@@ -66,6 +67,30 @@ export const App: React.FC = () => {
   const [mobileTab, setMobileTab] = useState<MobileTab>('HAND');
   const [soundboardOpen, setSoundboardOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [tableShake, setTableShake] = useState(false);
+  const tableShakeTimerRef = useRef<number | null>(null);
+
+  const triggerTableShake = useCallback(() => {
+    setTableShake(false);
+    if (tableShakeTimerRef.current !== null) {
+      window.clearTimeout(tableShakeTimerRef.current);
+    }
+    requestAnimationFrame(() => {
+      setTableShake(true);
+      tableShakeTimerRef.current = window.setTimeout(() => {
+        setTableShake(false);
+        tableShakeTimerRef.current = null;
+      }, 420);
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (tableShakeTimerRef.current !== null) {
+        window.clearTimeout(tableShakeTimerRef.current);
+      }
+    };
+  }, []);
 
   const sfxMode: SfxMode =
     userSfxMode ??
@@ -143,7 +168,7 @@ export const App: React.FC = () => {
       overrides={room.room.easterEgg?.artists ?? room.state.artistOverrides}
       customArt={room.room.customArt}
     >
-    <div className="app-shell">
+    <div className={`app-shell${tableShake ? ' stage-table-shake' : ''}`}>
       {room.transport === 'ONLINE' && !room.roomCode ? (
         <RoomGatewayView
           recentRoomCode={room.recentRoomCode}
@@ -514,6 +539,14 @@ export const App: React.FC = () => {
         onClose={() => setRulesOpen(false)}
         config={room.state.config}
       />
+
+      {room.state.phase !== 'LOBBY' && (
+        <StageFxOverlay
+          state={room.state}
+          viewerPlayerId={viewMode === 'TV' ? null : viewerPlayerId}
+          onTableShake={triggerTableShake}
+        />
+      )}
 
       {(room.error || room.info) && (
         <div className={`toast-bar ${room.error ? 'error' : ''}`} role="status">
