@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import { motion } from 'motion/react';
 import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle, TranslationKey } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { ARTISTS } from '../shared/constants';
+import { EASE_OUT_EXPO, SPRINGS } from '../shared/motion';
 import { normalizeRoomCode, ROOM_CODE_LENGTH } from '../shared/roomCode';
 import { SfxMode } from '../shared/sfxCues';
 import { ViewMode } from '../shared/viewMode';
@@ -63,7 +65,12 @@ export const RoomGatewayView: React.FC<RoomGatewayViewProps> = ({
 
   return (
     <div className="lobby-page">
-      <div className="lobby-card room-gateway-card">
+      <motion.div
+        className="lobby-card room-gateway-card"
+        initial={{ opacity: 0, y: 18, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={SPRINGS.card}
+      >
         <div className="lobby-head">
           <div className="lobby-head-title">
             <h1 className="lobby-title">
@@ -116,13 +123,27 @@ export const RoomGatewayView: React.FC<RoomGatewayViewProps> = ({
         </div>
 
         <div className="lobby-strip" aria-hidden="true">
-          {ARTISTS.map((a) => (
-            <div key={a.id} className="lobby-strip-swatch" style={{ background: a.accentColor }} title={a.name} />
+          {ARTISTS.map((a, idx) => (
+            <motion.div
+              key={a.id}
+              className="lobby-strip-swatch"
+              style={{ background: a.accentColor, transformOrigin: 'bottom' }}
+              title={a.name}
+              initial={{ opacity: 0, scaleY: 0.25, y: 4 }}
+              animate={{ opacity: 1, scaleY: 1, y: 0 }}
+              transition={{ duration: 0.34, delay: 0.1 + idx * 0.045, ease: EASE_OUT_EXPO }}
+            />
           ))}
         </div>
 
         <div className="room-gateway-grid">
-          <form onSubmit={handleCreateSubmit} className="room-gateway-box">
+          <motion.form
+            onSubmit={handleCreateSubmit}
+            className="room-gateway-box"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...SPRINGS.snappy, delay: 0.16 }}
+          >
             <div className="room-gateway-box-title">{t('gateway.createTitle')}</div>
             <p className="muted room-gateway-box-desc">{t('gateway.createDesc')}</p>
             <div>
@@ -138,12 +159,24 @@ export const RoomGatewayView: React.FC<RoomGatewayViewProps> = ({
                 onChange={(e) => setCustomPin(e.target.value)}
               />
             </div>
-            <button type="submit" className="btn-primary" style={{ width: '100%', marginTop: 'auto' }}>
+            <motion.button
+              type="submit"
+              className="btn-primary"
+              style={{ width: '100%', marginTop: 'auto' }}
+              whileTap={{ scale: 0.98 }}
+              transition={SPRINGS.snappy}
+            >
               {t('gateway.createBtn')}
-            </button>
-          </form>
+            </motion.button>
+          </motion.form>
 
-          <form onSubmit={handleJoinSubmit} className="room-gateway-box">
+          <motion.form
+            onSubmit={handleJoinSubmit}
+            className="room-gateway-box"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...SPRINGS.snappy, delay: 0.23 }}
+          >
             <div className="room-gateway-box-title">{t('gateway.joinTitle')}</div>
             <p className="muted room-gateway-box-desc">{t('gateway.joinDesc')}</p>
             <div>
@@ -169,30 +202,39 @@ export const RoomGatewayView: React.FC<RoomGatewayViewProps> = ({
                 }
               />
             </div>
-            <button
+            <motion.button
               type="submit"
               className="btn-primary"
               style={{ width: '100%', marginTop: 'auto' }}
               disabled={!normalizedInput}
+              whileTap={normalizedInput ? { scale: 0.98 } : undefined}
+              transition={SPRINGS.snappy}
             >
               {t('gateway.joinBtn')}
-            </button>
-          </form>
+            </motion.button>
+          </motion.form>
         </div>
 
         {recentRoomCode && (
-          <div className="room-gateway-recent">
-            <button
+          <motion.div
+            className="room-gateway-recent"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...SPRINGS.snappy, delay: 0.28 }}
+          >
+            <motion.button
               type="button"
               className="btn-sm"
+              whileTap={{ scale: 0.98 }}
+              transition={SPRINGS.snappy}
               onClick={() => {
                 unlockAudio();
                 onEnterRoom(recentRoomCode);
               }}
             >
               {t('gateway.rejoinRecent', { code: recentRoomCode })}
-            </button>
-          </div>
+            </motion.button>
+          </motion.div>
         )}
 
         <div className="flex-row" style={{ marginTop: 14, justifyContent: 'center' }}>
@@ -207,7 +249,7 @@ export const RoomGatewayView: React.FC<RoomGatewayViewProps> = ({
             {t('lobby.switchOffline')}
           </button>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };

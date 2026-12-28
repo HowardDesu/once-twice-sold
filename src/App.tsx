@@ -127,6 +127,10 @@ export const App: React.FC = () => {
     activeTimer: room.state.activeTimer,
     viewerPlayerId: viewMode === 'TV' ? null : viewerPlayerId,
     sfxMode,
+    roomCode: room.roomCode,
+    transport: room.transport,
+    lobbyPlayerCount: room.room.players.length,
+    easterEggActive: Boolean(room.room.easterEgg?.active),
   });
 
   const dispatchGameAction = (action: GameAction) => {

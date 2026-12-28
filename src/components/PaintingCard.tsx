@@ -1,7 +1,9 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
+import { SPRINGS } from '../shared/motion';
 import { Card } from '../shared/types';
 import { ArtworkCanvas } from './ArtworkCanvas';
 
@@ -60,9 +62,17 @@ export const PaintingCard: React.FC<PaintingCardProps> = ({
 
   if (onClick) {
     return (
-      <button type="button" className={classes} onClick={onClick} disabled={disabled}>
+      <motion.button
+        type="button"
+        className={classes}
+        onClick={onClick}
+        disabled={disabled}
+        whileHover={disabled ? undefined : { y: -5, rotate: -1.2, scale: 1.02 }}
+        whileTap={disabled ? undefined : { y: 1, rotate: 0, scale: 0.97 }}
+        transition={SPRINGS.snappy}
+      >
         {content}
-      </button>
+      </motion.button>
     );
   }
 

@@ -1,0 +1,215 @@
+/* Tier 1 Stage-by-Stage Animations — populated by anim-auction-stage */
+
+/* =====================================================================
+   Open Bid Gavel Escalation & Sale Impact
+   ===================================================================== */
+@keyframes animGavelOnce {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 3px 0 var(--ink), 0 0 0 0 rgba(217, 119, 6, 0.35);
+  }
+  50% {
+    transform: scale(1.035);
+    box-shadow: 0 4px 0 var(--ink), 0 0 0 7px rgba(217, 119, 6, 0);
+  }
+}
+
+@keyframes animGavelTwice {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    box-shadow: 0 3px 0 var(--danger-border, #b91c1c), 0 0 0 0 rgba(220, 38, 38, 0.45);
+  }
+  25% {
+    transform: scale(1.045) rotate(-1.2deg);
+  }
+  55% {
+    transform: scale(1.055) rotate(1.2deg);
+    box-shadow: 0 4px 0 var(--danger-border, #b91c1c), 0 0 0 10px rgba(220, 38, 38, 0);
+  }
+  80% {
+    transform: scale(1.02) rotate(-0.6deg);
+  }
+}
+
+@keyframes animGavelSlam {
+  0% {
+    opacity: 0;
+    transform: scale(1.42) translateY(-18px) rotate(-4deg);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(0.94) translateY(3px) rotate(1.5deg);
+  }
+  56% {
+    transform: scale(1.04) translateX(-4px) rotate(-1deg);
+  }
+  72% {
+    transform: scale(0.99) translateX(3px) rotate(0.5deg);
+  }
+  86% {
+    transform: scale(1.01) translateX(-1px) rotate(0deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0) translateX(0) rotate(0deg);
+  }
+}
+
+@keyframes animShockwave {
+  0% {
+    opacity: 0.72;
+    transform: scale(0.97);
+    box-shadow: 0 0 0 0 var(--accent, #d97706);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.03);
+    box-shadow: 0 0 0 22px rgba(217, 119, 6, 0);
+  }
+}
+
+/* =====================================================================
+   Once Around Turn Spotlight
+   ===================================================================== */
+@keyframes animSpotlightPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.55);
+  }
+  50% {
+    transform: scale(1.06);
+    box-shadow: 0 0 0 6px rgba(217, 119, 6, 0);
+  }
+}
+
+/* =====================================================================
+   Fixed Price Stamp Slam
+   ===================================================================== */
+@keyframes animPriceStamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.55) rotate(-11deg);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(0.93) rotate(2deg);
+  }
+  76% {
+    transform: scale(1.04) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* =====================================================================
+   Market Heat Pulse (4/5 Limit Warning)
+   ===================================================================== */
+@keyframes animMarketHot {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.42);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(220, 38, 38, 0);
+    transform: scale(1.015);
+  }
+}
+
+/* =====================================================================
+   Subtle Card Shimmer (Double Auction / Featured Lot)
+   ===================================================================== */
+@keyframes animCardShimmer {
+  0% {
+    background-position: 180% 0;
+  }
+  100% {
+    background-position: -80% 0;
+  }
+}
+
+.anim-gavel-once {
+  animation: animGavelOnce 1.15s ease-in-out infinite;
+}
+
+.anim-gavel-twice {
+  animation: animGavelTwice 0.58s ease-in-out infinite;
+}
+
+.anim-gavel-slam {
+  animation: animGavelSlam 0.52s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-shockwave {
+  position: relative;
+}
+
+.anim-shockwave::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 3px solid var(--accent, #d97706);
+  pointer-events: none;
+  animation: animShockwave 0.72s cubic-bezier(0.16, 1, 0.3, 1) 1 forwards;
+}
+
+.anim-spotlight-pulse {
+  animation: animSpotlightPulse 1.25s ease-in-out infinite;
+}
+
+.anim-price-stamp {
+  display: inline-block;
+  transform-origin: center;
+  animation: animPriceStamp 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.anim-market-hot {
+  animation: animMarketHot 1.3s ease-in-out infinite;
+}
+
+.anim-card-shimmer {
+  position: relative;
+}
+
+.anim-card-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 26%,
+    rgba(255, 255, 255, 0.42) 48%,
+    rgba(250, 204, 21, 0.18) 54%,
+    transparent 74%
+  );
+  background-size: 260% 100%;
+  animation: animCardShimmer 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-gavel-once,
+  .anim-gavel-twice,
+  .anim-gavel-slam,
+  .anim-shockwave,
+  .anim-shockwave::after,
+  .anim-spotlight-pulse,
+  .anim-price-stamp,
+  .anim-market-hot,
+  .anim-card-shimmer,
+  .anim-card-shimmer::after {
+    animation: none !important;
+  }
+
+  .anim-shockwave::after,
+  .anim-card-shimmer::after {
+    opacity: 0 !important;
+  }
+}

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
+import { BANNER_SLIDE, SPRINGS } from '../shared/motion';
 import { ActionPrompt } from '../shared/prompts';
 import { SfxMode } from '../shared/sfxCues';
 import { GameAction, RoomMeta, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
@@ -115,18 +117,20 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
           )}
           {!connected && <span className="badge badge-alert">{t('app.reconnecting')}</span>}
           {activePlayer && (
-            <button
+            <motion.button
               type="button"
               className="cash-pill"
               onClick={onToggleCashHidden}
               title={t('app.hideCashTitleShort')}
+              whileTap={{ scale: 0.95 }}
+              transition={SPRINGS.snappy}
             >
               <PlayerCard joinOrder={activePlayer.joinOrder} name={activePlayer.name} bare />
               <span>:</span>
               <span>
                 {cashHidden ? '$•••' : activePlayer.cash !== null ? `$${activePlayer.cash}` : '—'}
               </span>
-            </button>
+            </motion.button>
           )}
         </div>
 
@@ -206,43 +210,65 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
           onSkipTimer={onSkipTimer}
         />
 
-        {showAuctionControls ? (
-          <AuctionArena
-            state={state}
-            activePlayer={activePlayer}
-            prompt={prompt}
-            cashHidden={cashHidden}
-            isHost={isHost}
-            viewerPlayerId={viewerPlayerId}
-            onAction={onAction}
-          />
-        ) : (
-          <section className="panel controller-tv-nudge" aria-live="polite">
-            <span className="badge badge-ink">{t('ctrl.lookUpTv')}</span>
-            <div className="controller-tv-nudge-title">
-              {prompt.pendingActors.length === 1 ? (
-                <>
-                  {t('ctrl.waitingFor')}{' '}
-                  <PlayerSup
-                    joinOrder={prompt.pendingActors[0].joinOrder}
-                    name={prompt.pendingActors[0].name}
-                  />
-                </>
-              ) : prompt.pendingActors.length > 1 ? (
-                t('ctrl.waitingOnCount', { count: prompt.pendingActors.length })
-              ) : (
-                t('ctrl.inProgress')
-              )}
-            </div>
-            {state.auction && activeArtist && (
-              <div className="muted" style={{ fontSize: 12 }}>
-                {state.auction.kind === 'DOUBLE_OFFER'
-                  ? t('ctrl.doubleOfferPrefix', { artist: activeArtist.name })
-                  : `${getLocalizedAuctionInfo(state.auction.kind, locale).symbol} ${getLocalizedAuctionInfo(state.auction.kind, locale).name} · ${activeArtist.name}`}
+        <AnimatePresence mode="wait" initial={false}>
+          {showAuctionControls ? (
+            <motion.div
+              key={
+                isShowingSaleResult
+                  ? 'sale-result'
+                  : `auction-${state.auction?.kind ?? 'none'}`
+              }
+              variants={BANNER_SLIDE}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+            >
+              <AuctionArena
+                state={state}
+                activePlayer={activePlayer}
+                prompt={prompt}
+                cashHidden={cashHidden}
+                isHost={isHost}
+                viewerPlayerId={viewerPlayerId}
+                onAction={onAction}
+              />
+            </motion.div>
+          ) : (
+            <motion.section
+              key="tv-nudge"
+              className="panel controller-tv-nudge"
+              aria-live="polite"
+              variants={BANNER_SLIDE}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+            >
+              <span className="badge badge-ink">{t('ctrl.lookUpTv')}</span>
+              <div className="controller-tv-nudge-title">
+                {prompt.pendingActors.length === 1 ? (
+                  <>
+                    {t('ctrl.waitingFor')}{' '}
+                    <PlayerSup
+                      joinOrder={prompt.pendingActors[0].joinOrder}
+                      name={prompt.pendingActors[0].name}
+                    />
+                  </>
+                ) : prompt.pendingActors.length > 1 ? (
+                  t('ctrl.waitingOnCount', { count: prompt.pendingActors.length })
+                ) : (
+                  t('ctrl.inProgress')
+                )}
               </div>
-            )}
-          </section>
-        )}
+              {state.auction && activeArtist && (
+                <div className="muted" style={{ fontSize: 12 }}>
+                  {state.auction.kind === 'DOUBLE_OFFER'
+                    ? t('ctrl.doubleOfferPrefix', { artist: activeArtist.name })
+                    : `${getLocalizedAuctionInfo(state.auction.kind, locale).symbol} ${getLocalizedAuctionInfo(state.auction.kind, locale).name} · ${activeArtist.name}`}
+                </div>
+              )}
+            </motion.section>
+          )}
+        </AnimatePresence>
 
         <HandPanel
           state={state}
@@ -253,15 +279,29 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
         />
 
         <div className="controller-peek-wrap">
-          <button
+          <motion.button
             type="button"
             className="btn-sm controller-peek-toggle"
             aria-expanded={marketOpen}
             onClick={() => setMarketOpen((v) => !v)}
+            whileTap={{ scale: 0.96 }}
+            transition={SPRINGS.snappy}
           >
             {marketOpen ? t('ctrl.hideMarket') : t('ctrl.peekMarket')}
-          </button>
-          {marketOpen && <MarketBoard state={state} />}
+          </motion.button>
+          <AnimatePresence initial={false}>
+            {marketOpen && (
+              <motion.div
+                key="controller-market"
+                variants={BANNER_SLIDE}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+              >
+                <MarketBoard state={state} />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </main>
     </div>

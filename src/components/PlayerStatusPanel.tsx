@@ -1,6 +1,8 @@
 import React from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { useI18n } from '../i18n/I18nContext';
+import { SPRINGS } from '../shared/motion';
 import { SanitizedGameState } from '../shared/types';
 import { PlayerCard } from './PlayerChip';
 
@@ -49,13 +51,43 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
           isMe || state.phase === 'GAME_OVER' || Boolean(state.config.publicCash);
 
         return (
-          <div key={p.id} className={`player-card ${isTurn ? 'active-turn' : ''}`}>
+          <motion.div
+            key={p.id}
+            layout="position"
+            animate={{ scale: isTurn ? 1.012 : 1 }}
+            transition={{ layout: SPRINGS.snappy, scale: SPRINGS.snappy }}
+            className={`player-card ${isTurn ? 'active-turn' : ''}`}
+          >
             <div className="player-card-head">
               <div className="flex-row" style={{ gap: 6 }}>
                 <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isTurn} />
                 {isMe && <span className="badge badge-ink">{t('app.view')}</span>}
-                {isTurn && <span className="badge badge-accent">{t('app.turn')}</span>}
-                {isAuctioneer && <span className="badge badge-accent">{t('app.auct')}</span>}
+                <AnimatePresence initial={false}>
+                  {isTurn && (
+                    <motion.span
+                      key="turn-badge"
+                      className="badge badge-accent"
+                      initial={{ opacity: 0, scale: 0.72 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.72 }}
+                      transition={SPRINGS.snappy}
+                    >
+                      {t('app.turn')}
+                    </motion.span>
+                  )}
+                  {isAuctioneer && (
+                    <motion.span
+                      key="auct-badge"
+                      className="badge badge-accent"
+                      initial={{ opacity: 0, scale: 0.72 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.72 }}
+                      transition={SPRINGS.snappy}
+                    >
+                      {t('app.auct')}
+                    </motion.span>
+                  )}
+                </AnimatePresence>
                 {!p.connected && <span className="badge badge-alert">{t('app.off')}</span>}
                 {p.autoPilot && <span className="badge badge-accent">{t('app.auto')}</span>}
               </div>
@@ -120,28 +152,44 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
             </div>
 
             <div className="collector-art-list">
-              {artists.map((a) => {
-                const count = p.roundPaintings.filter((c) => c.artist === a.id).length;
-                if (count === 0) return null;
-                return (
-                  <span
-                    key={a.id}
-                    className="collector-art-chip"
-                    style={{ borderLeftColor: a.accentColor }}
-                  >
-                    <span className="color-pip" style={{ background: a.accentColor }} />
-                    <span>{a.name}</span>
-                    <span className="collector-art-count">×{count}</span>
-                  </span>
-                );
-              })}
+              <AnimatePresence initial={false}>
+                {artists.map((a) => {
+                  const count = p.roundPaintings.filter((c) => c.artist === a.id).length;
+                  if (count === 0) return null;
+                  return (
+                    <motion.span
+                      key={a.id}
+                      layout="position"
+                      className="collector-art-chip"
+                      style={{ borderLeftColor: a.accentColor }}
+                      initial={{ opacity: 0, scale: 0.72, y: 4 }}
+                      animate={{ opacity: 1, scale: 1, y: 0 }}
+                      exit={{ opacity: 0, scale: 0.72 }}
+                      transition={SPRINGS.gavel}
+                    >
+                      <span className="color-pip" style={{ background: a.accentColor }} />
+                      <span>{a.name}</span>
+                      <motion.span
+                        key={count}
+                        className="collector-art-count"
+                        style={{ display: 'inline-block' }}
+                        initial={{ scale: 1.5, opacity: 0.7 }}
+                        animate={{ scale: 1, opacity: 1 }}
+                        transition={SPRINGS.gavel}
+                      >
+                        ×{count}
+                      </motion.span>
+                    </motion.span>
+                  );
+                })}
+              </AnimatePresence>
               {p.roundPaintings.length === 0 && (
                 <span className="muted" style={{ fontSize: 11 }}>
                   {t('collectors.noneBought')}
                 </span>
               )}
             </div>
-          </div>
+          </motion.div>
         );
       })}
     </section>
