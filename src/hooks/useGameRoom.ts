@@ -533,7 +533,11 @@ export function useGameRoom(): UseGameRoomResult {
           } else if (msg.type === 'ROOM_UPDATE') {
             setWsPlayerId(msg.playerId);
             setWsIsHost(msg.isHost);
-            setWsRoom(msg.room);
+            setWsRoom((prev) =>
+              msg.room.customArtUnchanged
+                ? { ...msg.room, customArt: prev.customArt }
+                : msg.room
+            );
             setWsState(msg.state);
           } else if (msg.type === 'ERROR') {
             setWsError(msg.message);

@@ -1211,4 +1211,48 @@ describe('RoomManager Secret PIN Easter Egg', () => {
 
     room.dispose();
   });
+
+  it('delta-skips unchanged customArt on gameplay broadcasts and deduplicates uploaded IDs', () => {
+    const room = new RoomManager({
+      hostPin: '8888',
+      roomCode: 'ARTD',
+      autoClaimFirstHost: true,
+      externalScheduler: true,
+    });
+    const host = createMockSocket();
+    room.handleOpen(host.socket);
+    send(room, host.socket, { type: 'HELLO', claimCreatorHost: true });
+    send(room, host.socket, { type: 'JOIN_ROOM', name: 'Alice' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 1' });
+    send(room, host.socket, { type: 'HOST_ADD_TEST_PLAYER', name: 'Bot 2' });
+
+    const imgData = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    send(room, host.socket, {
+      type: 'HOST_UPLOAD_ART',
+      images: [
+        { id: 'dup', title: 'One', dataUrl: imgData },
+        { id: 'dup', title: 'Two', dataUrl: imgData },
+      ],
+    });
+    const afterUpload = host.lastOf('ROOM_UPDATE')!;
+    expect(afterUpload.room.customArtCount).toBe(2);
+    expect(afterUpload.room.customArtUnchanged).toBeUndefined();
+    expect(afterUpload.room.customArt).toHaveLength(2);
+    expect(new Set(afterUpload.room.customArt.map((a) => a.id)).size).toBe(2);
+
+    // Subsequent game start should send customArtUnchanged=true with empty array
+    send(room, host.socket, { type: 'HOST_START_GAME' });
+    const afterStart = host.lastOf('ROOM_UPDATE')!;
+    expect(afterStart.room.customArtUnchanged).toBe(true);
+    expect(afterStart.room.customArt).toEqual([]);
+    expect(afterStart.room.customArtCount).toBe(2);
+
+    // Game state deck cards use customArtId instead of embedded base64 dataUrl
+    const snap = room.exportSnapshot();
+    const allCards = [...snap.state.deck, ...snap.state.players.flatMap((p) => p.hand)];
+    expect(allCards.length).toBe(70);
+    expect(allCards.every((c) => Boolean(c.customArtId) && !c.customImageUrl)).toBe(true);
+
+    room.dispose();
+  });
 });
