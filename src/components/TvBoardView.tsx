@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, useAnimationControls } from 'motion/react';
 import QRCode from 'qrcode';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
@@ -8,8 +8,18 @@ import { SPRINGS, fireSaleConfetti } from '../shared/motion';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
 import { buildRoomJoinUrl } from '../shared/roomCode';
 import { SfxMode, buildAuctionResultKey } from '../shared/sfxCues';
+import { computeBidHeatLevel } from '../shared/stageFxEvents';
 import { GameAction, RoomMeta, SanitizedGameState } from '../shared/types';
 import { ViewMode } from '../shared/viewMode';
+
+const BID_HEAT_WINDOW_MS = 4500;
+const BID_CALLOUT_TTL_MS = 950;
+const MAX_BID_CALLOUTS = 3;
+
+interface BidCallout {
+  id: number;
+  text: string;
+}
 import { unlockAudio } from '../hooks/useChime';
 import { TransportMode } from '../hooks/useGameRoom';
 import { getUiThemeMeta, UiThemeId } from '../hooks/useUiTheme';
@@ -82,6 +92,15 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [pinOpen, setPinOpen] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [openHeatLevel, setOpenHeatLevel] = useState<0 | 1 | 2 | 3>(0);
+  const [bidCallouts, setBidCallouts] = useState<BidCallout[]>([]);
+  const easelPulseControls = useAnimationControls();
+  const heatAuctionKeyRef = useRef<string | null>(null);
+  const heatLastBidRef = useRef<number>(0);
+  const heatTimestampsRef = useRef<number[]>([]);
+  const heatDecayTimerRef = useRef<number | null>(null);
+  const calloutTimersRef = useRef<Map<number, number>>(new Map());
+  const calloutSeqRef = useRef<number>(0);
 
   useEffect(() => {
     if (transport !== 'ONLINE' || typeof window === 'undefined') return;
@@ -175,6 +194,105 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
       fireSaleConfetti(artistMap[result.lotCards[0].artist]?.accentColor);
     }
   }, [state.phase, isShowingSaleResult, state.lastAuctionResult, currentResultKey, artistMap]);
+
+  const openAuctionKey =
+    !isShowingSaleResult && state.auction?.kind === 'OPEN'
+      ? `${state.round}:OPEN:${state.auction.lotCards.map((c) => c.id).join(',')}`
+      : null;
+  const openCurrentBid = state.auction?.kind === 'OPEN' ? state.auction.currentBid : 0;
+  const openHighestBidderId = state.auction?.kind === 'OPEN' ? state.auction.highestBidderId : null;
+
+  useEffect(() => {
+    const clearAllHeatTimers = () => {
+      if (heatDecayTimerRef.current !== null) {
+        window.clearTimeout(heatDecayTimerRef.current);
+        heatDecayTimerRef.current = null;
+      }
+      calloutTimersRef.current.forEach((tid) => window.clearTimeout(tid));
+      calloutTimersRef.current.clear();
+    };
+
+    const scheduleDecay = () => {
+      if (heatDecayTimerRef.current !== null) {
+        window.clearTimeout(heatDecayTimerRef.current);
+        heatDecayTimerRef.current = null;
+      }
+      if (heatTimestampsRef.current.length === 0) return;
+      const oldest = heatTimestampsRef.current[0];
+      const delay = Math.max(50, oldest + BID_HEAT_WINDOW_MS - Date.now() + 20);
+      heatDecayTimerRef.current = window.setTimeout(() => {
+        heatDecayTimerRef.current = null;
+        const cutoff = Date.now() - BID_HEAT_WINDOW_MS;
+        heatTimestampsRef.current = heatTimestampsRef.current.filter((t) => t > cutoff);
+        setOpenHeatLevel(computeBidHeatLevel(heatTimestampsRef.current.length));
+        scheduleDecay();
+      }, delay);
+    };
+
+    if (!openAuctionKey) {
+      if (heatAuctionKeyRef.current !== null) {
+        clearAllHeatTimers();
+        heatAuctionKeyRef.current = null;
+        heatLastBidRef.current = 0;
+        heatTimestampsRef.current = [];
+        setOpenHeatLevel(0);
+        setBidCallouts([]);
+      }
+      return;
+    }
+
+    if (heatAuctionKeyRef.current !== openAuctionKey) {
+      clearAllHeatTimers();
+      heatAuctionKeyRef.current = openAuctionKey;
+      heatLastBidRef.current = openCurrentBid;
+      heatTimestampsRef.current = [];
+      setOpenHeatLevel(0);
+      setBidCallouts([]);
+      return;
+    }
+
+    if (openCurrentBid > heatLastBidRef.current) {
+      const delta = openCurrentBid - heatLastBidRef.current;
+      heatLastBidRef.current = openCurrentBid;
+      const now = Date.now();
+      heatTimestampsRef.current = [
+        ...heatTimestampsRef.current.filter((t) => now - t <= BID_HEAT_WINDOW_MS),
+        now,
+      ];
+      setOpenHeatLevel(computeBidHeatLevel(heatTimestampsRef.current.length));
+      scheduleDecay();
+
+      const bidder = openHighestBidderId
+        ? state.players.find((pl) => pl.id === openHighestBidderId)
+        : undefined;
+      const calloutId = ++calloutSeqRef.current;
+      const calloutText = bidder ? `P${bidder.joinOrder} +$${delta}!` : `+$${delta}!`;
+      setBidCallouts((prev) => [...prev, { id: calloutId, text: calloutText }].slice(-MAX_BID_CALLOUTS));
+      const removeTid = window.setTimeout(() => {
+        calloutTimersRef.current.delete(calloutId);
+        setBidCallouts((prev) => prev.filter((item) => item.id !== calloutId));
+      }, BID_CALLOUT_TTL_MS);
+      calloutTimersRef.current.set(calloutId, removeTid);
+
+      void easelPulseControls.start({
+        scale: [1, 1.03, 1],
+        transition: { duration: 0.26, ease: 'easeOut' },
+      });
+    } else if (openCurrentBid < heatLastBidRef.current) {
+      heatLastBidRef.current = openCurrentBid;
+    }
+  }, [openAuctionKey, openCurrentBid, openHighestBidderId, state.players, easelPulseControls]);
+
+  useEffect(() => {
+    return () => {
+      if (heatDecayTimerRef.current !== null) {
+        window.clearTimeout(heatDecayTimerRef.current);
+        heatDecayTimerRef.current = null;
+      }
+      calloutTimersRef.current.forEach((tid) => window.clearTimeout(tid));
+      calloutTimersRef.current.clear();
+    };
+  }, []);
 
   const tvTopBar = (
     <header className="tv-topbar">
@@ -665,9 +783,11 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                   ? getLocalizedAuctionInfo('DOUBLE', locale)
                   : getLocalizedAuctionInfo(auction.kind, locale);
 
+              const openHeatClass =
+                auction.kind === 'OPEN' && openHeatLevel > 0 ? `bid-heat-${openHeatLevel}` : '';
               return (
                 <section
-                  className="panel tv-stage-card"
+                  className={`panel tv-stage-card ${openHeatClass}`.trim()}
                   style={{ borderLeft: `10px solid ${artist.accentColor}` }}
                 >
                   <div className="tv-stage-eyebrow">
@@ -680,7 +800,11 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                   </div>
 
                   <div className="tv-easel-hero">
-                    <div className="tv-easel-cards" key={lotCards.map((c) => c.id).join(',')}>
+                    <motion.div
+                      className="tv-easel-cards"
+                      key={lotCards.map((c) => c.id).join(',')}
+                      animate={auction.kind === 'OPEN' ? easelPulseControls : undefined}
+                    >
                       {lotCards.map((c, idx) => {
                         const isDouble = lotCards.length === 2;
                         return (
@@ -696,11 +820,11 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                             animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
                             transition={SPRINGS.card}
                           >
-                            <PaintingCard card={c} size="large" highlighted />
+                            <PaintingCard card={c} size="large" highlighted revealFlip />
                           </motion.div>
                         );
                       })}
-                    </div>
+                    </motion.div>
 
                     <div className="tv-bid-callout">
                       {auction.kind === 'OPEN' && (
@@ -711,16 +835,37 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                           {auction.gavelStage === 2 && (
                             <span className="badge badge-alert tv-gavel-stamp anim-gavel-twice">{t('arena.goingTwice')}</span>
                           )}
-                          <div className="tv-bid-label">{t('tv.highBidLabel')}</div>
-                          <motion.div
-                            key={auction.currentBid}
-                            className="tv-bid-number"
-                            initial={{ scale: 1.2, y: -3 }}
-                            animate={{ scale: 1, y: 0 }}
-                            transition={SPRINGS.gavel}
-                          >
-                            {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
-                          </motion.div>
+                          {openHeatLevel >= 2 && (
+                            <span
+                              key={`heat-${openHeatLevel}`}
+                              className={`badge bid-heat-badge ${openHeatLevel >= 3 ? 'badge-alert is-war' : 'badge-accent'}`}
+                              role="status"
+                              aria-live="polite"
+                            >
+                              {openHeatLevel >= 3 ? t('stageFx.biddingWar') : t('stageFx.heatingUp')}
+                            </span>
+                          )}
+                          <div style={{ position: 'relative' }}>
+                            {bidCallouts.length > 0 && (
+                              <div className="bid-war-callout-layer" aria-hidden="true">
+                                {bidCallouts.map((c) => (
+                                  <span key={c.id} className="bid-war-callout">
+                                    {c.text}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            <div className="tv-bid-label">{t('tv.highBidLabel')}</div>
+                            <motion.div
+                              key={auction.currentBid}
+                              className="tv-bid-number"
+                              initial={{ scale: 1.2, y: -3 }}
+                              animate={{ scale: 1, y: 0 }}
+                              transition={SPRINGS.gavel}
+                            >
+                              {auction.currentBid > 0 ? `$${auction.currentBid}` : t('tv.openWord')}
+                            </motion.div>
+                          </div>
                           <div className="tv-bid-sub">
                             <span className="muted">{t('arena.leader')}</span>
                             {auction.highestBidderId ? renderSup(auction.highestBidderId) : t('arena.noBidsYet')}

@@ -15,6 +15,7 @@ interface PaintingCardProps {
   dimmed?: boolean;
   highlighted?: boolean;
   badgeText?: string;
+  revealFlip?: boolean;
 }
 
 export const PaintingCard: React.FC<PaintingCardProps> = ({
@@ -25,6 +26,7 @@ export const PaintingCard: React.FC<PaintingCardProps> = ({
   dimmed,
   highlighted,
   badgeText,
+  revealFlip = false,
 }) => {
   const { locale } = useI18n();
   const { artistMap } = useArtists();
@@ -73,6 +75,37 @@ export const PaintingCard: React.FC<PaintingCardProps> = ({
       >
         {content}
       </motion.button>
+    );
+  }
+
+  if (revealFlip) {
+    return (
+      <div className="painting-flip-scene">
+        <motion.div
+          className="painting-flip-inner"
+          initial={{ rotateY: 180 }}
+          animate={{ rotateY: 0 }}
+          transition={SPRINGS.card}
+        >
+          <div className="painting-flip-face">
+            <div className={classes}>{content}</div>
+            <span className="painting-flip-sheen" aria-hidden="true" />
+          </div>
+          <div
+            className="painting-flip-back"
+            aria-hidden="true"
+            style={{
+              borderColor: artist.accentColor,
+              color: artist.accentColor,
+              ['--flip-accent' as string]: artist.accentColor,
+            }}
+          >
+            <div className="painting-flip-back-inner">
+              <span className="painting-flip-back-diamond" />
+            </div>
+          </div>
+        </motion.div>
+      </div>
     );
   }
 
