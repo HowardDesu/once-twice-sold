@@ -848,4 +848,9 @@ export const ZH_CN_DICT: TranslationDict = {
   'tvShout.doubleTakeover': '接管双拍！',
   'tvShout.won': '🏆 拍得 ${amount}！',
   'tvShout.noSale': '流拍',
+  'tvShout.centerPicking': '🎨 {name} 选牌中…',
+  'tvShout.centerAwaitingBid': '等待出价！',
+  'tvShout.centerBlindCount': '🔒 已封存 {submitted}/{total}',
+  'tvShout.centerSettingPrice': '卖家定价中…',
+  'tvShout.centerDoubleOffer': '双拍接手询问',
 };

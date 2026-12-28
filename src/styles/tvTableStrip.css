@@ -1,20 +1,130 @@
 /* =====================================================================
-   TV Clockwise Table Order Strip & Animated Comic Shout Bubbles
-   Fixed physical seat order (Seat 1 -> Seat N -> wrap) with spectator-
-   safe spotlights, role chips, and comic speech bubbles above seats.
+   TV Oval Round Table — Gemini Bees Edition
+   Fixed clockwise seating around a cozy felt tabletop with directional
+   curved arcs, center auction medallion, animated Gemini Bee avatars,
+   compact nameplates, and edge-clamped comic shout bubbles.
    Theme-aware across all 8 UI themes (light & dark).
    ===================================================================== */
 
-.tv-table-strip {
+.tv-table-strip,
+.tv-round-table-section {
+  --table-felt: #2e6b4f;
+  --table-felt-inner: #367b5b;
+  --table-felt-ring: rgba(255, 248, 224, 0.28);
+  --table-arrow-ink: rgba(255, 246, 205, 0.56);
+  --table-rim: #7c4e29;
+  --table-rim-border: #3d2b1f;
+  --table-rim-shadow: rgba(61, 43, 31, 0.24);
+  --table-center-bg: rgba(255, 253, 247, 0.94);
+  --table-center-ink: #3d2b1f;
+  --table-center-muted: #6b5344;
+  --table-center-border: rgba(61, 43, 31, 0.22);
+
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   padding: 10px 14px 12px;
   border: var(--border-thin);
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: 0 2px 0 var(--divider);
   overflow: visible;
+}
+
+/* Tailored tabletop felt & rim palettes for every theme */
+[data-theme='woodland'] .tv-round-table-section {
+  --table-felt: #1e523a;
+  --table-felt-inner: #27684a;
+  --table-felt-ring: rgba(246, 226, 173, 0.3);
+  --table-arrow-ink: rgba(248, 228, 165, 0.62);
+  --table-rim: #5c381f;
+  --table-rim-border: #2b180b;
+  --table-rim-shadow: rgba(20, 12, 6, 0.38);
+  --table-center-bg: rgba(251, 245, 228, 0.95);
+  --table-center-ink: #382214;
+  --table-center-muted: #6f5642;
+}
+
+[data-theme='sakura'] .tv-round-table-section {
+  --table-felt: #f9d6e4;
+  --table-felt-inner: #ffe7f0;
+  --table-felt-ring: rgba(140, 62, 102, 0.24);
+  --table-arrow-ink: rgba(138, 48, 92, 0.45);
+  --table-rim: #b84a73;
+  --table-rim-border: #592542;
+  --table-rim-shadow: rgba(89, 37, 66, 0.2);
+  --table-center-bg: rgba(255, 250, 253, 0.95);
+  --table-center-ink: #592542;
+  --table-center-muted: #8c5a74;
+}
+
+[data-theme='toybox'] .tv-round-table-section {
+  --table-felt: #dbeafe;
+  --table-felt-inner: #eff6ff;
+  --table-felt-ring: rgba(23, 49, 83, 0.22);
+  --table-arrow-ink: rgba(29, 78, 216, 0.46);
+  --table-rim: #1d4e89;
+  --table-rim-border: #173153;
+  --table-rim-shadow: rgba(23, 49, 83, 0.22);
+  --table-center-bg: rgba(255, 253, 240, 0.96);
+  --table-center-ink: #173153;
+  --table-center-muted: #4b6587;
+}
+
+[data-theme='original'] .tv-round-table-section {
+  --table-felt: #f1f0ea;
+  --table-felt-inner: #faf9f5;
+  --table-felt-ring: rgba(17, 17, 17, 0.2);
+  --table-arrow-ink: rgba(17, 17, 17, 0.42);
+  --table-rim: #262626;
+  --table-rim-border: #111111;
+  --table-rim-shadow: rgba(17, 17, 17, 0.14);
+  --table-center-bg: #ffffff;
+  --table-center-ink: #111111;
+  --table-center-muted: #555550;
+  --table-center-border: rgba(17, 17, 17, 0.24);
+}
+
+[data-theme='pixel'] .tv-round-table-section {
+  --table-felt: #193b37;
+  --table-felt-inner: #214e49;
+  --table-felt-ring: rgba(74, 222, 128, 0.34);
+  --table-arrow-ink: rgba(56, 189, 248, 0.66);
+  --table-rim: #3b3b75;
+  --table-rim-border: #0f0f24;
+  --table-rim-shadow: rgba(0, 0, 0, 0.45);
+  --table-center-bg: rgba(24, 24, 54, 0.94);
+  --table-center-ink: #f8fafc;
+  --table-center-muted: #93c5fd;
+  --table-center-border: rgba(56, 189, 248, 0.42);
+}
+
+[data-theme='deco'] .tv-round-table-section {
+  --table-felt: #0f3a2e;
+  --table-felt-inner: #154c3c;
+  --table-felt-ring: rgba(212, 175, 55, 0.42);
+  --table-arrow-ink: rgba(229, 193, 88, 0.65);
+  --table-rim: #8f6f20;
+  --table-rim-border: #d4af37;
+  --table-rim-shadow: rgba(0, 0, 0, 0.52);
+  --table-center-bg: rgba(20, 24, 33, 0.94);
+  --table-center-ink: #f3d678;
+  --table-center-muted: #c9be9f;
+  --table-center-border: rgba(212, 175, 55, 0.45);
+}
+
+[data-theme='animated'] .tv-round-table-section {
+  --table-felt: #0ea5e9;
+  --table-felt-inner: #38bdf8;
+  --table-felt-ring: rgba(255, 255, 255, 0.48);
+  --table-arrow-ink: rgba(255, 253, 224, 0.78);
+  --table-rim: #f97316;
+  --table-rim-border: #18181b;
+  --table-rim-shadow: rgba(24, 24, 27, 0.34);
+  --table-center-bg: rgba(255, 255, 255, 0.96);
+  --table-center-ink: #18181b;
+  --table-center-muted: #52525b;
+  --table-center-border: rgba(24, 24, 27, 0.25);
 }
 
 .tv-table-strip-header {
@@ -63,112 +173,337 @@
   padding: 2px 9px;
 }
 
-/* Panoramic clockwise row with headroom for shout bubbles above every row */
-.tv-table-strip-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  justify-content: center;
-  gap: 42px 6px;
-  padding-top: 38px;
-  padding-bottom: 2px;
-  overflow: visible;
-}
-
-.tv-seat-slot {
+/* =====================================================================
+   Desktop / TV Oval Round Table Arena
+   ===================================================================== */
+.tv-round-arena {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  flex: 1 1 112px;
-  min-width: 100px;
-  max-width: 186px;
+  width: 100%;
+  height: 324px;
+  margin-top: 12px;
   overflow: visible;
 }
 
-/* Shout bubble anchor floats directly above each seat card */
-.tv-shout-anchor {
+/* Outer rim + inner felt pill/ellipse */
+.tv-round-table-felt {
+  position: absolute;
+  inset: 58px 11% 46px;
+  border-radius: 999px;
+  z-index: 1;
+  background:
+    radial-gradient(ellipse at 50% 42%, var(--table-felt-inner) 0%, var(--table-felt) 78%);
+  border: 9px solid var(--table-rim);
+  outline: 2.5px solid var(--table-rim-border);
+  box-shadow:
+    inset 0 4px 16px rgba(0, 0, 0, 0.24),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.12),
+    0 8px 0 var(--table-rim-shadow),
+    0 14px 26px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+[data-theme='original'] .tv-round-table-felt {
+  background-image:
+    linear-gradient(rgba(17, 17, 17, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(17, 17, 17, 0.05) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 42%, var(--table-felt-inner) 0%, var(--table-felt) 82%);
+  background-size: 20px 20px, 20px 20px, 100% 100%;
+  border-width: 5px;
+  box-shadow: 0 4px 0 var(--table-rim-shadow);
+}
+
+[data-theme='pixel'] .tv-round-table-felt {
+  border-radius: 28px;
+  border-width: 6px;
+  box-shadow:
+    inset 0 0 0 3px rgba(74, 222, 128, 0.22),
+    0 6px 0 var(--table-rim-shadow);
+}
+
+[data-theme='deco'] .tv-round-table-felt {
+  border-width: 7px;
+  outline: 2px solid var(--table-rim-border);
+  box-shadow:
+    inset 0 0 24px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 2px rgba(212, 175, 55, 0.35),
+    0 8px 0 var(--table-rim-shadow);
+}
+
+.tv-round-table-ring {
+  position: absolute;
+  inset: 14px 36px;
+  border-radius: 999px;
+  border: 2px dashed var(--table-felt-ring);
+  pointer-events: none;
+}
+
+[data-theme='pixel'] .tv-round-table-ring {
+  border-radius: 20px;
+}
+
+.tv-round-table-arrows {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  color: var(--table-arrow-ink);
+  pointer-events: none;
+}
+
+/* =====================================================================
+   Center Tabletop Medallion (spectator-safe live auction summary)
+   ===================================================================== */
+.tv-round-center {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 7px);
-  transform: translateX(-50%);
-  z-index: 20;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  pointer-events: none;
-  overflow: visible;
-}
-
-/* Seat Card */
-.tv-seat-card {
-  position: relative;
+  top: calc(50% + 6px);
+  transform: translate(-50%, -50%);
+  z-index: 4;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 5px;
-  min-height: 56px;
-  padding: 7px 9px 6px;
-  border: var(--border-thin);
-  border-radius: var(--radius-md);
-  background: var(--surface-alt);
-  color: var(--ink);
-  box-shadow: 0 2px 0 var(--divider);
-  transition:
-    transform 0.18s ease,
-    border-color 0.18s ease,
-    box-shadow 0.18s ease,
-    background-color 0.18s ease,
-    opacity 0.18s ease;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 180px;
+  max-width: min(360px, 50%);
+  padding: 9px 18px 10px;
+  border-radius: 20px;
+  border: 2px solid var(--table-center-border);
+  background: var(--table-center-bg);
+  color: var(--table-center-ink);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.16);
+  text-align: center;
+  pointer-events: none;
 }
 
-.tv-seat-card.is-active {
+.tv-round-center.is-sold {
+  border-color: #92400e;
+  background: linear-gradient(180deg, #fef9c3 0%, #fde047 100%);
+  color: #2b1a00;
+}
+
+.tv-round-center.is-no-sale {
+  border-color: #64748b;
+  background: rgba(241, 245, 249, 0.96);
+  color: #334155;
+}
+
+.tv-round-center-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.tv-round-artist-pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(0, 0, 0, 0.35);
+  flex: 0 0 auto;
+}
+
+.tv-round-center-artist {
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.tv-round-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--table-center-border);
+  background: rgba(0, 0, 0, 0.06);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+[data-theme='pixel'] .tv-round-mode-pill,
+[data-theme='deco'] .tv-round-mode-pill {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.tv-round-center-metric {
+  font-family: var(--font-display);
+  font-size: 21px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+
+.tv-round-center-status {
+  font-family: var(--font-display);
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: var(--table-center-ink);
+}
+
+.tv-round-center-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--table-center-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-round-center.is-sold .tv-round-center-sub {
+  color: #713f12;
+}
+
+.tv-round-center-season {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: var(--table-center-muted);
+}
+
+/* =====================================================================
+   Seated Gemini Bees Around the Oval Perimeter
+   ===================================================================== */
+.tv-round-seats {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.tv-round-seat {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  pointer-events: auto;
+  overflow: visible;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.tv-round-seat.is-seller {
+  z-index: 12;
+}
+
+.tv-round-seat.is-leader {
+  z-index: 14;
+}
+
+.tv-round-seat.is-active {
+  z-index: 16;
+}
+
+.tv-round-seat.is-winner {
+  z-index: 18;
+}
+
+.tv-round-seat.has-bubble {
+  z-index: 28;
+}
+
+.tv-round-seat.is-shouting {
+  z-index: 32;
+}
+
+.tv-round-seat.is-passed {
+  opacity: 0.62;
+  filter: saturate(0.55);
+}
+
+.tv-round-seat.is-offline {
+  opacity: 0.48;
+  filter: grayscale(0.55);
+}
+
+.tv-bee-figure {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+/* Sleek compact nameplate pill beneath each Gemini Bee */
+.tv-bee-nameplate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 72px;
+  max-width: 118px;
+  padding: 3px 7px 3px;
+  border: var(--border-thin);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--divider-strong);
+  transition:
+    border-color 0.18s ease,
+    background-color 0.18s ease,
+    box-shadow 0.18s ease,
+    transform 0.18s ease;
+}
+
+.tv-round-seat.is-active .tv-bee-nameplate,
+.tv-round-compact-seat.is-active .tv-bee-nameplate {
   background: var(--surface-butter);
   border-color: var(--accent);
   box-shadow:
     0 0 0 2px var(--focus-ring),
-    0 3px 0 var(--accent-deep);
+    0 2px 0 var(--accent-deep);
   animation: tvSeatSpotlight 1.5s ease-in-out infinite;
 }
 
-.tv-seat-card.is-leader {
+.tv-round-seat.is-leader .tv-bee-nameplate,
+.tv-round-compact-seat.is-leader .tv-bee-nameplate {
   background: var(--accent-gold-soft);
   border-color: var(--accent-gold);
   box-shadow:
     0 0 0 2px rgba(245, 185, 66, 0.34),
-    0 3px 0 var(--accent-gold);
+    0 2px 0 var(--accent-gold);
 }
 
-.tv-seat-card.is-winner {
+.tv-round-seat.is-winner .tv-bee-nameplate,
+.tv-round-compact-seat.is-winner .tv-bee-nameplate {
   background: var(--surface-mint);
   border-color: var(--accent-teal);
   box-shadow:
     0 0 0 3px rgba(46, 168, 155, 0.32),
-    0 4px 0 var(--accent-teal);
-  transform: translateY(-2px);
+    0 3px 0 var(--accent-teal);
 }
 
-.tv-seat-card.is-passed {
-  opacity: 0.54;
-  background: var(--surface);
-  box-shadow: 0 1px 0 var(--divider);
-}
-
-.tv-seat-card.is-offline {
-  opacity: 0.45;
+.tv-round-seat.is-offline .tv-bee-nameplate,
+.tv-round-compact-seat.is-offline .tv-bee-nameplate {
   border-style: dashed;
 }
 
-/* Seller still keeps crisp readability even when not active */
-.tv-seat-card.is-seller:not(.is-passed):not(.is-active):not(.is-leader):not(.is-winner) {
-  background: var(--surface);
-  border-color: var(--divider-strong);
-}
-
-.tv-seat-top {
+.tv-bee-nameplate-main {
   display: flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -177,22 +512,22 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 22px;
-  padding: 1px 5px;
+  min-width: 20px;
+  padding: 1px 4px;
   border-radius: var(--radius-pill);
   background: var(--ink);
   color: var(--on-ink);
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 900;
-  line-height: 1.3;
+  line-height: 1.25;
 }
 
 .tv-seat-name {
   flex: 1 1 auto;
   min-width: 0;
   font-family: var(--font-body);
-  font-size: 12.5px;
+  font-size: 11px;
   font-weight: 800;
   line-height: 1.2;
   color: var(--ink-soft);
@@ -201,32 +536,35 @@
   text-overflow: ellipsis;
 }
 
-.tv-seat-card.is-active .tv-seat-name,
-.tv-seat-card.is-leader .tv-seat-name,
-.tv-seat-card.is-winner .tv-seat-name {
+.tv-round-seat.is-active .tv-seat-name,
+.tv-round-seat.is-leader .tv-seat-name,
+.tv-round-seat.is-winner .tv-seat-name,
+.tv-round-compact-seat.is-active .tv-seat-name,
+.tv-round-compact-seat.is-leader .tv-seat-name,
+.tv-round-compact-seat.is-winner .tv-seat-name {
   color: var(--ink);
 }
 
-.tv-seat-chips {
+.tv-bee-chips {
   display: flex;
   align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  min-height: 18px;
+  justify-content: center;
+  gap: 3px;
+  flex-wrap: nowrap;
 }
 
 .tv-seat-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 6px;
+  gap: 2px;
+  padding: 0.5px 5px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--divider-strong);
   background: var(--surface);
   color: var(--ink);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
-  line-height: 1.3;
+  line-height: 1.25;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
@@ -258,7 +596,7 @@
 .tv-seat-chip.is-win {
   background: #facc15;
   border-color: #92400e;
-  color: #2b1d12;
+  color: #2b1a00;
 }
 
 .tv-seat-chip.is-pass {
@@ -267,31 +605,174 @@
   color: var(--muted);
 }
 
-/* Clockwise directional arrows between seats + wrap glyph */
-.tv-seat-arrow {
-  flex: 0 0 auto;
-  align-self: center;
+/* =====================================================================
+   Gemini Bee Avatar Animations & Mood States
+   Matches GeminiBeeAvatar.tsx exact class names (.is-mood-*, .bee-*)
+   ===================================================================== */
+.gemini-bee-avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
-  font-weight: 900;
-  color: var(--muted);
-  user-select: none;
-  padding: 0 1px;
-  line-height: 1;
+  position: relative;
+  overflow: visible;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.18));
+  transform-origin: 50% 80%;
 }
 
-.tv-seat-arrow.is-wrap {
-  font-size: 15px;
-  color: var(--accent);
-  opacity: 0.85;
+.gemini-bee-avatar svg {
+  display: block;
+  overflow: visible;
+}
+
+.gemini-bee-avatar .bee-wing,
+.gemini-bee-avatar .bee-wing-left,
+.gemini-bee-avatar .bee-wing-right {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.gemini-bee-avatar:not(.is-mood-offline):not(.is-mood-passed):not(.is-reduced) .bee-wing-left {
+  animation: beeWingFlutterLeft 0.34s ease-in-out infinite alternate;
+}
+
+.gemini-bee-avatar:not(.is-mood-offline):not(.is-mood-passed):not(.is-reduced) .bee-wing-right {
+  animation: beeWingFlutterRight 0.34s ease-in-out infinite alternate;
+}
+
+.gemini-bee-avatar.is-mood-active:not(.is-reduced) {
+  animation: beeActiveHop 0.95s ease-in-out infinite;
+}
+
+.gemini-bee-avatar.is-mood-shouting:not(.is-reduced),
+.gemini-bee-avatar.is-shouting:not(.is-reduced) {
+  animation: beeShoutBounce 0.42s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+}
+
+.gemini-bee-avatar.is-mood-winner:not(.is-reduced),
+.gemini-bee-avatar.is-winner:not(.is-reduced) {
+  animation: beeActiveHop 0.65s ease-in-out infinite;
+}
+
+.gemini-bee-avatar:not(.is-reduced) .bee-paddle {
+  transform-box: fill-box;
+  transform-origin: 50% 90%;
+  animation: beePaddleWave 0.65s ease-in-out infinite alternate;
+}
+
+.gemini-bee-avatar .bee-gavel {
+  transform-box: fill-box;
+  transform-origin: 20% 85%;
+}
+
+.gemini-bee-avatar.is-gavel-shout:not(.is-reduced) .bee-gavel,
+.gemini-bee-avatar:not(.is-reduced) .bee-gavel.is-swinging {
+  animation: beeGavelSwing 0.5s ease-in-out infinite;
+}
+
+.gemini-bee-avatar:not(.is-reduced) .bee-sparkles {
+  animation: beeSparklePulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes beeSparklePulse {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes beeWingFlutterLeft {
+  from {
+    transform: rotate(-10deg) scaleY(1);
+  }
+  to {
+    transform: rotate(12deg) scaleY(0.82);
+  }
+}
+
+@keyframes beeWingFlutterRight {
+  from {
+    transform: rotate(10deg) scaleY(1);
+  }
+  to {
+    transform: rotate(-12deg) scaleY(0.82);
+  }
+}
+
+@keyframes beeActiveHop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  45% {
+    transform: translateY(-5px) scale(1.04);
+  }
+}
+
+@keyframes beeShoutBounce {
+  from {
+    transform: translateY(0) scale(1);
+  }
+  to {
+    transform: translateY(-4px) scale(1.07);
+  }
+}
+
+@keyframes beePaddleWave {
+  from {
+    transform: rotate(-10deg);
+  }
+  to {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes beeGavelSwing {
+  0%,
+  100% {
+    transform: rotate(-14deg);
+  }
+  35% {
+    transform: rotate(22deg);
+  }
+  50% {
+    transform: rotate(8deg);
+  }
 }
 
 /* =====================================================================
-   Animated Comic Shout Bubbles
+   Animated Comic Shout Bubbles (Edge-clamped left/center/right)
    Tail triangles inherit --bubble-border and --bubble-bg automatically.
    ===================================================================== */
+.tv-shout-anchor {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.tv-shout-anchor.align-center {
+  left: 50%;
+  transform: translateX(-50%);
+  justify-content: center;
+}
+
+.tv-shout-anchor.align-left {
+  left: -4px;
+  transform: none;
+  justify-content: flex-start;
+}
+
+.tv-shout-anchor.align-right {
+  right: -4px;
+  transform: none;
+  justify-content: flex-end;
+}
+
 .tv-shout-bubble {
   --bubble-bg: var(--surface);
   --bubble-ink: var(--ink);
@@ -303,14 +784,14 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  max-width: 170px;
+  max-width: 176px;
   padding: 5px 10px;
   border: 2.5px solid var(--bubble-border);
   border-radius: 14px;
   background: var(--bubble-bg);
   color: var(--bubble-ink);
   font-family: var(--font-display);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 900;
   line-height: 1.15;
   letter-spacing: 0.01em;
@@ -318,6 +799,14 @@
   box-shadow: 0 3px 0 var(--bubble-shadow);
   transform-origin: 50% 100%;
   will-change: transform, opacity;
+}
+
+.tv-shout-anchor.align-left .tv-shout-bubble {
+  transform-origin: 24px 100%;
+}
+
+.tv-shout-anchor.align-right .tv-shout-bubble {
+  transform-origin: calc(100% - 24px) 100%;
 }
 
 /* Outer border triangle tail */
@@ -348,6 +837,20 @@
   border-top: 6px solid var(--bubble-bg);
 }
 
+/* Tail hugs the bee's head when clamped near left/right edge */
+.tv-shout-anchor.align-left .tv-shout-bubble::before,
+.tv-shout-anchor.align-left .tv-shout-bubble::after {
+  left: 34px;
+  transform: translateX(-50%);
+}
+
+.tv-shout-anchor.align-right .tv-shout-bubble::before,
+.tv-shout-anchor.align-right .tv-shout-bubble::after {
+  left: auto;
+  right: 34px;
+  transform: translateX(50%);
+}
+
 .tv-shout-main {
   display: inline-block;
 }
@@ -358,7 +861,7 @@
   padding: 1px 5px;
   border-radius: var(--radius-pill);
   background: rgba(0, 0, 0, 0.14);
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 900;
   line-height: 1.1;
 }
@@ -376,7 +879,7 @@
   --bubble-ink: #334155;
   --bubble-border: #64748b;
   --bubble-shadow: #475569;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .tv-shout-bubble.is-gavel {
@@ -423,7 +926,7 @@
 }
 
 .tv-shout-bubble.is-highlight {
-  font-size: 14.5px;
+  font-size: 14px;
   padding: 6px 12px;
   border-width: 3px;
   box-shadow:
@@ -433,13 +936,15 @@
 
 /* Pixel & Deco subtle theme harmony */
 [data-theme='pixel'] .tv-shout-bubble,
-[data-theme='pixel'] .tv-seat-card {
+[data-theme='pixel'] .tv-bee-nameplate,
+[data-theme='pixel'] .tv-round-center {
   border-radius: 4px;
 }
 
-[data-theme='deco'] .tv-seat-card,
-[data-theme='deco'] .tv-shout-bubble {
-  border-radius: 4px;
+[data-theme='deco'] .tv-bee-nameplate,
+[data-theme='deco'] .tv-shout-bubble,
+[data-theme='deco'] .tv-round-center {
+  border-radius: 6px;
 }
 
 /* Subtle spotlight pulse for the active player */
@@ -448,67 +953,109 @@
   100% {
     box-shadow:
       0 0 0 2px var(--focus-ring),
-      0 3px 0 var(--accent-deep);
+      0 2px 0 var(--accent-deep);
   }
   50% {
     box-shadow:
       0 0 0 5px var(--focus-ring),
-      0 3px 0 var(--accent-deep);
+      0 2px 0 var(--accent-deep);
   }
 }
 
-/* Responsive sizing for 6–10 players on TV & laptop viewports */
-@media (max-width: 1100px) {
-  .tv-table-strip-row {
-    gap: 40px 5px;
+/* =====================================================================
+   Compact Mobile Fallback Grid (<= 760px)
+   ===================================================================== */
+.tv-round-compact-grid {
+  display: none;
+}
+
+@media (max-width: 1120px) {
+  .tv-round-table-felt {
+    inset: 58px 9% 46px;
   }
 
-  .tv-seat-slot {
-    flex: 1 1 104px;
-    min-width: 96px;
-    max-width: 168px;
+  .tv-bee-nameplate {
+    max-width: 102px;
+    padding: 2px 6px;
+  }
+
+  .tv-round-center {
+    min-width: 160px;
+    padding: 8px 14px;
+  }
+
+  .tv-round-center-metric {
+    font-size: 18px;
   }
 }
 
-@media (max-width: 680px) {
-  .tv-table-strip {
-    padding: 8px 10px 10px;
+@media (max-width: 760px) {
+  .tv-round-arena {
+    display: none;
   }
 
-  .tv-table-strip-row {
-    gap: 38px 4px;
-    padding-top: 36px;
+  .tv-round-compact-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 36px 8px;
+    padding-top: 32px;
+    padding-bottom: 4px;
   }
 
-  .tv-seat-slot {
-    flex: 1 1 88px;
+  .tv-round-compact-seat {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    flex: 0 0 calc(33.333% - 8px);
     min-width: 84px;
+    max-width: 120px;
+    overflow: visible;
   }
 
-  .tv-seat-name {
-    font-size: 11.5px;
+  .tv-round-compact-seat.is-passed {
+    opacity: 0.62;
+    filter: saturate(0.55);
+  }
+
+  .tv-round-compact-seat.is-offline {
+    opacity: 0.48;
+    filter: grayscale(0.55);
+  }
+
+  .tv-round-compact-seat.is-shouting {
+    z-index: 32;
   }
 
   .tv-shout-bubble {
-    font-size: 12px;
+    font-size: 11.5px;
     padding: 4px 8px;
-    max-width: 140px;
+    max-width: 136px;
   }
 }
 
-/* Reduced motion: disable all seat/bubble animations and transitions */
+/* =====================================================================
+   Reduced Motion: disable ALL bee, paddle, gavel, spotlight & bubble FX
+   ===================================================================== */
 @media (prefers-reduced-motion: reduce) {
-  .tv-seat-card,
-  .tv-seat-card.is-active,
-  .tv-seat-card.is-leader,
-  .tv-seat-card.is-winner,
+  .tv-round-seat,
+  .tv-round-compact-seat,
+  .tv-bee-nameplate,
+  .tv-round-seat.is-active .tv-bee-nameplate,
+  .tv-round-compact-seat.is-active .tv-bee-nameplate,
+  .gemini-bee-avatar,
+  .gemini-bee-avatar .bee-wing,
+  .gemini-bee-avatar .bee-wing-left,
+  .gemini-bee-avatar .bee-wing-right,
+  .gemini-bee-avatar .bee-paddle,
+  .gemini-bee-avatar .bee-gavel,
+  .gemini-bee-avatar .bee-gavel.is-swinging,
+  .gemini-bee-avatar .bee-sparkles,
   .tv-shout-bubble,
   .tv-shout-bubble.is-highlight {
     animation: none !important;
     transition: none !important;
-  }
-
-  .tv-seat-card.is-winner {
-    transform: none;
   }
 }
