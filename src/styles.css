@@ -4859,3 +4859,112 @@ button.view-mode-btn.active:hover:not(:disabled) {
   justify-content: center;
   font-variant-numeric: tabular-nums;
 }
+
+/* Multi-Room Gateway & Room Code Banners */
+.room-gateway-card {
+  max-width: 680px;
+}
+
+.room-gateway-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.room-gateway-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  box-shadow: 0 3px 0 var(--divider);
+}
+
+.room-gateway-box-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.room-gateway-box-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.room-code-input {
+  font-family: var(--font-mono, monospace);
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.28em;
+  text-align: center;
+  text-transform: uppercase;
+  padding: 10px 12px;
+}
+
+.room-gateway-recent {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.room-code-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  box-shadow: 0 3px 0 var(--divider);
+}
+
+.room-code-banner-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.room-code-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.room-code-value {
+  font-family: var(--font-mono, monospace);
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  color: var(--ink);
+}
+
+.tv-room-code-display {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 20px;
+  border: 2.5px solid var(--ink);
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  box-shadow: 0 3px 0 var(--divider);
+}
+
+.tv-room-code-display .room-code-value {
+  font-size: clamp(28px, 3.6vw, 42px);
+}
+
+@media (max-width: 600px) {
+  .room-gateway-grid {
+    grid-template-columns: 1fr;
+  }
+}

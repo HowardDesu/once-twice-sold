@@ -12,6 +12,7 @@ import { MarketBoard } from './components/MarketBoard';
 import { PhoneControllerView } from './components/PhoneControllerView';
 import { PlayerCard } from './components/PlayerChip';
 import { PlayerStatusPanel } from './components/PlayerStatusPanel';
+import { RoomGatewayView } from './components/RoomGatewayView';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
 import { RulesGuideModal } from './components/RulesGuideModal';
 import { SoundboardModal } from './components/SoundboardModal';
@@ -134,11 +135,28 @@ export const App: React.FC = () => {
 
   return (
     <div className="app-shell">
-      {viewMode === 'TV' ? (
+      {room.transport === 'ONLINE' && !room.roomCode ? (
+        <RoomGatewayView
+          recentRoomCode={room.recentRoomCode}
+          sfxMode={sfxMode}
+          onCycleSfxMode={handleCycleSfxMode}
+          onOpenSoundboard={() => setSoundboardOpen(true)}
+          onOpenRules={() => setRulesOpen(true)}
+          viewMode={viewMode}
+          onChangeViewMode={setViewMode}
+          theme={uiTheme.theme}
+          onSelectTheme={uiTheme.setTheme}
+          onCreateRoom={room.createRoom}
+          onEnterRoom={room.enterRoom}
+          onChangeTransport={room.setTransport}
+        />
+      ) : viewMode === 'TV' ? (
         <>
           <TvBoardView
             state={room.state}
             room={room.room}
+            roomCode={room.roomCode}
+            onLeaveRoom={room.leaveRoom}
             prompt={prompt}
             connected={room.connected}
             transport={room.transport}
@@ -184,6 +202,8 @@ export const App: React.FC = () => {
           prompt={prompt}
           transport={room.transport}
           onChangeTransport={room.setTransport}
+          roomCode={room.roomCode}
+          onLeaveRoom={room.leaveRoom}
           connected={room.connected}
           playerId={room.playerId}
           isHost={room.isHost}
@@ -198,6 +218,8 @@ export const App: React.FC = () => {
           onSelectTheme={uiTheme.setTheme}
           onJoin={room.joinRoom}
           onClaimHost={room.claimHost}
+          onTransferHost={room.transferHost}
+          onSetRoomPin={room.setRoomPin}
           onUpdateConfig={room.updateConfig}
           onAddTestPlayer={room.addTestPlayer}
           onRemovePlayer={room.removePlayer}
@@ -212,6 +234,7 @@ export const App: React.FC = () => {
           <PhoneControllerView
             state={room.state}
             room={room.room}
+            roomCode={room.transport === 'ONLINE' ? room.roomCode : null}
             activePlayer={activePlayer}
             viewerPlayerId={viewerPlayerId}
             prompt={prompt}
@@ -260,6 +283,9 @@ export const App: React.FC = () => {
                 <span aria-hidden="true">{uiTheme.themeMeta.icon} </span>{t('app.title')}
               </strong>
               <span className="badge badge-ink">{t('app.seasonBadge', { round: room.state.round })}</span>
+              {room.transport === 'ONLINE' && room.roomCode && (
+                <span className="badge badge-accent">{t('app.roomBadge', { code: room.roomCode })}</span>
+              )}
               <span className="badge">
                 {room.state.config.mode === 'STANDARD' ? t('app.modeStandard') : t('app.modeExpansion')}
               </span>
@@ -402,7 +428,9 @@ export const App: React.FC = () => {
                 activeSeatId={room.activeSeatId}
                 cashHidden={cashHidden}
                 isHost={room.isHost}
+                hostPlayerId={room.room.hostPlayerId}
                 onSetAutoPilot={room.setPlayerAutoPilot}
+                onTransferHost={room.transport === 'ONLINE' ? room.transferHost : undefined}
                 hiddenOnMobile={mobileTab !== 'PLAYERS'}
               />
               <HistoryLogPanel

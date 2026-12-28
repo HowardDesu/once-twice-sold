@@ -9,7 +9,9 @@ interface PlayerStatusPanelProps {
   activeSeatId: string | null;
   cashHidden?: boolean;
   isHost?: boolean;
+  hostPlayerId?: string | null;
   onSetAutoPilot?: (playerId: string, enabled: boolean) => void;
+  onTransferHost?: (playerId: string) => void;
   hiddenOnMobile?: boolean;
 }
 
@@ -18,7 +20,9 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
   activeSeatId,
   cashHidden = false,
   isHost,
+  hostPlayerId,
   onSetAutoPilot,
+  onTransferHost,
   hiddenOnMobile,
 }) => {
   const { t } = useI18n();
@@ -55,6 +59,32 @@ export const PlayerStatusPanel: React.FC<PlayerStatusPanelProps> = ({
                 {p.autoPilot && <span className="badge badge-accent">{t('app.auto')}</span>}
               </div>
               <div className="flex-row" style={{ gap: 5 }}>
+                {isHost &&
+                  onTransferHost &&
+                  !p.isTestPlayer &&
+                  p.connected &&
+                  p.id !== hostPlayerId && (
+                    <button
+                      type="button"
+                      className="btn-sm"
+                      style={{ minHeight: 26, padding: '2px 7px', fontSize: 10 }}
+                      title={t('lobby.makeHostTitle', { name: p.name })}
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            t('lobby.confirmTransferHost', {
+                              joinOrder: p.joinOrder,
+                              name: p.name,
+                            })
+                          )
+                        ) {
+                          onTransferHost(p.id);
+                        }
+                      }}
+                    >
+                      {t('lobby.makeHost')}
+                    </button>
+                  )}
                 {isHost && onSetAutoPilot && !p.isTestPlayer && (!p.connected || p.autoPilot) && (
                   <button
                     type="button"

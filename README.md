@@ -37,7 +37,10 @@ A mobile-first React + TypeScript tabletop **art-auction** companion web app —
 - **Resilient Hosting & Sync**:
   - **Cloudflare Durable Object SQLite Persistence, WebSocket Hibernation & Idle Auto-Reset** for low-cost, durable room state across deployments and quiet periods.
   - **Mobile Lock-Screen Auto-Reconnect** so players seamlessly rejoin the table after waking their phones.
-  - **Shared Pure TypeScript Engine** running across local PC + Wi-Fi (embedded Vite WebSocket server), Offline Hot-Seat sandbox (pure React `useReducer`, zero backend), standalone Node server (`server/index.ts`), and Cloudflare Workers + Durable Objects (`cloudflare/worker.ts`, single private room).
+  - **Shared Pure TypeScript Engine** running across local PC + Wi-Fi (embedded Vite WebSocket server), Offline Hot-Seat sandbox (pure React `useReducer`, zero backend), standalone Node server (`server/index.ts`), and Cloudflare Workers + Durable Objects (`cloudflare/worker.ts`, one Durable Object per room).
+- **Multi-Room Lobby & Per-Room Host**:
+  - **Create / Join by 4-Character Room Code** (`?room=XXXX`) with shareable QR links (including `?room=XXXX&view=controller` from the TV screen) so 10 friends can split into two independent `3–5P` tables simultaneously.
+  - **Creator Auto-Host, Optional Room PIN & Host Transfer**: the player who creates a room becomes Host automatically, can set/clear a per-room PIN, or transfer Host controls to another connected player anytime (`Switch Room` auto-hands off Host when leaving).
 
 ## Documentation
 - **[Core Game Loop & State Machines (`docs/GAME_LOOP.md`)](docs/GAME_LOOP.md)** — Mermaid flowcharts for the 4-season lifecycle, all 5 auction state machines, tiebreakers, cumulative scoring, timers, and privacy boundaries.
@@ -48,17 +51,17 @@ A mobile-first React + TypeScript tabletop **art-auction** companion web app —
 npm install
 npm run dev
 ```
-1. Open `http://localhost:5173` on your PC.
-2. Scan the Lobby **QR Code** (or open the printed Network URL) on phones on the same Wi-Fi.
-3. Click **Host PIN** and enter `1234` (override anytime via the `HOST_PIN` env var).
-4. Optional: click **+ Add Test Player** to fill seats and solo-test with the **SEAT** bar or **Bot Auto-Play**.
+1. Open `http://localhost:5173` on your PC and click **Create Room** (you become Host automatically — or enter a 4-letter code to join an existing table).
+2. Scan the Lobby **QR Code** (it embeds `?room=XXXX`) on phones on the same Wi-Fi.
+3. Optional: set a per-room PIN in the Host Console, or click **+ Add Test Player** to fill seats and solo-test with the **SEAT** bar or **Bot Auto-Play**.
+4. Fallback server PIN defaults to `1234` (override anytime via the `HOST_PIN` env var).
 
 ## Scripts
-- `npm run dev` — Vite dev server + embedded `/ws` single-room WebSocket server
+- `npm run dev` — Vite dev server + embedded `/ws?room=XXXX` multi-room WebSocket server
 - `npm test` — Run Vitest unit tests (`src/shared/__tests__/`)
 - `npm run typecheck` — Strict TypeScript check (`tsc --noEmit`)
 - `npm run build` — Build static frontend into `dist/`
-- `npm start` — Run standalone Node HTTP + WebSocket server serving `dist/` on `PORT` (default `8787`)
+- `npm start` — Run standalone Node HTTP + multi-room WebSocket server serving `dist/` on `PORT` (default `8787`)
 
 ## Deploy to Cloudflare Workers + Durable Objects (Free Tier)
 ```bash
@@ -66,7 +69,7 @@ npm run build
 npx wrangler secret put HOST_PIN
 npx wrangler deploy
 ```
-Uses `wrangler.jsonc` and `cloudflare/worker.ts` to host both static assets (`./dist`) and a SQLite-backed Durable Object room (including isolated Durable Object previews for pull requests via the `previews` block in `wrangler.jsonc`). When connected to GitHub via Cloudflare Workers Git integration, merges to `main` deploy automatically; set `HOST_PIN` under **Settings → Runtime variables and secrets** to override the default PIN (`1234`).
+Uses `wrangler.jsonc` and `cloudflare/worker.ts` to host both static assets (`./dist`) and isolated SQLite-backed Durable Object rooms routed by `/ws?room=XXXX` (including isolated Durable Object previews for pull requests via the `previews` block in `wrangler.jsonc`). When connected to GitHub via Cloudflare Workers Git integration, merges to `main` deploy automatically; set `HOST_PIN` under **Settings → Runtime variables and secrets** as an optional admin fallback PIN (default `1234`).
 
 ## Contributing / Development Workflow
 Changes follow a safe PR flow before going live:

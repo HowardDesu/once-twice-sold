@@ -417,6 +417,11 @@ const NOTICE_EXACT_ZH: Record<string, string> = {
   'Invalid seat for auto-pilot.': '无法对该座位开启托管。',
   'Player is currently connected.': '该玩家当前处于在线状态。',
   'Game already in progress. Ask Host to return to lobby.': '游戏已在进行中，请房主返回大厅后再加入。',
+  'You are now the Host of this room.': '你已成为此房间的房主。',
+  'Room PIN updated.': '房间 PIN 已更新。',
+  'Room PIN cleared.': '房间 PIN 已清除。',
+  'Select a connected human player to transfer Host.': '请选择一位在线真人玩家移交房主。',
+  'Invalid room code.': '房间码无效（请输入 4 位字母或数字）。',
 };
 
 const NOTICE_EXACT_JA: Record<string, string> = {
@@ -446,6 +451,11 @@ const NOTICE_EXACT_JA: Record<string, string> = {
   'Invalid seat for auto-pilot.': '代打を有効にできない席です。',
   'Player is currently connected.': 'このプレイヤーは現在接続中です。',
   'Game already in progress. Ask Host to return to lobby.': 'ゲーム進行中です。ホストにロビーへ戻してもらってください。',
+  'You are now the Host of this room.': 'このルームのホストになりました。',
+  'Room PIN updated.': 'ルームPINを更新しました。',
+  'Room PIN cleared.': 'ルームPINをクリアしました。',
+  'Select a connected human player to transfer Host.': 'ホスト譲渡先の接続中プレイヤーを選択してください。',
+  'Invalid room code.': '無効なルームコードです（英数字4文字）。',
 };
 
 export function localizeNotice(message: string, locale: LocaleId): string {
@@ -464,6 +474,13 @@ export function localizeNotice(message: string, locale: LocaleId): string {
     return isZh
       ? `已将座位编号重排为 P1..P${m[1]}。`
       : `席番号を P1..P${m[1]} に振り直しました。`;
+  }
+
+  m = message.match(/^Host transferred to \[(\d+)\]\s+(.+)\.$/);
+  if (m) {
+    return isZh
+      ? `房主已移交给 [${m[1]}] ${m[2]}。`
+      : `[${m[1]}] ${m[2]} にホスト権限を譲渡しました。`;
   }
 
   m = message.match(/^Max (\d+) players (?:in|for) (\w+)/);
