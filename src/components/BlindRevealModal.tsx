@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { useI18n } from '../i18n/I18nContext';
+import { sortPlayersByRevealedBid } from '../shared/engine';
 import { MODAL_POP, SPRINGS } from '../shared/motion';
 import { buildAuctionResultKey } from '../shared/sfxCues';
 import { ArtistId, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
@@ -138,7 +139,14 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
 
   const artist = activeReveal ? artistMap[activeReveal.artistId] : null;
   const ordered = activeReveal
-    ? getClockwisePlayersFromLeft(state.players, activeReveal.auctioneerId)
+    ? phase === 'OPEN'
+      ? sortPlayersByRevealedBid(
+          state.players,
+          activeReveal.bids,
+          activeReveal.auctioneerId,
+          activeReveal.winnerId
+        )
+      : getClockwisePlayersFromLeft(state.players, activeReveal.auctioneerId)
     : [];
   const lotLabel =
     activeReveal && artist
@@ -239,7 +247,10 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
 
             <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
               <span className="color-pip" style={{ background: artist.accentColor, marginRight: 5 }} />
-              <strong>{lotLabel}</strong> · {t('blindReveal.clockwiseFromSeller')}
+              <strong>{lotLabel}</strong> ·{' '}
+              {phase === 'OPEN'
+                ? t('blindReveal.highestToLowest')
+                : t('blindReveal.clockwiseFromSeller')}
             </div>
 
             <div className="blind-reveal-grid">
@@ -251,6 +262,7 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
                 return (
                   <motion.div
                     key={`${p.id}-${phase}`}
+                    layout
                     className={`blind-reveal-row ${highlight ? 'is-winner' : ''} ${phase === 'OPEN' ? 'is-open' : ''}`}
                     initial={
                       phase === 'OPEN'

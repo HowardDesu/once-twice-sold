@@ -335,6 +335,8 @@ export const EN_DICT = {
   'arena.callGoingTwice': '🔨 Call Going Twice',
   'arena.callSold': '🔨 SOLD!',
   'arena.passedList': 'Passed:',
+  'arena.waitingPassList': 'Waiting to bid/pass:',
+  'arena.gavelCooldownHint': '3s cooldown between gavel calls (resets on any higher bid)',
   'arena.passTag': '(PASS)',
   'arena.turnLabel': 'TURN:',
   'arena.bidAmountBtn': 'Bid ${amount}',
@@ -380,6 +382,7 @@ export const EN_DICT = {
   'blindReveal.sold': 'SOLD! ${amount}',
   'blindReveal.revealed': 'REVEALED!',
   'blindReveal.clockwiseFromSeller': 'Seller wins ties, else clockwise',
+  'blindReveal.highestToLowest': 'Sorted highest → lowest',
   'blindReveal.overpaid': 'Overpaid by ${amount} over runner-up!',
   'blindReveal.rebidStarts': 'Rebid starts at ${amount}!',
 

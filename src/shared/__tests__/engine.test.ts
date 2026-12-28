@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG_FOR_MODE } from '../constants';
 import { generateDeck } from '../deck';
 import {
+  OPEN_GAVEL_COOLDOWN_MS,
   applyGameAction,
   getCurrentArtistPayout,
   getDealCountForRound,
   sanitizeStateForViewer,
+  sortPlayersByRevealedBid,
   startNewGame,
   togglePauseTimer,
 } from '../engine';
@@ -811,31 +813,57 @@ describe('Batch A Rules & Privacy Fixes', () => {
 });
 
 describe('Batch C Open Bid Gavel Flow', () => {
-  it('advances gavelStage 0 -> 1 -> 2 -> settles, resets on new bid, and rejects non-auctioneer', () => {
+  it('advances gavelStage 0 -> 1 -> 2 -> settles, enforces 3s cooldown, resets on new bid, and rejects non-auctioneer', () => {
+    let t = 1_000_000;
+    const step = (state: GameState, action: Parameters<typeof applyGameAction>[1], now = t) => {
+      const res = applyGameAction(state, action, { now });
+      if (!res.ok) throw new Error(`Expected ok, got error: ${res.error}`);
+      return res.state;
+    };
+
     let s = buildControlledGame({
       p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
       p2: [makeCard('c2', 'yoko', 'OPEN')],
       p3: [makeCard('c3', 'krypto', 'OPEN')],
     });
-    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    s = step(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' }, t);
 
     // Non-auctioneer cannot call gavel
-    expect(applyGameAction(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p2' }).ok).toBe(false);
+    expect(applyGameAction(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p2' }, { now: t + OPEN_GAVEL_COOLDOWN_MS }).ok).toBe(false);
 
-    // Auctioneer calls Going Once
-    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    // Reject gavel call before 3s cooldown expires after opening
+    expect(applyGameAction(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, { now: t + 500 }).ok).toBe(false);
+    expect(applyGameAction(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, { now: t + OPEN_GAVEL_COOLDOWN_MS - 1 }).ok).toBe(false);
+
+    // Auctioneer calls Going Once at >= 3s
+    t += OPEN_GAVEL_COOLDOWN_MS;
+    s = step(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, t);
     expect(s.auction?.kind === 'OPEN' && s.auction.gavelStage).toBe(1);
+    expect(s.auction?.kind === 'OPEN' && s.auction.gavelLockedUntil).toBe(t + OPEN_GAVEL_COOLDOWN_MS);
 
-    // New bid resets gavelStage back to 0
-    s = mustApply(s, { type: 'OPEN_BID', playerId: 'p2', amount: 12 });
+    // Immediate second call rejected by cooldown
+    expect(applyGameAction(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, { now: t + 1000 }).ok).toBe(false);
+
+    // New bid resets gavelStage back to 0 AND resets 3s gavel cooldown
+    t += 500;
+    s = step(s, { type: 'OPEN_BID', playerId: 'p2', amount: 12 }, t);
     expect(s.auction?.kind === 'OPEN' && s.auction.gavelStage).toBe(0);
+    expect(s.auction?.kind === 'OPEN' && s.auction.gavelLockedUntil).toBe(t + OPEN_GAVEL_COOLDOWN_MS);
+    expect(applyGameAction(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, { now: t + 2999 }).ok).toBe(false);
 
-    // Going Once -> Going Twice -> SOLD!
-    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    // Going Once -> Going Twice -> SOLD! (each gated by 3s cooldown)
+    t += OPEN_GAVEL_COOLDOWN_MS;
+    s = step(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, t);
     expect(s.auction?.kind === 'OPEN' && s.auction.gavelStage).toBe(1);
-    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    expect(applyGameAction(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, { now: t + 1500 }).ok).toBe(false);
+
+    t += OPEN_GAVEL_COOLDOWN_MS;
+    s = step(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, t);
     expect(s.auction?.kind === 'OPEN' && s.auction.gavelStage).toBe(2);
-    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    expect(applyGameAction(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, { now: t + 2999 }).ok).toBe(false);
+
+    t += OPEN_GAVEL_COOLDOWN_MS;
+    s = step(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' }, t);
 
     expect(s.lastAuctionResult?.winnerId).toBe('p2');
     expect(s.lastAuctionResult?.price).toBe(12);
@@ -844,19 +872,63 @@ describe('Batch C Open Bid Gavel Flow', () => {
   });
 
   it('awards painting to Auctioneer for $0 when gavel closes with no bids', () => {
+    let t = 2_000_000;
+    const step = (state: GameState, action: Parameters<typeof applyGameAction>[1]) => {
+      const res = applyGameAction(state, action, { now: t });
+      if (!res.ok) throw new Error(`Expected ok, got error: ${res.error}`);
+      return res.state;
+    };
+
     let s = buildControlledGame({
       p1: [makeCard('c1', 'lite_metal', 'OPEN'), makeCard('x1', 'yoko', 'OPEN')],
       p2: [makeCard('c2', 'yoko', 'OPEN')],
       p3: [makeCard('c3', 'krypto', 'OPEN')],
     });
-    s = mustApply(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
-    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
-    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
-    s = mustApply(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    s = step(s, { type: 'PLAY_CARD', playerId: 'p1', cardId: 'c1' });
+    t += OPEN_GAVEL_COOLDOWN_MS;
+    s = step(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    t += OPEN_GAVEL_COOLDOWN_MS;
+    s = step(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
+    t += OPEN_GAVEL_COOLDOWN_MS;
+    s = step(s, { type: 'OPEN_CALL_GAVEL', playerId: 'p1' });
 
     expect(s.lastAuctionResult?.winnerId).toBe('p1');
     expect(s.lastAuctionResult?.price).toBe(0);
     expect(s.lastAuctionResult?.note).toBe('Gavel called — no bids');
+  });
+
+  it('sorts revealed Blind Bids descending with winnerId, Seller-first, and clockwise tiebreaks', () => {
+    const players = [
+      { id: 'p0', seatIndex: 0 },
+      { id: 'p1', seatIndex: 1 }, // Seller
+      { id: 'p2', seatIndex: 2 }, // Left of Seller
+      { id: 'p3', seatIndex: 3 },
+    ];
+
+    const bids = { p0: 10, p1: 15, p2: 15, p3: 25 };
+    expect(sortPlayersByRevealedBid(players, bids, 'p1').map((p) => p.id)).toEqual([
+      'p3', // $25
+      'p1', // $15 (Seller beats p2 on tie)
+      'p2', // $15 (clockwise after Seller)
+      'p0', // $10
+    ]);
+
+    // When Seller didn't tie, tie breaks clockwise left of Seller (p2 -> p3 -> p0)
+    const tieBids = { p0: 20, p1: 5, p2: 20, p3: 20 };
+    expect(sortPlayersByRevealedBid(players, tieBids, 'p1').map((p) => p.id)).toEqual([
+      'p2',
+      'p3',
+      'p0',
+      'p1',
+    ]);
+
+    // Explicit winnerId (e.g., settled via tie rebid) stays first among tied values
+    expect(sortPlayersByRevealedBid(players, tieBids, 'p1', 'p3').map((p) => p.id)).toEqual([
+      'p3',
+      'p2',
+      'p0',
+      'p1',
+    ]);
   });
 
   it('masks endingCash in roundSummaries mid-game (even for self) and reveals it on GAME_OVER', () => {

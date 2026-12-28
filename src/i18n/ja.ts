@@ -337,6 +337,8 @@ export const JA_DICT: TranslationDict = {
   'arena.callGoingTwice': '🔨 トゥワイスをコール',
   'arena.callSold': '🔨 ソールド！',
   'arena.passedList': 'パス済：',
+  'arena.waitingPassList': '入札／パス待ち：',
+  'arena.gavelCooldownHint': 'コール間隔は3秒（上乗せ入札でリセット）',
   'arena.passTag': '（パス）',
   'arena.turnLabel': '手番：',
   'arena.bidAmountBtn': '${amount} 入札',
@@ -382,6 +384,7 @@ export const JA_DICT: TranslationDict = {
   'blindReveal.sold': '落札！ ${amount}',
   'blindReveal.revealed': '公開されました！',
   'blindReveal.clockwiseFromSeller': '競売人優先・左隣から時計回り',
+  'blindReveal.highestToLowest': '高い順に表示',
   'blindReveal.overpaid': '2位より ${amount} 高く支払いました！',
   'blindReveal.rebidStarts': '再入札は ${amount} から！',
 
