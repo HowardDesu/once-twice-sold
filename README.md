@@ -32,7 +32,7 @@ A mobile-first React + TypeScript tabletop **art-auction** companion web app —
 - **Built for Real Table Nights**:
   - **Relaxed Table (Untimed)** default with manual post-auction **SOLD! / NO SALE** spotlight hold, plus optional **Timed Party** mode with countdowns.
   - **8 Switchable UI Themes**: Cozy Gallery, Woodland Table, Sakura Café, Retro Toybox, Original Mono, 8-Bit Arcade, Animated Pop, and Art Deco Gala.
-  - **Procedural Web Audio Tabletop Foley + In-App SFX Soundboard**: wooden gavel bang, card snap, coin clink, blind reveal countdown, subtle pitch variation, Master Volume slider, `ALL / MINE / OFF` modes, mobile haptics, and optional custom `.mp3` / `.wav` samples ([`public/sfx/README.md`](public/sfx/README.md)).
+  - **Procedural Web Audio Tabletop Foley + In-App SFX Soundboard**: wooden gavel bang, card snap, coin clink, blind reveal countdown, subtle pitch variation, Master Volume slider, `ALL / MINE / OFF` modes, mobile haptics, optional custom `.mp3` / `.wav` samples ([`public/sfx/README.md`](public/sfx/README.md)), and drop-in Lottie hero animations ([`public/animations/README.md`](public/animations/README.md)).
   - **Lobby QR Code**, seat reordering / randomize / **Reindex (`P1..PN`)**, returning player name memory, **Host 5-step Undo**, **Pause / Resume**, disconnected auto-pilot, **Test Bots** (optional Bot Auto-Play), and one-tap **Rematch (Rotate 1st Seat)**.
 - **Resilient Hosting & Sync**:
   - **Cloudflare Durable Object SQLite Persistence, WebSocket Hibernation & Idle Auto-Reset** for low-cost, durable room state across deployments and quiet periods.
@@ -46,6 +46,7 @@ A mobile-first React + TypeScript tabletop **art-auction** companion web app —
 - **[Core Game Loop & State Machines (`docs/GAME_LOOP.md`)](docs/GAME_LOOP.md)** — Mermaid flowcharts for the 4-season lifecycle, all 5 auction state machines, tiebreakers, cumulative scoring, timers, and privacy boundaries.
 - **[Private Party Easter Egg & Cloudflare Secrets Guide (`docs/EASTER_EGG_SETUP.md`)](docs/EASTER_EGG_SETUP.md)** — Step-by-step setup for `EASTER_EGG_PIN`, `EASTER_EGG_CONFIG`, per-artist 70-photo packs, Google Drive / R2 hosting, Cloudflare Secrets, and troubleshooting.
 - **[Optional Custom Audio Samples (`public/sfx/README.md`)](public/sfx/README.md)** — How to drop custom `.mp3` / `.wav` foley files into `public/sfx/manifest.json` with automatic Web Audio fallback.
+- **[Hero Animations (`public/animations/README.md`)](public/animations/README.md)** — Bundled Bodymovin / Lottie v5.7.4 hero animations, drop-in LottieFiles overrides via `public/animations/manifest.json`, and automatic SVG / reduced-motion fallback.
 
 ## Quick Start (Local PC & Mobile Wi-Fi)
 ```bash

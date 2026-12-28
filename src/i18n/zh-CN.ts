@@ -820,4 +820,12 @@ export const ZH_CN_DICT: TranslationDict = {
   'stageFx.heatingUp': '⚡ 竞价升温',
   'stageFx.paidToBank': '→ 银行',
   'stageFx.seasonPayout': '第 {round} 季结算',
+  'soundboard.sectionHeroFx': '主角动画（Lottie / SVG）',
+  'soundboard.lottieTag': 'LOTTIE',
+  'soundboard.svgTag': 'SVG',
+  'soundboard.heroPreviewHint': '点击下方任意主角槽位，预览 Lottie 动画（或 SVG 回退效果）。',
+  'heroFx.GAVEL_SLAM': '🔨 落槌成交',
+  'heroFx.COIN_FOUNTAIN': '🪙 金币喷泉',
+  'heroFx.BLIND_ENVELOPE': '✉️ 暗拍火漆信封',
+  'heroFx.WINNER_TROPHY': '🏆 冠军奖杯',
 };

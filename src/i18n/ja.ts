@@ -820,4 +820,12 @@ export const JA_DICT: TranslationDict = {
   'stageFx.heatingUp': '⚡ ヒートアップ',
   'stageFx.paidToBank': '→ 銀行',
   'stageFx.seasonPayout': 'シーズン {round} 精算',
+  'soundboard.sectionHeroFx': 'ヒーロー演出（Lottie / SVG）',
+  'soundboard.lottieTag': 'LOTTIE',
+  'soundboard.svgTag': 'SVG',
+  'soundboard.heroPreviewHint': '下のスロットをタップして Lottie 演出（または SVG フォールバック）を再生します。',
+  'heroFx.GAVEL_SLAM': '🔨 ハンマー落札',
+  'heroFx.COIN_FOUNTAIN': '🪙 コインファウンテン',
+  'heroFx.BLIND_ENVELOPE': '✉️ 秘密の封筒',
+  'heroFx.WINNER_TROPHY': '🏆 優勝トロフィー',
 };

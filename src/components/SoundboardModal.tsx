@@ -10,6 +10,8 @@ import {
   setMasterVolume,
   unlockAudio,
 } from '../hooks/useChime';
+import { useLoadedHeroAnimationIds } from '../hooks/useHeroAnimations';
+import { CORE_HERO_ANIMATION_SLOTS, HeroAnimationSlotId } from '../shared/heroAnimations';
 import {
   BLIND_REVEAL_DELAY_MS,
   resolveUrgentTickCue,
@@ -19,6 +21,9 @@ import {
   SfxFoleyKind,
   SfxMode,
 } from '../shared/sfxCues';
+import { CoinBurstSvg } from './CoinBurstSvg';
+import { GavelSvgProp } from './GavelSvgProp';
+import { HeroAnimationSlot } from './HeroAnimationSlot';
 
 interface SoundboardModalProps {
   open: boolean;
@@ -70,6 +75,60 @@ const STYLE_BEAT_CUES: readonly SfxCueId[] = [
   'GAME_OVER',
 ];
 
+const HERO_FX_CUES: Record<HeroAnimationSlotId, SfxCueId> = {
+  GAVEL_SLAM: 'BID_WINNER',
+  COIN_FOUNTAIN: 'SEASON_END',
+  BLIND_ENVELOPE: 'BLIND_REVEAL',
+  WINNER_TROPHY: 'GAME_OVER',
+  GOING_ONCE: 'GAVEL_CALL',
+  GOING_TWICE: 'GAVEL_CALL',
+};
+
+function renderHeroFallback(slotId: HeroAnimationSlotId): React.ReactNode {
+  switch (slotId) {
+    case 'GAVEL_SLAM':
+      return <GavelSvgProp mode="SLAM" accentColor="#f5b942" size={112} />;
+    case 'COIN_FOUNTAIN':
+      return <CoinBurstSvg amount={40} accentColor="#f5b942" variant="SALE" />;
+    case 'BLIND_ENVELOPE':
+      return (
+        <svg viewBox="0 0 64 48" width="76" height="58" className="stage-stinger-emblem" aria-hidden="true">
+          <g className="stinger-envelope">
+            <rect
+              x="8"
+              y="10"
+              width="48"
+              height="30"
+              rx="4"
+              fill="#fff7e6"
+              stroke="#3b2618"
+              strokeWidth="2.6"
+            />
+            <path
+              d="M9 12 L32 28 L55 12"
+              fill="#f3e1c2"
+              stroke="#3b2618"
+              strokeWidth="2.4"
+              strokeLinejoin="round"
+            />
+            <circle cx="32" cy="27" r="7.5" fill="#dc2626" stroke="#7f1d1d" strokeWidth="2" />
+            <circle cx="32" cy="27" r="4" fill="#ef4444" stroke="#fecaca" strokeWidth="1" />
+          </g>
+        </svg>
+      );
+    case 'WINNER_TROPHY':
+      return (
+        <span className="gameover-trophy-fallback" aria-hidden="true">
+          🏆
+        </span>
+      );
+    case 'GOING_ONCE':
+      return <GavelSvgProp mode="ONCE" accentColor="#f5b942" size={104} />;
+    case 'GOING_TWICE':
+      return <GavelSvgProp mode="TWICE" accentColor="#ef4444" size={104} />;
+  }
+}
+
 function getCueMeta(
   cueId: SfxCueId,
   loadedSamples: ReadonlySet<string>,
@@ -94,6 +153,11 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
   const [lastPlayedId, setLastPlayedId] = useState<string | null>(null);
   const [volume, setVolume] = useState<number>(() => getMasterVolume());
   const [loadedSamples, setLoadedSamples] = useState<Set<string>>(() => new Set());
+  const loadedHeroIds = useLoadedHeroAnimationIds();
+  const [heroPreview, setHeroPreview] = useState<{
+    slotId: HeroAnimationSlotId;
+    nonce: number;
+  } | null>(null);
   const flashTimerRef = useRef<number | null>(null);
   const sequenceTimersRef = useRef<number[]>([]);
 
@@ -112,6 +176,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
     if (!open) {
       clearTimers();
       setLastPlayedId(null);
+      setHeroPreview(null);
       return;
     }
 
@@ -249,6 +314,16 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
     playSfxCue(cueId, 'ALL', { bypassCooldown: true, isPersonal: true });
     flashPad(`CUE:${cueId}`);
   };
+
+  const triggerHeroFx = (slotId: HeroAnimationSlotId) => {
+    unlockAudio();
+    const cueId = HERO_FX_CUES[slotId];
+    playSfxCue(cueId, 'ALL', { bypassCooldown: true, isPersonal: true });
+    setHeroPreview((prev) => ({ slotId, nonce: (prev?.nonce ?? 0) + 1 }));
+    flashPad(`HERO:${slotId}`, 1200);
+  };
+
+  const loadedHeroSet = new Set<HeroAnimationSlotId>(loadedHeroIds);
 
   const renderCueSection = (title: string, cueIds: readonly SfxCueId[]) => (
     <section className="soundboard-section">
@@ -396,6 +471,51 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
         {renderCueSection(t('soundboard.sectionFloor'), FLOOR_FOLEY_CUES)}
         {renderCueSection(t('soundboard.sectionTurn'), TURN_BIDDING_CUES)}
         {renderCueSection(t('soundboard.sectionStyles'), STYLE_BEAT_CUES)}
+
+        <section className="soundboard-section">
+          <h3 className="soundboard-section-title">{t('soundboard.sectionHeroFx')}</h3>
+          <div className="soundboard-hero-preview">
+            {heroPreview ? (
+              <HeroAnimationSlot
+                key={`${heroPreview.slotId}:${heroPreview.nonce}`}
+                slotId={heroPreview.slotId}
+                width={148}
+                height={112}
+                fallback={renderHeroFallback(heroPreview.slotId)}
+              />
+            ) : (
+              <span className="muted" style={{ fontSize: 12 }}>
+                {t('soundboard.heroPreviewHint')}
+              </span>
+            )}
+          </div>
+          <div className="soundboard-grid">
+            {CORE_HERO_ANIMATION_SLOTS.map((slotId) => {
+              const isPlaying = lastPlayedId === `HERO:${slotId}`;
+              const isLottie = loadedHeroSet.has(slotId);
+              const badgeLabel = isLottie ? t('soundboard.lottieTag') : t('soundboard.svgTag');
+              const cueId = HERO_FX_CUES[slotId];
+              return (
+                <button
+                  key={slotId}
+                  type="button"
+                  className={`soundboard-pad ${isPlaying ? 'is-playing' : ''}`}
+                  onClick={() => triggerHeroFx(slotId)}
+                >
+                  <span className="soundboard-pad-title">
+                    {t(`heroFx.${slotId}` as TranslationKey)}
+                  </span>
+                  <span className="soundboard-pad-meta">
+                    <span className={`soundboard-hero-badge ${isLottie ? 'is-lottie' : 'is-svg'}`}>
+                      {badgeLabel}
+                    </span>{' '}
+                    · {t(`sfxCue.${cueId}` as TranslationKey)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       </div>
     </div>
   );
