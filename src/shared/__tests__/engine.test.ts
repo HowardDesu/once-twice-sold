@@ -1069,4 +1069,18 @@ describe('Game Loop Audit P0/P1 Fixes', () => {
     expect(getCurrentArtistPayout(mv, 'lite_metal', 2)).toBe(0);
     expect(getCurrentArtistPayout(mv, 'lite_metal', 3)).toBe(50);
   });
+
+  it('deduplicates 70 custom photos on generated cards via customArtId (no embedded base64)', () => {
+    const fakePhoto = `data:image/jpeg;base64,${'A'.repeat(40_000)}`;
+    const customArt = Array.from({ length: 70 }, (_, i) => ({
+      id: `photo_${i + 1}`,
+      title: `Photo ${i + 1}`,
+      dataUrl: fakePhoto,
+    }));
+    const deck = generateDeck({ customArt, shuffle: false });
+    expect(deck).toHaveLength(70);
+    expect(deck.every((c) => Boolean(c.customArtId) && !c.customImageUrl)).toBe(true);
+    // Serialized 70-card deck stays tiny (< 20 KB instead of ~2.8 MB per snapshot)
+    expect(JSON.stringify(deck).length).toBeLessThan(20_000);
+  });
 });

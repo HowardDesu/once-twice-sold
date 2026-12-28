@@ -167,7 +167,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     setPackStatus(null);
     try {
       const processed: Array<{ id: string; title: string; dataUrl: string }> = [];
-      for (const file of files.slice(0, 30)) {
+      for (const file of files.slice(0, 70)) {
         processed.push(await resizeImageToDataUrl(file));
       }
       const targetArtist = artArtist === 'ALL' ? undefined : (artArtist as ArtistId);

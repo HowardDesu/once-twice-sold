@@ -21,7 +21,7 @@ const DEFAULT_BADGE = '🎉 VIP';
 const MAX_LABEL_LENGTH = 40;
 const MAX_BADGE_LENGTH = 16;
 const MAX_URL_LENGTH = 2048;
-const FETCH_TIMEOUT_MS = 10_000;
+const FETCH_TIMEOUT_MS = 15_000;
 
 function truncateChars(value: string, maxChars: number): string {
   return Array.from(value).slice(0, maxChars).join('');

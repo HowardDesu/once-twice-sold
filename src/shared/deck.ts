@@ -47,17 +47,26 @@ export function generateDeck(options: DeckOptions = {}): Card[] {
         const count = artist.auctionBreakdown[auctionType];
         for (let i = 0; i < count; i++) {
           const seed = (aIdx + 1) * 1000 + localCardIdx * 37 + copy * 311;
+          let customArtId: string | undefined;
           let customImageUrl: string | undefined;
           let title = makeTitle(aIdx, localCardIdx, copy);
 
           if (artistImages.length > 0) {
             const img = artistImages[localCardIdx % artistImages.length];
-            customImageUrl = img.dataUrl;
+            if (img.id) {
+              customArtId = img.id;
+            } else {
+              customImageUrl = img.dataUrl;
+            }
             if (img.title) title = img.title;
           } else if (globalPool.length > 0) {
             const img = globalPool[globalCursor % globalPool.length];
             globalCursor++;
-            customImageUrl = img.dataUrl;
+            if (img.id) {
+              customArtId = img.id;
+            } else {
+              customImageUrl = img.dataUrl;
+            }
             if (img.title) title = img.title;
           }
 
@@ -68,7 +77,8 @@ export function generateDeck(options: DeckOptions = {}): Card[] {
             title,
             artSeed: seed,
             artPack: options.artPackId ?? 'classic_geo',
-            customImageUrl,
+            ...(customArtId ? { customArtId } : {}),
+            ...(customImageUrl ? { customImageUrl } : {}),
           });
           localCardIdx++;
         }

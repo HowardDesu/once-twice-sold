@@ -69,6 +69,7 @@ interface ClientSession {
   sessionToken: string;
   playerId: string | null;
   socket: SocketLike | null;
+  lastSentArtRevision?: number;
 }
 
 const MAX_CUSTOM_ART_ITEMS = 70;
@@ -114,6 +115,7 @@ export class RoomManager {
   private disposed = false;
   private hotSeatEnabled = false;
   private customArt: CustomArtItem[] = [];
+  private artRevision = 0;
   private lobbyPlayers: Array<{
     id: string;
     name: string;
@@ -230,7 +232,8 @@ export class RoomManager {
     this.roomHostPin = snapshot.roomHostPin ?? null;
     this.hostSessionToken = snapshot.hostSessionToken;
     this.hotSeatEnabled = Boolean(snapshot.hotSeatEnabled);
-    this.customArt = structuredClone(snapshot.customArt ?? []);
+    this.customArt = this.dedupeArtItems(structuredClone(snapshot.customArt ?? []));
+    this.artRevision += 1;
     this.easterEggActive = Boolean(snapshot.easterEggActive && snapshot.easterEggMeta);
     this.easterEggMeta =
       this.easterEggActive && snapshot.easterEggMeta
@@ -706,18 +709,27 @@ export class RoomManager {
       }
       case 'HOST_UPLOAD_ART': {
         if (!this.requireHost(session, socket)) return;
+        const usedIds = new Set(this.customArt.map((a) => a.id));
         let added = 0;
         for (const img of msg.images) {
           if (this.customArt.length >= MAX_CUSTOM_ART_ITEMS) break;
           if (!img.dataUrl.startsWith('data:image/')) continue;
           if (img.dataUrl.length > MAX_DATA_URL_LENGTH) continue;
+          let uniqueId = (img.id || '').trim() || randomToken('art');
+          while (usedIds.has(uniqueId)) {
+            uniqueId = `${uniqueId}_${randomToken('d').slice(-4)}`;
+          }
+          usedIds.add(uniqueId);
           this.customArt.push({
-            id: img.id || randomToken('art'),
+            id: uniqueId,
             title: (img.title || 'Custom Piece').slice(0, 48),
             dataUrl: img.dataUrl,
             artistId: msg.artistId,
           });
           added += 1;
+        }
+        if (added > 0) {
+          this.artRevision += 1;
         }
         this.send(socket, { type: 'INFO', message: `Uploaded ${added} artwork${added === 1 ? '' : 's'}.` });
         this.touchActivity();
@@ -728,6 +740,7 @@ export class RoomManager {
       case 'HOST_CLEAR_ART': {
         if (!this.requireHost(session, socket)) return;
         this.customArt = [];
+        this.artRevision += 1;
         this.easterEggFetchEpoch += 1;
         this.easterEggPhotoStatus = 'IDLE';
         this.easterEggPhotoCount = 0;
@@ -1075,7 +1088,8 @@ export class RoomManager {
           return;
         }
         if (res.ok) {
-          this.customArt = res.items.slice(0, MAX_CUSTOM_ART_ITEMS);
+          this.customArt = this.dedupeArtItems(res.items.slice(0, MAX_CUSTOM_ART_ITEMS));
+          this.artRevision += 1;
           this.easterEggPhotoStatus = 'LOADED';
           this.easterEggPhotoCount = this.customArt.length;
           this.touchActivity();
@@ -1105,7 +1119,21 @@ export class RoomManager {
     }
   }
 
-  private buildRoomMeta(): RoomMeta {
+  private dedupeArtItems(items: CustomArtItem[]): CustomArtItem[] {
+    const usedIds = new Set<string>();
+    const out: CustomArtItem[] = [];
+    for (const item of items) {
+      let uniqueId = (item.id || '').trim() || randomToken('art');
+      while (usedIds.has(uniqueId)) {
+        uniqueId = `${uniqueId}_${randomToken('d').slice(-4)}`;
+      }
+      usedIds.add(uniqueId);
+      out.push(uniqueId === item.id ? item : { ...item, id: uniqueId });
+    }
+    return out;
+  }
+
+  private buildRoomMeta(includeCustomArt = true): RoomMeta {
     const bounds = getPlayerBounds(this.state.config.mode);
     const hostSession = this.hostSessionToken ? this.sessions.get(this.hostSessionToken) : undefined;
     const hostPlayerId = hostSession?.playerId ?? null;
@@ -1140,13 +1168,17 @@ export class RoomManager {
         isTestPlayer: p.isTestPlayer,
         autoPilot: Boolean(this.state.players.find((gp) => gp.id === p.id)?.autoPilot),
       })),
-      customArt: this.customArt.map((a) => ({
-        id: a.id,
-        title: a.title,
-        artistId: a.artistId,
-        dataUrl: a.dataUrl,
-      })),
+      customArt: includeCustomArt
+        ? this.customArt.map((a) => ({
+            id: a.id,
+            title: a.title,
+            artistId: a.artistId,
+            dataUrl: a.dataUrl,
+          }))
+        : [],
       customArtCount: this.customArt.length,
+      artRevision: this.artRevision,
+      ...(includeCustomArt ? {} : { customArtUnchanged: true }),
       minPlayers: bounds.minPlayers,
       maxPlayers: bounds.maxPlayers,
       canUndo: this.state.phase !== 'LOBBY' && this.undoStack.length > 0,
@@ -1180,21 +1212,27 @@ export class RoomManager {
   private sendWelcome(session: ClientSession): void {
     if (!session.socket) return;
     const isHost = this.isHost(session);
+    session.lastSentArtRevision = this.artRevision;
     const payload: ServerMessage = {
       type: 'WELCOME',
       sessionToken: session.sessionToken,
       playerId: session.playerId,
       isHost,
-      room: this.buildRoomMeta(),
+      room: this.buildRoomMeta(true),
       state: sanitizeStateForViewer(this.state, session.playerId, this.getSanitizeOptions(session)),
     };
     this.send(session.socket, payload);
   }
 
   private broadcast(): void {
-    const room = this.buildRoomMeta();
+    let metaFull: RoomMeta | null = null;
+    let metaSlim: RoomMeta | null = null;
     for (const session of this.sessions.values()) {
       if (!session.socket) continue;
+      const includeArt = session.lastSentArtRevision !== this.artRevision;
+      const room = includeArt
+        ? (metaFull ??= this.buildRoomMeta(true))
+        : (metaSlim ??= this.buildRoomMeta(false));
       const isHost = this.isHost(session);
       const payload: ServerMessage = {
         type: 'ROOM_UPDATE',
@@ -1204,6 +1242,9 @@ export class RoomManager {
         state: sanitizeStateForViewer(this.state, session.playerId, this.getSanitizeOptions(session)),
       };
       this.send(session.socket, payload);
+      if (includeArt) {
+        session.lastSentArtRevision = this.artRevision;
+      }
     }
   }
 
@@ -1336,6 +1377,7 @@ export class RoomManager {
     this.roomName = this.roomCode ? `ROOM ${this.roomCode}` : 'PRIVATE GALLERY';
     this.hotSeatEnabled = false;
     this.customArt = [];
+    this.artRevision += 1;
     this.lobbyPlayers = [];
     this.undoStack = [];
     this.testPlayerSeq = 1;

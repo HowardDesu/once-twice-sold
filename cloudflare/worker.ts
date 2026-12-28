@@ -6,7 +6,81 @@
 import { parseEasterEggEnv } from '../server/easterEgg';
 import { RoomManager, RoomSnapshot, SocketLike } from '../server/roomManager';
 import { normalizeRoomCode } from '../src/shared/roomCode';
-import { ArtistId, CustomArtItem } from '../src/shared/types';
+import { ArtistId, Card, CustomArtItem, GameState } from '../src/shared/types';
+
+const MAX_ROOM_STATE_BYTES = 4_000_000;
+
+function stripCardDataUrls(card: Card | undefined, dataUrlToId: Map<string, string>): boolean {
+  if (!card || !card.customImageUrl) return false;
+  let changed = false;
+  if (!card.customArtId) {
+    const mappedId = dataUrlToId.get(card.customImageUrl);
+    if (mappedId) {
+      card.customArtId = mappedId;
+      changed = true;
+    }
+  }
+  if (card.customImageUrl.startsWith('data:image/')) {
+    delete card.customImageUrl;
+    changed = true;
+  } else if (card.customArtId) {
+    delete card.customImageUrl;
+    changed = true;
+  }
+  return changed;
+}
+
+function stripStateCardDataUrls(state: GameState, dataUrlToId: Map<string, string>): boolean {
+  let changed = false;
+  for (const c of state.deck ?? []) {
+    if (stripCardDataUrls(c, dataUrlToId)) changed = true;
+  }
+  for (const p of state.players ?? []) {
+    for (const c of p.hand ?? []) {
+      if (stripCardDataUrls(c, dataUrlToId)) changed = true;
+    }
+    for (const c of p.roundPaintings ?? []) {
+      if (stripCardDataUrls(c, dataUrlToId)) changed = true;
+    }
+  }
+  for (const c of state.unauctionedRoundEndCards ?? []) {
+    if (stripCardDataUrls(c, dataUrlToId)) changed = true;
+  }
+  if (state.auction) {
+    if (state.auction.kind === 'DOUBLE_OFFER') {
+      if (stripCardDataUrls(state.auction.firstCard, dataUrlToId)) changed = true;
+    } else {
+      for (const c of state.auction.lotCards ?? []) {
+        if (stripCardDataUrls(c, dataUrlToId)) changed = true;
+      }
+    }
+  }
+  if (state.lastAuctionResult) {
+    for (const c of state.lastAuctionResult.lotCards ?? []) {
+      if (stripCardDataUrls(c, dataUrlToId)) changed = true;
+    }
+  }
+  for (const res of state.auctionHistory ?? []) {
+    for (const c of res.lotCards ?? []) {
+      if (stripCardDataUrls(c, dataUrlToId)) changed = true;
+    }
+  }
+  return changed;
+}
+
+function stripCardDataUrlsFromSnapshot(snap: RoomSnapshot, artList: CustomArtItem[]): boolean {
+  const dataUrlToId = new Map<string, string>();
+  for (const item of artList) {
+    if (item.id && item.dataUrl) {
+      dataUrlToId.set(item.dataUrl, item.id);
+    }
+  }
+  let changed = stripStateCardDataUrls(snap.state, dataUrlToId);
+  for (const prev of snap.undoStack ?? []) {
+    if (stripStateCardDataUrls(prev, dataUrlToId)) changed = true;
+  }
+  return changed;
+}
 
 interface SqlCursor<T> {
   toArray(): T[];
@@ -150,9 +224,13 @@ export class ModernArtRoom {
       }
 
       // Apply any overdue timer or idle reset and schedule next wake alarm
-      const woke = this.room.handleScheduledWake(Date.now());
-      if (!woke) {
-        this.scheduleAlarm(this.room.getNextWakeTime(Date.now()));
+      try {
+        const woke = this.room.handleScheduledWake(Date.now());
+        if (!woke) {
+          this.scheduleAlarm(this.room.getNextWakeTime(Date.now()));
+        }
+      } catch (err) {
+        console.error('[ModernArtRoom] init wake failed:', err);
       }
     });
   }
@@ -214,12 +292,12 @@ export class ModernArtRoom {
   }
 
   private restoreFromSql(): void {
-    const rows = this.ctx.storage.sql
-      .exec<RoomStateRow>('SELECT payload FROM room_state WHERE id = 1')
-      .toArray();
-    if (rows.length === 0) return;
-
     try {
+      const rows = this.ctx.storage.sql
+        .exec<RoomStateRow>('SELECT payload FROM room_state WHERE id = 1')
+        .toArray();
+      if (rows.length === 0) return;
+
       const parsed = JSON.parse(rows[0].payload) as RoomSnapshot;
       const artRows = this.ctx.storage.sql
         .exec<CustomArtRow>(
@@ -233,41 +311,68 @@ export class ModernArtRoom {
         dataUrl: r.data_url,
       }));
       this.lastSavedArtSignature = this.computeArtSignature(customArt);
+      const stripped = stripCardDataUrlsFromSnapshot(parsed, customArt);
       this.room.loadSnapshot({
         ...parsed,
         customArt,
       });
-    } catch {
-      // Corrupted snapshot falls back cleanly to a fresh lobby
+      if (stripped) {
+        this.persistenceReady = true;
+        this.persistToSql();
+      }
+    } catch (err) {
+      // Corrupted or oversized legacy snapshot falls back cleanly to a fresh lobby
+      console.error('[ModernArtRoom] restoreFromSql failed, resetting room:', err);
+      try {
+        this.ctx.storage.sql.exec('DELETE FROM room_state');
+      } catch {
+        // Ignore cleanup error
+      }
     }
   }
 
   private persistToSql(): void {
     if (!this.persistenceReady) return;
-    const snap = this.room.exportSnapshot();
-    const coreSnap: RoomSnapshot = { ...snap, customArt: [] };
+    try {
+      const snap = this.room.exportSnapshot();
+      const artList = snap.customArt;
+      const coreSnap: RoomSnapshot = { ...snap, customArt: [] };
+      stripCardDataUrlsFromSnapshot(coreSnap, artList);
 
-    this.ctx.storage.sql.exec(
-      'INSERT OR REPLACE INTO room_state (id, payload, updated_at) VALUES (1, ?, ?)',
-      JSON.stringify(coreSnap),
-      Date.now()
-    );
-
-    const artSignature = this.computeArtSignature(snap.customArt);
-    if (artSignature !== this.lastSavedArtSignature) {
-      this.ctx.storage.sql.exec('DELETE FROM custom_art');
-      for (let i = 0; i < snap.customArt.length; i++) {
-        const item = snap.customArt[i];
-        this.ctx.storage.sql.exec(
-          'INSERT INTO custom_art (id, idx, title, artist_id, data_url) VALUES (?, ?, ?, ?, ?)',
-          item.id,
-          i,
-          item.title,
-          item.artistId ?? null,
-          item.dataUrl
-        );
+      let payload = JSON.stringify(coreSnap);
+      while (payload.length > MAX_ROOM_STATE_BYTES && coreSnap.undoStack.length > 0) {
+        coreSnap.undoStack.shift();
+        payload = JSON.stringify(coreSnap);
       }
-      this.lastSavedArtSignature = artSignature;
+      if (payload.length > MAX_ROOM_STATE_BYTES && coreSnap.state.auctionHistory) {
+        coreSnap.state.auctionHistory = coreSnap.state.auctionHistory.slice(-20);
+        payload = JSON.stringify(coreSnap);
+      }
+
+      this.ctx.storage.sql.exec(
+        'INSERT OR REPLACE INTO room_state (id, payload, updated_at) VALUES (1, ?, ?)',
+        payload,
+        Date.now()
+      );
+
+      const artSignature = this.computeArtSignature(artList);
+      if (artSignature !== this.lastSavedArtSignature) {
+        this.ctx.storage.sql.exec('DELETE FROM custom_art');
+        for (let i = 0; i < artList.length; i++) {
+          const item = artList[i];
+          this.ctx.storage.sql.exec(
+            'INSERT OR REPLACE INTO custom_art (id, idx, title, artist_id, data_url) VALUES (?, ?, ?, ?, ?)',
+            item.id,
+            i,
+            item.title,
+            item.artistId ?? null,
+            item.dataUrl
+          );
+        }
+        this.lastSavedArtSignature = artSignature;
+      }
+    } catch (err) {
+      console.error('[ModernArtRoom] persistToSql failed:', err);
     }
   }
 

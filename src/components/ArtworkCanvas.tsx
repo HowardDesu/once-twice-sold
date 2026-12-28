@@ -11,13 +11,15 @@ interface ArtworkCanvasProps {
  * geometric Bauhaus/Rothko-style placeholder framed like a cozy tabletop card.
  */
 export const ArtworkCanvas: React.FC<ArtworkCanvasProps> = ({ card }) => {
-  const { getArtist } = useArtists();
+  const { getArtist, getCustomArtUrl } = useArtists();
   const artist = getArtist(card.artist);
+  const imageUrl =
+    card.customImageUrl ?? (card.customArtId ? getCustomArtUrl(card.customArtId) : undefined);
 
-  if (card.customImageUrl) {
+  if (imageUrl) {
     return (
       <img
-        src={card.customImageUrl}
+        src={imageUrl}
         alt={card.title}
         className="card-frame"
         style={{

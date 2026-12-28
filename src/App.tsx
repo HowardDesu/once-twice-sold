@@ -135,7 +135,10 @@ export const App: React.FC = () => {
   };
 
   return (
-    <ArtistProvider overrides={room.room.easterEgg?.artists ?? room.state.artistOverrides}>
+    <ArtistProvider
+      overrides={room.room.easterEgg?.artists ?? room.state.artistOverrides}
+      customArt={room.room.customArt}
+    >
     <div className="app-shell">
       {room.transport === 'ONLINE' && !room.roomCode ? (
         <RoomGatewayView

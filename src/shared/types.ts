@@ -45,6 +45,7 @@ export interface Card {
   title: string;
   artSeed: number;
   artPack?: ArtPackId;
+  customArtId?: string;
   customImageUrl?: string;
 }
 
@@ -376,6 +377,8 @@ export interface RoomMeta {
   players: RoomPlayerMeta[];
   customArt: Array<{ id: string; title: string; artistId?: ArtistId; dataUrl: string }>;
   customArtCount: number;
+  artRevision?: number;
+  customArtUnchanged?: boolean;
   maxPlayers: number;
   minPlayers: number;
   canUndo?: boolean;
