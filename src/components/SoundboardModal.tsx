@@ -10,8 +10,12 @@ import {
   setMasterVolume,
   unlockAudio,
 } from '../hooks/useChime';
-import { useLoadedHeroAnimationIds } from '../hooks/useHeroAnimations';
-import { CORE_HERO_ANIMATION_SLOTS, HeroAnimationSlotId } from '../shared/heroAnimations';
+import { useLoadedHeroAnimationIds, useLoadedTvClipIds } from '../hooks/useHeroAnimations';
+import {
+  CORE_HERO_ANIMATION_SLOTS,
+  HeroAnimationSlotId,
+  is3DShowpieceSlot,
+} from '../shared/heroAnimations';
 import {
   BLIND_REVEAL_DELAY_MS,
   resolveUrgentTickCue,
@@ -29,6 +33,7 @@ interface SoundboardModalProps {
   open: boolean;
   onClose: () => void;
   sfxMode: SfxMode;
+  defaultPrefer3D?: boolean;
   onCycleSfxMode: () => void;
 }
 
@@ -147,6 +152,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
   open,
   onClose,
   sfxMode,
+  defaultPrefer3D = true,
   onCycleSfxMode,
 }) => {
   const { locale, t } = useI18n();
@@ -154,12 +160,15 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
   const [volume, setVolume] = useState<number>(() => getMasterVolume());
   const [loadedSamples, setLoadedSamples] = useState<Set<string>>(() => new Set());
   const loadedHeroIds = useLoadedHeroAnimationIds();
+  const loadedClipIds = useLoadedTvClipIds();
+  const [heroPreview3D, setHeroPreview3D] = useState<boolean>(() => defaultPrefer3D ?? true);
   const [heroPreview, setHeroPreview] = useState<{
     slotId: HeroAnimationSlotId;
     nonce: number;
   } | null>(null);
   const flashTimerRef = useRef<number | null>(null);
   const sequenceTimersRef = useRef<number[]>([]);
+  const prevOpenRef = useRef(false);
 
   const clearTimers = () => {
     if (flashTimerRef.current !== null) {
@@ -174,10 +183,16 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
 
   useEffect(() => {
     if (!open) {
+      prevOpenRef.current = false;
       clearTimers();
       setLastPlayedId(null);
       setHeroPreview(null);
       return;
+    }
+
+    if (!prevOpenRef.current) {
+      prevOpenRef.current = true;
+      setHeroPreview3D(defaultPrefer3D ?? true);
     }
 
     setVolume(getMasterVolume());
@@ -324,6 +339,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
   };
 
   const loadedHeroSet = new Set<HeroAnimationSlotId>(loadedHeroIds);
+  const loadedClipSet = new Set<HeroAnimationSlotId>(loadedClipIds);
 
   const renderCueSection = (title: string, cueIds: readonly SfxCueId[]) => (
     <section className="soundboard-section">
@@ -473,14 +489,40 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
         {renderCueSection(t('soundboard.sectionStyles'), STYLE_BEAT_CUES)}
 
         <section className="soundboard-section">
-          <h3 className="soundboard-section-title">{t('soundboard.sectionHeroFx')}</h3>
+          <div className="soundboard-hero-header">
+            <h3 className="soundboard-section-title">{t('soundboard.sectionHeroFx')}</h3>
+            <div
+              className="soundboard-mode-toggle"
+              role="group"
+              aria-label={t('soundboard.sectionHeroFx')}
+            >
+              <button
+                type="button"
+                className={`btn-sm ${heroPreview3D ? 'btn-primary' : ''}`}
+                aria-pressed={heroPreview3D}
+                onClick={() => setHeroPreview3D(true)}
+              >
+                {t('soundboard.mode3d')}
+              </button>
+              <button
+                type="button"
+                className={`btn-sm ${!heroPreview3D ? 'btn-primary' : ''}`}
+                aria-pressed={!heroPreview3D}
+                onClick={() => setHeroPreview3D(false)}
+              >
+                {t('soundboard.modeLottie')}
+              </button>
+            </div>
+          </div>
           <div className="soundboard-hero-preview">
             {heroPreview ? (
               <HeroAnimationSlot
-                key={`${heroPreview.slotId}:${heroPreview.nonce}`}
+                key={`${heroPreview.slotId}:${heroPreview3D ? '3d' : 'lottie'}:${heroPreview.nonce}`}
                 slotId={heroPreview.slotId}
-                width={148}
-                height={112}
+                prefer3D={heroPreview3D}
+                loop={heroPreview.slotId === 'WINNER_TROPHY' && heroPreview3D}
+                width={heroPreview3D ? 196 : 148}
+                height={heroPreview3D ? 148 : 112}
                 fallback={renderHeroFallback(heroPreview.slotId)}
               />
             ) : (
@@ -492,8 +534,23 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
           <div className="soundboard-grid">
             {CORE_HERO_ANIMATION_SLOTS.map((slotId) => {
               const isPlaying = lastPlayedId === `HERO:${slotId}`;
-              const isLottie = loadedHeroSet.has(slotId);
-              const badgeLabel = isLottie ? t('soundboard.lottieTag') : t('soundboard.svgTag');
+              const isClip = heroPreview3D && loadedClipSet.has(slotId);
+              const is3d = heroPreview3D && !isClip && is3DShowpieceSlot(slotId);
+              const isLottie = !isClip && !is3d && loadedHeroSet.has(slotId);
+              const badgeLabel = isClip
+                ? t('soundboard.tagClip')
+                : is3d
+                  ? t('soundboard.tag3d')
+                  : isLottie
+                    ? t('soundboard.lottieTag')
+                    : t('soundboard.svgTag');
+              const badgeClass = isClip
+                ? 'is-clip'
+                : is3d
+                  ? 'is-3d'
+                  : isLottie
+                    ? 'is-lottie'
+                    : 'is-svg';
               const cueId = HERO_FX_CUES[slotId];
               return (
                 <button
@@ -506,7 +563,7 @@ export const SoundboardModal: React.FC<SoundboardModalProps> = ({
                     {t(`heroFx.${slotId}` as TranslationKey)}
                   </span>
                   <span className="soundboard-pad-meta">
-                    <span className={`soundboard-hero-badge ${isLottie ? 'is-lottie' : 'is-svg'}`}>
+                    <span className={`soundboard-hero-badge ${badgeClass}`}>
                       {badgeLabel}
                     </span>{' '}
                     · {t(`sfxCue.${cueId}` as TranslationKey)}

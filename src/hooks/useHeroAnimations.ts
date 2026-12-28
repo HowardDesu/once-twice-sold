@@ -5,15 +5,21 @@ import {
   isValidLottieJson,
   LottieAnimationData,
   parseHeroAnimationManifest,
+  parseHeroTvClipsManifest,
+  TvClipEntry,
 } from '../shared/heroAnimations';
+import { prefersReducedMotion } from '../shared/motion';
 
 const animationCache = new Map<HeroAnimationSlotId, LottieAnimationData>();
+const tvClipCache = new Map<HeroAnimationSlotId, TvClipEntry>();
 const listeners = new Set<() => void>();
 let preloadStarted = false;
 let cachedLoadedIds: HeroAnimationSlotId[] = [];
+let cachedLoadedClipIds: HeroAnimationSlotId[] = [];
 
 function notifyListeners(): void {
   cachedLoadedIds = Array.from(animationCache.keys()).sort();
+  cachedLoadedClipIds = Array.from(tvClipCache.keys()).sort();
   for (const listener of listeners) {
     listener();
   }
@@ -27,7 +33,12 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function preloadHeroAnimations(): void {
-  if (preloadStarted || typeof window === 'undefined' || typeof fetch !== 'function') {
+  if (
+    preloadStarted ||
+    typeof window === 'undefined' ||
+    typeof fetch !== 'function' ||
+    prefersReducedMotion()
+  ) {
     return;
   }
   preloadStarted = true;
@@ -38,6 +49,16 @@ export function preloadHeroAnimations(): void {
       if (!manifestRes.ok) return;
 
       const rawManifest: unknown = await manifestRes.json();
+
+      const parsedClips = parseHeroTvClipsManifest(rawManifest);
+      const clipEntries = Object.entries(parsedClips) as Array<[HeroAnimationSlotId, TvClipEntry]>;
+      if (clipEntries.length > 0) {
+        for (const [slotId, entry] of clipEntries) {
+          tvClipCache.set(slotId, entry);
+        }
+        notifyListeners();
+      }
+
       const mapped = parseHeroAnimationManifest(rawManifest);
       const entries = Object.entries(mapped) as Array<[HeroAnimationSlotId, string]>;
       if (entries.length === 0) return;
@@ -70,6 +91,14 @@ export function getLoadedHeroAnimationIds(): HeroAnimationSlotId[] {
   return cachedLoadedIds;
 }
 
+export function getHeroTvClip(slotId: HeroAnimationSlotId): TvClipEntry | null {
+  return tvClipCache.get(slotId) ?? null;
+}
+
+export function getLoadedTvClipIds(): HeroAnimationSlotId[] {
+  return cachedLoadedClipIds;
+}
+
 export function useHeroAnimationData(slotId: HeroAnimationSlotId): LottieAnimationData | null {
   useEffect(() => {
     preloadHeroAnimations();
@@ -90,6 +119,30 @@ export function useLoadedHeroAnimationIds(): HeroAnimationSlotId[] {
   return useSyncExternalStore(
     subscribe,
     getLoadedHeroAnimationIds,
+    () => EMPTY_IDS
+  );
+}
+
+export function useHeroTvClip(slotId: HeroAnimationSlotId): TvClipEntry | null {
+  useEffect(() => {
+    preloadHeroAnimations();
+  }, []);
+
+  return useSyncExternalStore(
+    subscribe,
+    () => getHeroTvClip(slotId),
+    () => null
+  );
+}
+
+export function useLoadedTvClipIds(): HeroAnimationSlotId[] {
+  useEffect(() => {
+    preloadHeroAnimations();
+  }, []);
+
+  return useSyncExternalStore(
+    subscribe,
+    getLoadedTvClipIds,
     () => EMPTY_IDS
   );
 }

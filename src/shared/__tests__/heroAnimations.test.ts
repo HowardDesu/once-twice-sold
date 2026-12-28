@@ -5,8 +5,11 @@ import { describe, expect, it } from 'vitest';
 import {
   CORE_HERO_ANIMATION_SLOTS,
   HERO_ANIMATION_SLOTS,
+  is3DShowpieceSlot,
   isValidLottieJson,
   parseHeroAnimationManifest,
+  parseHeroTvClipsManifest,
+  shouldEnable3DShowpiece,
 } from '../heroAnimations';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../../public', import.meta.url));
@@ -158,12 +161,186 @@ describe('parseHeroAnimationManifest', () => {
   });
 });
 
+describe('is3DShowpieceSlot', () => {
+  it('returns true only for the 3 built-in WebGL 3D showpiece slots', () => {
+    expect(is3DShowpieceSlot('GAVEL_SLAM')).toBe(true);
+    expect(is3DShowpieceSlot('COIN_FOUNTAIN')).toBe(true);
+    expect(is3DShowpieceSlot('WINNER_TROPHY')).toBe(true);
+  });
+
+  it('returns false for non-3D slots', () => {
+    expect(is3DShowpieceSlot('BLIND_ENVELOPE')).toBe(false);
+    expect(is3DShowpieceSlot('GOING_ONCE')).toBe(false);
+    expect(is3DShowpieceSlot('GOING_TWICE')).toBe(false);
+  });
+});
+
+describe('shouldEnable3DShowpiece', () => {
+  it('always enables 3D in TV mode even on narrow viewports', () => {
+    expect(shouldEnable3DShowpiece('TV', 360)).toBe(true);
+    expect(shouldEnable3DShowpiece('TV', 0)).toBe(true);
+    expect(shouldEnable3DShowpiece('TV', Number.NaN)).toBe(true);
+    expect(shouldEnable3DShowpiece('TV', 1920)).toBe(true);
+  });
+
+  it('always disables 3D in CONTROLLER mode even on wide viewports', () => {
+    expect(shouldEnable3DShowpiece('CONTROLLER', 1920)).toBe(false);
+    expect(shouldEnable3DShowpiece('CONTROLLER', 1024)).toBe(false);
+    expect(shouldEnable3DShowpiece('CONTROLLER', 900)).toBe(false);
+    expect(shouldEnable3DShowpiece('CONTROLLER', 360)).toBe(false);
+  });
+
+  it('enables 3D in STANDARD mode only when finite viewportWidth >= 900', () => {
+    expect(shouldEnable3DShowpiece('STANDARD', 900)).toBe(true);
+    expect(shouldEnable3DShowpiece('STANDARD', 1280)).toBe(true);
+    expect(shouldEnable3DShowpiece('STANDARD', 899)).toBe(false);
+    expect(shouldEnable3DShowpiece('STANDARD', 360)).toBe(false);
+    expect(shouldEnable3DShowpiece('STANDARD', Number.NaN)).toBe(false);
+    expect(shouldEnable3DShowpiece('STANDARD', Number.POSITIVE_INFINITY)).toBe(false);
+  });
+});
+
+describe('parseHeroTvClipsManifest', () => {
+  it('parses valid object entries with webm, mov, mp4, and fallbackImage', () => {
+    const manifest = {
+      tvClips: {
+        GAVEL_SLAM: {
+          webm: ' /animations/gavel.webm?v=1 ',
+          mov: '/animations/gavel.mov#alpha',
+          mp4: 'https://cdn.example.com/clips/gavel.mp4',
+          fallbackImage: 'https://cdn.example.com/clips/gavel.webp',
+        },
+        WINNER_TROPHY: {
+          fallbackImage: '/animations/trophy.apng',
+        },
+        COIN_FOUNTAIN: {
+          webm: 'https://cdn.example.com/clips/coins.WEBM',
+          fallbackImage: '/animations/coins.png',
+        },
+        BLIND_ENVELOPE: {
+          fallbackImage: '/animations/envelope.gif',
+        },
+      },
+    };
+
+    expect(parseHeroTvClipsManifest(manifest)).toEqual({
+      GAVEL_SLAM: {
+        webm: '/animations/gavel.webm?v=1',
+        mov: '/animations/gavel.mov#alpha',
+        mp4: 'https://cdn.example.com/clips/gavel.mp4',
+        fallbackImage: 'https://cdn.example.com/clips/gavel.webp',
+      },
+      WINNER_TROPHY: {
+        fallbackImage: '/animations/trophy.apng',
+      },
+      COIN_FOUNTAIN: {
+        webm: 'https://cdn.example.com/clips/coins.WEBM',
+        fallbackImage: '/animations/coins.png',
+      },
+      BLIND_ENVELOPE: {
+        fallbackImage: '/animations/envelope.gif',
+      },
+    });
+  });
+
+  it('auto-classifies shorthand string URLs by extension', () => {
+    const manifest = {
+      tvClips: {
+        GAVEL_SLAM: ' /animations/gavel.webm ',
+        COIN_FOUNTAIN: '/animations/coins.mov',
+        WINNER_TROPHY: 'https://cdn.example.com/trophy.mp4?cache=2',
+        BLIND_ENVELOPE: '/animations/envelope.webp',
+        GOING_ONCE: 'https://cdn.example.com/once.apng',
+        GOING_TWICE: '/animations/twice.gif',
+      },
+    };
+
+    expect(parseHeroTvClipsManifest(manifest)).toEqual({
+      GAVEL_SLAM: { webm: '/animations/gavel.webm' },
+      COIN_FOUNTAIN: { mov: '/animations/coins.mov' },
+      WINNER_TROPHY: { mp4: 'https://cdn.example.com/trophy.mp4?cache=2' },
+      BLIND_ENVELOPE: { fallbackImage: '/animations/envelope.webp' },
+      GOING_ONCE: { fallbackImage: 'https://cdn.example.com/once.apng' },
+      GOING_TWICE: { fallbackImage: '/animations/twice.gif' },
+    });
+  });
+
+  it('rejects unknown slots, unsafe schemes, traversal, protocol-relative, wrong extensions, and empty objects', () => {
+    const manifest = {
+      tvClips: {
+        UNKNOWN_SLOT: '/animations/unknown.webm',
+        GAVEL_SLAM: 'javascript:alert(1)',
+        COIN_FOUNTAIN: 'data:video/webm;base64,AAAA',
+        WINNER_TROPHY: 'http://cdn.example.com/trophy.webm',
+        BLIND_ENVELOPE: '/animations/../secret.webm',
+        GOING_ONCE: '//cdn.example.com/once.webm',
+        GOING_TWICE: '/animations/twice.json',
+      },
+    };
+    expect(parseHeroTvClipsManifest(manifest)).toEqual({});
+
+    expect(
+      parseHeroTvClipsManifest({
+        tvClips: {
+          GAVEL_SLAM: {},
+          COIN_FOUNTAIN: {
+            webm: '/animations/coins.mp4',
+            mov: 'http://cdn.example.com/coins.mov',
+            mp4: '/sfx/coins.mp4',
+            fallbackImage: '/animations/coins.svg',
+          },
+          WINNER_TROPHY: {
+            webm: 'https://cdn.example.com/a/../trophy.webm',
+            fallbackImage: 'data:image/png;base64,AAAA',
+          },
+          BLIND_ENVELOPE: '/animations/envelope.jpg',
+          GOING_ONCE: 123,
+          GOING_TWICE: [],
+        },
+      })
+    ).toEqual({});
+
+    // Valid sibling fields survive while invalid fields on the same entry are dropped
+    expect(
+      parseHeroTvClipsManifest({
+        tvClips: {
+          GAVEL_SLAM: {
+            webm: '/animations/gavel.webm',
+            mov: 'javascript:alert(1)',
+            mp4: '/animations/wrong.webm',
+          },
+        },
+      })
+    ).toEqual({
+      GAVEL_SLAM: { webm: '/animations/gavel.webm' },
+    });
+  });
+
+  it('returns an empty object for malformed payloads', () => {
+    expect(parseHeroTvClipsManifest(null)).toEqual({});
+    expect(parseHeroTvClipsManifest(undefined)).toEqual({});
+    expect(parseHeroTvClipsManifest('manifest')).toEqual({});
+    expect(parseHeroTvClipsManifest(123)).toEqual({});
+    expect(parseHeroTvClipsManifest([])).toEqual({});
+    expect(parseHeroTvClipsManifest({})).toEqual({});
+    expect(parseHeroTvClipsManifest({ tvClips: null })).toEqual({});
+    expect(parseHeroTvClipsManifest({ tvClips: [] })).toEqual({});
+    expect(parseHeroTvClipsManifest({ tvClips: 'bad' })).toEqual({});
+  });
+});
+
 describe('bundled public/animations assets', () => {
-  it('maps all CORE_HERO_ANIMATION_SLOTS to existing, valid Lottie JSON files', () => {
+  it('maps all CORE_HERO_ANIMATION_SLOTS to existing, valid Lottie JSON files and parses tvClips cleanly', () => {
     expect(fs.existsSync(MANIFEST_PATH), `missing manifest at ${MANIFEST_PATH}`).toBe(true);
 
-    const rawManifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')) as unknown;
+    const rawManifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8')) as Record<
+      string,
+      unknown
+    >;
     const manifest = parseHeroAnimationManifest(rawManifest);
+    expect(rawManifest).toHaveProperty('tvClips');
+    const tvClips = parseHeroTvClipsManifest(rawManifest);
+    expect(tvClips).toEqual({});
 
     for (const slot of CORE_HERO_ANIMATION_SLOTS) {
       expect(manifest[slot], `core slot ${slot} missing from manifest`).toBeDefined();
