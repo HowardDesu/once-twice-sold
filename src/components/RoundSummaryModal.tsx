@@ -1,6 +1,6 @@
 import React from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { useI18n } from '../i18n/I18nContext';
-import { ARTISTS, ARTIST_MAP } from '../shared/constants';
 import { computeGameAwards, formatShareableRecap } from '../shared/gameAwards';
 import { SanitizedGameState } from '../shared/types';
 import { PaintingCard } from './PaintingCard';
@@ -26,6 +26,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   onResetToLobby,
 }) => {
   const { locale, t } = useI18n();
+  const { artists, artistMap } = useArtists();
   const [copiedRecap, setCopiedRecap] = React.useState(false);
   const copyTimerRef = React.useRef<number | null>(null);
 
@@ -110,7 +111,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 <span className="badge">{t('summary.noArtistsRanked')}</span>
               ) : (
                 summary.rankings.map((artistId, idx) => {
-                  const artist = ARTIST_MAP[artistId];
+                  const artist = artistMap[artistId];
                   const tileVal = summary.roundTileValues[artistId];
                   return (
                     <span
@@ -168,7 +169,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {ARTISTS.map((a) => {
+                {artists.map((a) => {
                   const tile = summary.roundTileValues[a.id];
                   const payout = summary.payoutPerCard[a.id];
                   return (
@@ -201,7 +202,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               <thead>
                 <tr>
                   <th>{t('summary.colCollector')}</th>
-                  {ARTISTS.map((a) => (
+                  {artists.map((a) => (
                     <th key={a.id}>{a.shortName}</th>
                   ))}
                   <th>{t('summary.colReceived')}</th>
@@ -219,7 +220,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                           pp.playerName
                         )}
                       </td>
-                      {ARTISTS.map((a) => (
+                      {artists.map((a) => (
                         <td key={a.id}>{pp.paintingsByArtist[a.id] || '—'}</td>
                       ))}
                       <td style={{ fontWeight: 800 }}>+${pp.earned}</td>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { groupArtByArtist, parseArtPackJson, serializeArtPack } from '../shared/artPackIO';
-import { ART_PACKS, ARTISTS, ARTIST_MAP } from '../shared/constants';
+import { ART_PACKS } from '../shared/constants';
 import { buildRoomJoinUrl } from '../shared/roomCode';
 import { ArtistId, ArtPackId, GameConfig, RoomMeta } from '../shared/types';
 import { resizeImageToDataUrl } from '../hooks/imageResize';
@@ -49,6 +50,7 @@ interface LobbyViewProps {
   onReindexPlayers: () => void;
   onUploadArt: (artistId: ArtistId | undefined, images: Array<{ id: string; title: string; dataUrl: string }>) => void;
   onClearArt: () => void;
+  onReloadEasterEggArt?: () => void;
   onStartGame: () => void;
 }
 
@@ -81,9 +83,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   onReindexPlayers,
   onUploadArt,
   onClearArt,
+  onReloadEasterEggArt,
   onStartGame,
 }) => {
   const { locale, t } = useI18n();
+  const { artists, artistMap } = useArtists();
   const themeMeta = getUiThemeMeta(theme);
   const { name: nameInput, setName: setNameInput, saveName } = useStoredName();
   const [pinOpen, setPinOpen] = useState(false);
@@ -292,10 +296,45 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
 
         <div className="lobby-strip" aria-hidden="true">
-          {ARTISTS.map((a) => (
+          {artists.map((a) => (
             <div key={a.id} className="lobby-strip-swatch" style={{ background: a.accentColor }} title={a.name} />
           ))}
         </div>
+
+        {room.easterEgg?.active && (
+          <div className="easter-egg-banner" role="status">
+            <div className="easter-egg-banner-main">
+              <span className="badge badge-accent">{room.easterEgg.badge}</span>
+              <span className="easter-egg-banner-label">{room.easterEgg.label}</span>
+            </div>
+            <div className="easter-egg-banner-actions">
+              {room.easterEgg.photoPackStatus === 'LOADING' && (
+                <span className="badge">{t('easterEgg.photosLoading')}</span>
+              )}
+              {room.easterEgg.photoPackStatus === 'LOADED' && (
+                <span className="badge badge-ink">
+                  {t('easterEgg.photosLoaded', { count: room.easterEgg.photoPackCount ?? 0 })}
+                </span>
+              )}
+              {room.easterEgg.photoPackStatus === 'ERROR' && (
+                <span className="badge badge-alert">{t('easterEgg.photosError')}</span>
+              )}
+              {isHost && room.easterEgg.hasPhotoPackUrl && onReloadEasterEggArt && (
+                <button
+                  type="button"
+                  className="btn-sm"
+                  disabled={room.easterEgg.photoPackStatus === 'LOADING'}
+                  onClick={() => {
+                    unlockAudio();
+                    onReloadEasterEggArt();
+                  }}
+                >
+                  {t('easterEgg.reloadPhotos')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {transport === 'ONLINE' && roomCode && (
           <div className="room-code-banner">
@@ -828,7 +867,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   <label className="field-label">{t('lobby.assignUploadsTo')}</label>
                   <select value={artArtist} onChange={(e) => setArtArtist(e.target.value)}>
                     <option value="ALL">{t('lobby.allArtistsAuto')}</option>
-                    {ARTISTS.map((a) => (
+                    {artists.map((a) => (
                       <option key={a.id} value={a.id}>
                         {t('lobby.artistCardsOption', { name: a.name, count: a.baseCount })}
                       </option>
@@ -853,7 +892,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               {room.customArt.length > 0 && (
                 <div className="art-thumb-strip">
                   {room.customArt.map((img) => (
-                    <div key={img.id} title={`${img.title}${img.artistId ? ` (${ARTIST_MAP[img.artistId].name})` : ''}`}>
+                    <div key={img.id} title={`${img.title}${img.artistId ? ` (${artistMap[img.artistId].name})` : ''}`}>
                       <img src={img.dataUrl} alt={img.title} className="art-thumb" />
                     </div>
                   ))}

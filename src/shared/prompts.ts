@@ -1,5 +1,5 @@
 import { getLocalizedAuctionInfo, LocaleId, t } from '../i18n';
-import { ARTIST_MAP } from './constants';
+import { resolveArtist } from './artists';
 import { RoomMeta, SanitizedGameState, SanitizedPlayerState } from './types';
 
 export type PromptStage =
@@ -245,7 +245,7 @@ export function deriveActionPrompt(
       const initiator = auction
         ? state.players.find((p) => p.id === auction.initiatorId)
         : undefined;
-      const artist = auction ? ARTIST_MAP[auction.firstCard.artist] : undefined;
+      const artist = auction ? resolveArtist(auction.firstCard.artist, state.artistOverrides) : undefined;
       const artistName = artist?.name ?? t(locale, 'prompt.defaultArtist');
       const canViewerAct = Boolean(viewerPlayerId && actor && viewerPlayerId === actor.id);
       const actorTag = actor ? formatPlayerTag(actor) : null;
@@ -290,7 +290,7 @@ export function deriveActionPrompt(
         : [];
       const pendingSorted = sortPlayersAlphabetically(pending);
       const nextPickPlayer = getNextClockwisePlayer(state.players, auction?.auctioneerId, true);
-      const artist = auction ? ARTIST_MAP[auction.lotCards[0].artist] : undefined;
+      const artist = auction ? resolveArtist(auction.lotCards[0].artist, state.artistOverrides) : undefined;
       const isDouble = Boolean(auction && auction.lotCards.length > 1);
       const isLeader = Boolean(viewerPlayerId && auction && viewerPlayerId === auction.highestBidderId);
       const hasPassed = Boolean(
@@ -350,7 +350,7 @@ export function deriveActionPrompt(
         ? state.players.find((p) => p.id === auction.turnQueue[auction.queueIndex])
         : undefined;
       const nextPickPlayer = getNextClockwisePlayer(state.players, auction?.auctioneerId, true);
-      const artist = auction ? ARTIST_MAP[auction.lotCards[0].artist] : undefined;
+      const artist = auction ? resolveArtist(auction.lotCards[0].artist, state.artistOverrides) : undefined;
       const isDouble = Boolean(auction && auction.lotCards.length > 1);
       const canViewerAct = Boolean(viewerPlayerId && actor && viewerPlayerId === actor.id);
       const actorTag = actor ? formatPlayerTag(actor) : null;
@@ -391,7 +391,7 @@ export function deriveActionPrompt(
     case 'AUCTION_HIDDEN': {
       const auction = state.auction?.kind === 'HIDDEN' ? state.auction : null;
       const nextPickPlayer = getNextClockwisePlayer(state.players, auction?.auctioneerId, true);
-      const artist = auction ? ARTIST_MAP[auction.lotCards[0].artist] : undefined;
+      const artist = auction ? resolveArtist(auction.lotCards[0].artist, state.artistOverrides) : undefined;
       const isDouble = Boolean(auction && auction.lotCards.length > 1);
       const hiddenInfo = getLocalizedAuctionInfo('HIDDEN', locale);
 
@@ -490,7 +490,7 @@ export function deriveActionPrompt(
 
     case 'AUCTION_FIXED_PRICE': {
       const auction = state.auction?.kind === 'FIXED_PRICE' ? state.auction : null;
-      const artist = auction ? ARTIST_MAP[auction.lotCards[0].artist] : undefined;
+      const artist = auction ? resolveArtist(auction.lotCards[0].artist, state.artistOverrides) : undefined;
       const isDouble = Boolean(auction && auction.lotCards.length > 1);
       const fixedInfo = getLocalizedAuctionInfo('FIXED_PRICE', locale);
       const loudStyleLabel = isDouble ? `${doublePrefix}${fixedInfo.loudTitle}` : fixedInfo.loudTitle;

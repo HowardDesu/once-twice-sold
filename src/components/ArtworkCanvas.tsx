@@ -1,5 +1,5 @@
 import React from 'react';
-import { ARTIST_MAP } from '../shared/constants';
+import { useArtists } from '../context/ArtistContext';
 import { Card } from '../shared/types';
 
 interface ArtworkCanvasProps {
@@ -11,7 +11,8 @@ interface ArtworkCanvasProps {
  * geometric Bauhaus/Rothko-style placeholder framed like a cozy tabletop card.
  */
 export const ArtworkCanvas: React.FC<ArtworkCanvasProps> = ({ card }) => {
-  const artist = ARTIST_MAP[card.artist];
+  const { getArtist } = useArtists();
+  const artist = getArtist(card.artist);
 
   if (card.customImageUrl) {
     return (

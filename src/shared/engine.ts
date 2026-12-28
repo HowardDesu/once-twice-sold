@@ -1,6 +1,6 @@
+import { resolveArtist } from './artists';
 import {
   ARTIST_IDS,
-  ARTIST_MAP,
   ARTISTS,
   AUCTION_LABELS,
   DEAL_SCHEDULE,
@@ -15,6 +15,7 @@ import { getBeatDurationMs, getPhaseDurationMs, getTimerLabel } from './timers';
 import {
   ActiveTimer,
   ArtistId,
+  ArtistOverrides,
   AuctionResult,
   AuctionType,
   Card,
@@ -337,6 +338,7 @@ export interface StartGameOptions {
   players: Array<{ id: string; name: string; joinOrder?: number; isTestPlayer?: boolean; connected?: boolean }>;
   config: GameConfig;
   customArt?: CustomArtItem[];
+  artistOverrides?: ArtistOverrides;
   rng?: () => number;
   deckOverride?: Card[]; // useful for deterministic tests
   now?: number;
@@ -403,6 +405,7 @@ export function startNewGame(options: StartGameOptions): TransitionResult {
 
   const state: GameState = {
     config: normalizedConfig,
+    ...(options.artistOverrides ? { artistOverrides: structuredClone(options.artistOverrides) } : {}),
     phase: 'AWAITING_CARD_PLAY',
     round: 1,
     players,
@@ -587,7 +590,7 @@ function resolveEndOfRound(
   const rankingText =
     rankedArtists.length > 0
       ? rankedArtists
-          .map((id, i) => `${i + 1}. ${ARTIST_MAP[id].name} (+$${roundTileValues[id]} -> $${payoutPerCard[id]}/card)`)
+          .map((id, i) => `${i + 1}. ${resolveArtist(id, state.artistOverrides).name} (+$${roundTileValues[id]} -> $${payoutPerCard[id]}/card)`)
           .join(' | ')
       : 'No paintings sold.';
   appendLog(state, `Season ${state.round} ended! ${rankingText}`, 'ROUND');
@@ -657,7 +660,7 @@ function startAuctionForType(
   now: number
 ): void {
   const auctioneer = getPlayer(state, auctioneerId)!;
-  const artist = ARTIST_MAP[lotCards[0].artist];
+  const artist = resolveArtist(lotCards[0].artist, state.artistOverrides);
   const lotLabel = lotCards.length === 2
     ? `DOUBLE ${artist.name}`
     : artist.name;
@@ -749,7 +752,7 @@ function settleAuction(
   const winner = getPlayer(state, winnerId)!;
   const auctioneer = getPlayer(state, auctioneerId)!;
   const paidToBank = winnerId === auctioneerId;
-  const artist = ARTIST_MAP[lotCards[0].artist];
+  const artist = resolveArtist(lotCards[0].artist, state.artistOverrides);
 
   winner.roundPaintings.push(...lotCards);
   if (price > 0) {
@@ -951,7 +954,7 @@ export function applyGameAction(
 
       const [card] = player.hand.splice(cardIdx, 1);
       state.roundArtistCounts[card.artist] += 1;
-      const artist = ARTIST_MAP[card.artist];
+      const artist = resolveArtist(card.artist, state.artistOverrides);
       appendLog(
         state,
         `${tag(player)} plays ${artist.name} [${AUCTION_LABELS[card.auctionType].short}] (${state.roundArtistCounts[card.artist]}/${state.config.fifthCardLimit}).`,
@@ -1022,7 +1025,7 @@ export function applyGameAction(
       }
       const secondCard = player.hand[cardIdx];
       if (secondCard.artist !== state.auction.firstCard.artist) {
-        return { ok: false, error: `Second card must be ${ARTIST_MAP[state.auction.firstCard.artist].name}.` };
+        return { ok: false, error: `Second card must be ${resolveArtist(state.auction.firstCard.artist, state.artistOverrides).name}.` };
       }
       if (secondCard.auctionType === 'DOUBLE') {
         return { ok: false, error: 'Cannot pair a Double card with another Double card.' };
@@ -1032,7 +1035,7 @@ export function applyGameAction(
       const firstCard = state.auction.firstCard;
       state.roundArtistCounts[secondCard.artist] += 1;
 
-      const artist = ARTIST_MAP[secondCard.artist];
+      const artist = resolveArtist(secondCard.artist, state.artistOverrides);
       appendLog(
         state,
         `${tag(player)} pairs a 2nd ${artist.name} [${AUCTION_LABELS[secondCard.auctionType].short}] (${state.roundArtistCounts[secondCard.artist]}/${state.config.fifthCardLimit}) and takes over as Auctioneer!`,
@@ -1095,7 +1098,7 @@ export function applyGameAction(
       startTimer(state, 'CARD_SELECT', now);
       appendLog(
         state,
-        `${tag(player)} took back ${ARTIST_MAP[firstCard.artist].name} [2×] to reselect.`,
+        `${tag(player)} took back ${resolveArtist(firstCard.artist, state.artistOverrides).name} [2×] to reselect.`,
         'INFO'
       );
       return { ok: true, state };
@@ -1591,7 +1594,7 @@ function resolveHiddenBids(state: GameState, now: number, notePrefix?: string): 
         return p ? tag(p) : pid;
       })
       .join(' vs ');
-    const artist = ARTIST_MAP[state.auction.lotCards[0].artist];
+    const artist = resolveArtist(state.auction.lotCards[0].artist, state.artistOverrides);
     appendLog(
       state,
       `Tie at $${maxBid} between ${tiedTags}! Rebid starts at $${maxBid + 1}.`,
@@ -1945,6 +1948,7 @@ export function sanitizeStateForViewer(
 
   return {
     config: state.config,
+    ...(state.artistOverrides ? { artistOverrides: state.artistOverrides } : {}),
     phase: state.phase,
     round: state.round,
     players,

@@ -789,4 +789,8 @@ export const ZH_CN_DICT: TranslationDict = {
   'lobby.savePin': '保存 PIN',
   'lobby.clearPin': '清除',
   'tv.roomCodePrompt': '或输入房间码',
+  'easterEgg.photosLoading': '正在加载派对照片…',
+  'easterEgg.photosLoaded': '已加载 {count} 张派对照片',
+  'easterEgg.photosError': '派对照片加载失败',
+  'easterEgg.reloadPhotos': '重新加载照片',
 };

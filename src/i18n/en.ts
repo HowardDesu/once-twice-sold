@@ -787,6 +787,10 @@ export const EN_DICT = {
   'lobby.savePin': 'Save PIN',
   'lobby.clearPin': 'Clear',
   'tv.roomCodePrompt': 'OR ENTER CODE',
+  'easterEgg.photosLoading': 'Loading party photos…',
+  'easterEgg.photosLoaded': '{count} party photos loaded',
+  'easterEgg.photosError': 'Failed to load party photos',
+  'easterEgg.reloadPhotos': 'Reload Photos',
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;

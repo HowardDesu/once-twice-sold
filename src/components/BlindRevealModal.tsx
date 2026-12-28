@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { useI18n } from '../i18n/I18nContext';
-import { ARTIST_MAP } from '../shared/constants';
 import { buildAuctionResultKey } from '../shared/sfxCues';
 import { ArtistId, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
 import { PlayerCard } from './PlayerChip';
@@ -92,6 +92,7 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
   viewerPlayerId,
 }) => {
   const { t } = useI18n();
+  const { artistMap } = useArtists();
   const initializedRef = useRef(false);
   const lastRevealKeyRef = useRef<string | null>(null);
   const [activeReveal, setActiveReveal] = useState<RevealData | null>(null);
@@ -134,7 +135,7 @@ export const BlindRevealModal: React.FC<BlindRevealModalProps> = ({
 
   if (!activeReveal) return null;
 
-  const artist = ARTIST_MAP[activeReveal.artistId];
+  const artist = artistMap[activeReveal.artistId];
   const ordered = getClockwisePlayersFromLeft(state.players, activeReveal.auctioneerId);
   const lotLabel = activeReveal.lotCount > 1 ? `${activeReveal.lotCount}× ${artist.name}` : artist.name;
   const winner = activeReveal.winnerId

@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, TranslationKey } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import {
-  ARTISTS,
   DEAL_SCHEDULE,
   PLACE_VALUES,
 } from '../shared/constants';
@@ -40,6 +40,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
   videoUrl = GUIDE_VIDEO_URL,
 }) => {
   const { locale, t } = useI18n();
+  const { artists } = useArtists();
   const [tab, setTab] = useState<RulesTab>('TOUR');
   const [tourStep, setTourStep] = useState(0);
   const [demoStep, setDemoStep] = useState(0);
@@ -257,7 +258,7 @@ export const RulesGuideModal: React.FC<RulesGuideModalProps> = ({
               {t('rules.scoringArtistsIntro')}
             </p>
             <div className="rules-artist-rail">
-              {ARTISTS.map((a, idx) => (
+              {artists.map((a, idx) => (
                 <div
                   key={a.id}
                   className="rules-artist-chip"

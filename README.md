@@ -71,6 +71,34 @@ npx wrangler deploy
 ```
 Uses `wrangler.jsonc` and `cloudflare/worker.ts` to host both static assets (`./dist`) and isolated SQLite-backed Durable Object rooms routed by `/ws?room=XXXX` (including isolated Durable Object previews for pull requests via the `previews` block in `wrangler.jsonc`). When connected to GitHub via Cloudflare Workers Git integration, merges to `main` deploy automatically; set `HOST_PIN` under **Settings → Runtime variables and secrets** as an optional admin fallback PIN (default `1234`).
 
+### Optional Private Party Easter Egg (Cloudflare Secrets)
+You can optionally unlock a private custom theme, friend artist names, and private photo pack for rooms created or configured with a matching secret PIN. Public rooms with no PIN or any other PIN never receive any Easter Egg metadata, overrides, or hints.
+
+- `EASTER_EGG_PIN` *(required to enable)* — Secret room PIN (e.g., `my-party-pin`).
+- `EASTER_EGG_CONFIG` *(optional)* — JSON object customizing `label`, `badge`, and any of the 5 `artists` keyed by `lite_metal`, `yoko`, `christin_p`, `karl_gitter`, `krypto`:
+  ```json
+  {
+    "label": "Friday Party Edition",
+    "badge": "🎉 VIP",
+    "artists": {
+      "lite_metal": { "name": "Friend One", "shortName": "FR1", "accentColor": "#DC2626" },
+      "yoko": { "name": "Friend Two" },
+      "christin_p": { "name": "Friend Three" },
+      "karl_gitter": { "name": "Friend Four" },
+      "krypto": { "name": "Friend Five" }
+    }
+  }
+  ```
+- `EASTER_EGG_ART_PACK_URL` *(optional)* — Private Art Pack JSON URL (e.g., `https://your-private-bucket.example.com/party-pack.json`) supporting `data:image/` or `https://` items. Export a ready-to-host JSON file directly from the Lobby's **Export Pack** button.
+- `EASTER_EGG_ART_PACK_TOKEN` *(optional)* — Bearer token sent as `Authorization: Bearer <token>` when fetching the art pack URL.
+
+```bash
+npx wrangler secret put EASTER_EGG_PIN
+npx wrangler secret put EASTER_EGG_CONFIG
+npx wrangler secret put EASTER_EGG_ART_PACK_URL
+npx wrangler secret put EASTER_EGG_ART_PACK_TOKEN
+```
+
 ## Contributing / Development Workflow
 Changes follow a safe PR flow before going live:
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
+import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
-import { ARTIST_MAP } from '../shared/constants';
 import { ActionPrompt } from '../shared/prompts';
 import { SfxMode } from '../shared/sfxCues';
 import { GameAction, RoomMeta, SanitizedGameState, SanitizedPlayerState } from '../shared/types';
@@ -76,6 +76,7 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
   onAction,
 }) => {
   const { locale, t } = useI18n();
+  const { artistMap } = useArtists();
   const [marketOpen, setMarketOpen] = useState(false);
 
   const isShowingSaleResult = Boolean(
@@ -99,9 +100,9 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
 
   const activeArtist =
     state.auction && state.auction.kind !== 'DOUBLE_OFFER'
-      ? ARTIST_MAP[state.auction.lotCards[0].artist]
+      ? artistMap[state.auction.lotCards[0].artist]
       : state.auction?.kind === 'DOUBLE_OFFER'
-        ? ARTIST_MAP[state.auction.firstCard.artist]
+        ? artistMap[state.auction.firstCard.artist]
         : null;
 
   return (
