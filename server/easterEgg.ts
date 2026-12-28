@@ -13,7 +13,7 @@ export interface EasterEggServerConfig {
 }
 
 export type FetchEasterEggArtPackResult =
-  | { ok: true; items: CustomArtItem[]; packName: string }
+  | { ok: true; items: CustomArtItem[]; packName: string; skipped?: number }
   | { ok: false; error: string };
 
 const DEFAULT_LABEL = 'Party Edition';
@@ -133,7 +133,10 @@ export async function fetchEasterEggArtPack(
     }
 
     const text = await res.text();
-    const parsed = parseArtPackJson(text, { allowHttpsUrls: true });
+    const parsed = parseArtPackJson(text, {
+      allowHttpsUrls: true,
+      artistOverrides: config.artists,
+    });
     if (!parsed.ok) {
       return { ok: false, error: parsed.error };
     }
@@ -142,6 +145,7 @@ export async function fetchEasterEggArtPack(
       ok: true,
       items: parsed.items,
       packName: parsed.packName,
+      skipped: parsed.skipped,
     };
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {

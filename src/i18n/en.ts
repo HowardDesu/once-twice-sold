@@ -791,6 +791,18 @@ export const EN_DICT = {
   'easterEgg.photosLoaded': '{count} party photos loaded',
   'easterEgg.photosError': 'Failed to load party photos',
   'easterEgg.reloadPhotos': 'Reload Photos',
+  'easterEgg.artistsMatched': '✓ {matched}/{total} artists',
+  'easterEgg.artistsMatchedWarn': '⚠ {matched}/{total} artists',
+  'lobby.artDistributionSuffix': 'cards (Expansion uses 2× copies)',
+  'lobby.allArtPill': 'All ({count})',
+  'lobby.autoPoolCount': '{count} auto',
+  'lobby.clearArtistArt': 'Clear {name}',
+  'lobby.clearAllArt': 'Clear All',
+  'lobby.removeArtTitle': 'Remove photo',
+  'lobby.artAutoShort': 'AUTO',
+  'lobby.reassignArtAria': 'Assign artist for {title}',
+  'lobby.unassignedArtWarning': '{count} photo(s) are unassigned (AUTO) and will only fill artists with 0 dedicated photos.',
+  'lobby.noArtForArtist': 'No dedicated photos assigned to {name} yet.',
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;

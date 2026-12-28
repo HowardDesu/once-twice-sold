@@ -89,7 +89,17 @@ You can optionally unlock a private custom theme, friend artist names, and priva
     }
   }
   ```
-- `EASTER_EGG_ART_PACK_URL` *(optional)* — Private Art Pack JSON URL (e.g., `https://your-private-bucket.example.com/party-pack.json`) supporting `data:image/` or `https://` items. Export a ready-to-host JSON file directly from the Lobby's **Export Pack** button.
+- `EASTER_EGG_ART_PACK_URL` *(optional)* — Private Art Pack JSON URL (e.g., `https://your-private-bucket.example.com/party-pack.json`) supporting `data:image/` or `https://` items. Export a ready-to-host JSON file directly from the Lobby's **Export Pack** button, or group photos per secret artist by canonical ID (`lite_metal`..`krypto`) or configured artist name/unique shortName:
+  ```json
+  {
+    "version": 1,
+    "packName": "Friday Party Pack",
+    "artists": {
+      "lite_metal": [{ "id": "p1", "title": "Photo 1", "dataUrl": "https://example.com/1.jpg" }],
+      "Friend Two": ["https://example.com/2.jpg"]
+    }
+  }
+  ```
 - `EASTER_EGG_ART_PACK_TOKEN` *(optional)* — Bearer token sent as `Authorization: Bearer <token>` when fetching the art pack URL.
 
 ```bash

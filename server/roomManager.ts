@@ -1,5 +1,5 @@
 import { chooseBotAction, getPendingBotPlayerId } from '../src/shared/botAI';
-import { DEFAULT_CONFIG_FOR_MODE, getPlayerBounds } from '../src/shared/constants';
+import { ARTIST_IDS, DEFAULT_CONFIG_FOR_MODE, getPlayerBounds } from '../src/shared/constants';
 import {
   SanitizeOptions,
   advanceTimer,
@@ -739,6 +739,46 @@ export class RoomManager {
       }
       case 'HOST_CLEAR_ART': {
         if (!this.requireHost(session, socket)) return;
+        if (msg.artId) {
+          const before = this.customArt.length;
+          this.customArt = this.customArt.filter((a) => a.id !== msg.artId);
+          if (this.customArt.length !== before) {
+            this.artRevision += 1;
+            if (this.easterEggActive) {
+              this.easterEggPhotoCount = this.customArt.length;
+              if (this.customArt.length === 0) {
+                this.easterEggPhotoStatus = 'IDLE';
+              }
+            }
+            this.touchActivity();
+            this.send(socket, { type: 'INFO', message: 'Removed 1 artwork.' });
+            this.broadcast();
+            this.notifyStateChanged();
+          }
+          return;
+        }
+        if (msg.artistId && ARTIST_IDS.includes(msg.artistId)) {
+          const before = this.customArt.length;
+          this.customArt = this.customArt.filter((a) => a.artistId !== msg.artistId);
+          const removed = before - this.customArt.length;
+          if (removed > 0) {
+            this.artRevision += 1;
+            if (this.easterEggActive) {
+              this.easterEggPhotoCount = this.customArt.length;
+              if (this.customArt.length === 0) {
+                this.easterEggPhotoStatus = 'IDLE';
+              }
+            }
+            this.touchActivity();
+            this.send(socket, {
+              type: 'INFO',
+              message: `Cleared ${removed} artwork${removed === 1 ? '' : 's'} for selected artist.`,
+            });
+            this.broadcast();
+            this.notifyStateChanged();
+          }
+          return;
+        }
         this.customArt = [];
         this.artRevision += 1;
         this.easterEggFetchEpoch += 1;
@@ -746,6 +786,26 @@ export class RoomManager {
         this.easterEggPhotoCount = 0;
         this.touchActivity();
         this.send(socket, { type: 'INFO', message: 'Cleared custom artwork. Reverted to colored placeholders.' });
+        this.broadcast();
+        this.notifyStateChanged();
+        return;
+      }
+      case 'HOST_ASSIGN_ART': {
+        if (!this.requireHost(session, socket)) return;
+        if (msg.artistId !== undefined && !ARTIST_IDS.includes(msg.artistId)) {
+          this.send(socket, { type: 'ERROR', message: 'Invalid artist slot.' });
+          return;
+        }
+        const item = this.customArt.find((a) => a.id === msg.artId);
+        if (!item) return;
+        if (item.artistId === msg.artistId) return;
+        if (msg.artistId === undefined) {
+          delete item.artistId;
+        } else {
+          item.artistId = msg.artistId;
+        }
+        this.artRevision += 1;
+        this.touchActivity();
         this.broadcast();
         this.notifyStateChanged();
         return;
@@ -1093,7 +1153,13 @@ export class RoomManager {
           this.easterEggPhotoStatus = 'LOADED';
           this.easterEggPhotoCount = this.customArt.length;
           this.touchActivity();
-          this.broadcastInfo('Party photos loaded.');
+          if (res.skipped && res.skipped > 0) {
+            this.broadcastInfo(
+              `Party photos loaded (${this.customArt.length} ready, ${res.skipped} skipped).`
+            );
+          } else {
+            this.broadcastInfo('Party photos loaded.');
+          }
         } else {
           this.easterEggPhotoStatus = 'ERROR';
           this.broadcastInfo('Failed to load party photos.');

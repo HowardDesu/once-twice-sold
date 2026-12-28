@@ -1,5 +1,6 @@
-import { ARTIST_IDS } from './constants';
-import { ArtistId, CustomArtItem } from './types';
+import { resolveArtists } from './artists';
+import { ARTIST_IDS, ARTISTS } from './constants';
+import { ArtistId, ArtistOverrides, CustomArtItem } from './types';
 
 export const MAX_ART_PACK_ITEMS = 70;
 export const MAX_ART_DATA_URL_LENGTH = 350_000;
@@ -7,6 +8,37 @@ export const MAX_ART_HTTPS_URL_LENGTH = 2048;
 
 export interface ParseArtPackOptions {
   allowHttpsUrls?: boolean;
+  artistOverrides?: ArtistOverrides;
+}
+
+export function resolveArtistIdFromKey(
+  rawKey: unknown,
+  artistOverrides?: ArtistOverrides
+): ArtistId | null {
+  if (typeof rawKey !== 'string') return null;
+  const norm = rawKey.trim().toLowerCase();
+  if (!norm) return null;
+
+  const exactId = ARTIST_IDS.find((id) => id === norm);
+  if (exactId) return exactId;
+
+  const resolved = resolveArtists(artistOverrides);
+  const resolvedNameMatches = resolved.filter((a) => a.name.trim().toLowerCase() === norm);
+  if (resolvedNameMatches.length === 1) return resolvedNameMatches[0].id;
+  if (resolvedNameMatches.length > 1) return null;
+
+  const resolvedShortMatches = resolved.filter((a) => a.shortName.trim().toLowerCase() === norm);
+  if (resolvedShortMatches.length === 1) return resolvedShortMatches[0].id;
+  if (resolvedShortMatches.length > 1) return null;
+
+  const defaultNameMatches = ARTISTS.filter((a) => a.name.trim().toLowerCase() === norm);
+  if (defaultNameMatches.length === 1) return defaultNameMatches[0].id;
+  if (defaultNameMatches.length > 1) return null;
+
+  const defaultShortMatches = ARTISTS.filter((a) => a.shortName.trim().toLowerCase() === norm);
+  if (defaultShortMatches.length === 1) return defaultShortMatches[0].id;
+
+  return null;
 }
 
 function isValidArtImageUrl(value: unknown, allowHttpsUrls: boolean): value is string {
@@ -50,10 +82,6 @@ const DEFAULT_PACK_NAME = 'Custom Gallery Pack';
 const DEFAULT_TITLE = 'Custom Piece';
 const MAX_TITLE_LENGTH = 48;
 
-function isValidArtistId(value: unknown): value is ArtistId {
-  return typeof value === 'string' && ARTIST_IDS.includes(value as ArtistId);
-}
-
 function cleanTitle(value: unknown): string {
   if (typeof value === 'string') {
     const trimmed = value.trim();
@@ -72,21 +100,47 @@ function fallbackId(index: number): string {
 function cleanItem(
   raw: unknown,
   index: number,
-  allowHttpsUrls = false
+  options: ParseArtPackOptions = {},
+  forcedArtistId?: ArtistId
 ): CustomArtItem | null {
+  const allowHttpsUrls = Boolean(options.allowHttpsUrls);
+  const artistOverrides = options.artistOverrides;
+
+  if (typeof raw === 'string') {
+    if (!forcedArtistId || !isValidArtImageUrl(raw, allowHttpsUrls)) {
+      return null;
+    }
+    return {
+      id: fallbackId(index),
+      title: DEFAULT_TITLE,
+      dataUrl: raw,
+      artistId: forcedArtistId,
+    };
+  }
+
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return null;
   }
 
   const record = raw as Record<string, unknown>;
-  const dataUrl = record.dataUrl;
+  const dataUrl = record.dataUrl !== undefined ? record.dataUrl : record.url;
   if (!isValidArtImageUrl(dataUrl, allowHttpsUrls)) {
     return null;
   }
 
-  const rawArtistId = record.artistId;
-  if (rawArtistId !== undefined && !isValidArtistId(rawArtistId)) {
-    return null;
+  let resolvedArtistId: ArtistId | undefined;
+  if (forcedArtistId !== undefined) {
+    resolvedArtistId = forcedArtistId;
+  } else {
+    const hasArtistField = 'artistId' in record || 'artist' in record;
+    const rawArtist = record.artistId !== undefined ? record.artistId : record.artist;
+    if (hasArtistField && rawArtist !== undefined) {
+      const matched = resolveArtistIdFromKey(rawArtist, artistOverrides);
+      if (!matched) {
+        return null;
+      }
+      resolvedArtistId = matched;
+    }
   }
 
   const id =
@@ -101,8 +155,8 @@ function cleanItem(
     title,
     dataUrl,
   };
-  if (rawArtistId !== undefined) {
-    item.artistId = rawArtistId;
+  if (resolvedArtistId !== undefined) {
+    item.artistId = resolvedArtistId;
   }
   return item;
 }
@@ -131,11 +185,15 @@ export function serializeArtPack(
   return JSON.stringify(payload, null, 2);
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+
 export function parseArtPackJson(
   raw: string,
   options?: ParseArtPackOptions
 ): ParseArtPackResult {
-  const allowHttpsUrls = Boolean(options?.allowHttpsUrls);
+  const parseOpts: ParseArtPackOptions = options ?? {};
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -143,16 +201,23 @@ export function parseArtPackJson(
     return { ok: false, error: 'Invalid JSON file.' };
   }
 
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+  if (!isPlainObject(parsed)) {
     return { ok: false, error: 'Invalid art pack format.' };
   }
 
-  const record = parsed as Record<string, unknown>;
+  const record = parsed;
   if (record.version !== 1) {
     return { ok: false, error: 'Unsupported art pack version (expected version 1).' };
   }
 
-  if (!Array.isArray(record.items)) {
+  const grouped = isPlainObject(record.artists)
+    ? record.artists
+    : isPlainObject(record.byArtist)
+      ? record.byArtist
+      : null;
+  const hasItemsArray = Array.isArray(record.items);
+
+  if (!grouped && !hasItemsArray) {
     return { ok: false, error: 'Art pack file is missing an items list.' };
   }
 
@@ -163,20 +228,53 @@ export function parseArtPackJson(
 
   const items: CustomArtItem[] = [];
   let skipped = 0;
+  let globalIndex = 0;
 
-  for (let i = 0; i < record.items.length; i += 1) {
-    if (items.length >= MAX_ART_PACK_ITEMS) {
-      skipped += 1;
-      continue;
+  if (grouped) {
+    for (const [key, entries] of Object.entries(grouped)) {
+      if (!Array.isArray(entries)) {
+        skipped += 1;
+        continue;
+      }
+      const resolvedId = resolveArtistIdFromKey(key, parseOpts.artistOverrides);
+      if (!resolvedId) {
+        skipped += entries.length;
+        globalIndex += entries.length;
+        continue;
+      }
+      for (let i = 0; i < entries.length; i += 1) {
+        const idx = globalIndex++;
+        if (items.length >= MAX_ART_PACK_ITEMS) {
+          skipped += 1;
+          continue;
+        }
+        const cleaned = cleanItem(entries[i], idx, parseOpts, resolvedId);
+        if (!cleaned) {
+          skipped += 1;
+          continue;
+        }
+        items.push(cleaned);
+      }
     }
+  }
 
-    const cleaned = cleanItem(record.items[i], i, allowHttpsUrls);
-    if (!cleaned) {
-      skipped += 1;
-      continue;
+  if (hasItemsArray) {
+    const rawItems = record.items as unknown[];
+    for (let i = 0; i < rawItems.length; i += 1) {
+      const idx = globalIndex++;
+      if (items.length >= MAX_ART_PACK_ITEMS) {
+        skipped += 1;
+        continue;
+      }
+
+      const cleaned = cleanItem(rawItems[i], idx, parseOpts);
+      if (!cleaned) {
+        skipped += 1;
+        continue;
+      }
+
+      items.push(cleaned);
     }
-
-    items.push(cleaned);
   }
 
   if (items.length === 0) {

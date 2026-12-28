@@ -274,6 +274,45 @@ describe('fetchEasterEggArtPack', () => {
       expect(netRes.error).not.toContain(baseConfig.pin);
     }
   });
+
+  it('resolves grouped and item-level secret artist names using config.artists and reports skipped count', async () => {
+    const cfg: EasterEggServerConfig = {
+      ...baseConfig,
+      artists: {
+        lite_metal: { name: 'Friend One', shortName: 'FR1' },
+        yoko: { name: 'Friend Two', shortName: 'FR2' },
+      },
+    };
+    const payload = JSON.stringify({
+      version: 1,
+      packName: 'Secret Crew Pack',
+      artists: {
+        'Friend One': [
+          { id: 'f1-1', title: 'Pic 1', dataUrl: 'https://your-private-bucket.example.com/1.jpg' },
+        ],
+        FR2: ['https://your-private-bucket.example.com/2.jpg'],
+        UnknownPerson: ['https://your-private-bucket.example.com/skip.jpg'],
+      },
+      items: [
+        {
+          id: 'f1-2',
+          title: 'Pic 3',
+          artist: 'Friend One',
+          dataUrl: 'data:image/png;base64,AAAA',
+        },
+      ],
+    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(payload, { status: 200 }));
+
+    const res = await fetchEasterEggArtPack(cfg, fetchMock);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.skipped).toBe(1);
+      expect(res.items.map((i) => i.artistId)).toEqual(['lite_metal', 'yoko', 'lite_metal']);
+    }
+  });
 });
 
 describe('artist override helpers', () => {

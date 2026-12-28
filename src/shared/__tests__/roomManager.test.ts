@@ -1255,4 +1255,64 @@ describe('RoomManager Secret PIN Easter Egg', () => {
 
     room.dispose();
   });
+
+  it('supports HOST_ASSIGN_ART reassignment and scoped HOST_CLEAR_ART (by artistId, artId, and all)', () => {
+    const room = new RoomManager({
+      hostPin: '8888',
+      roomCode: 'ARTA',
+      autoClaimFirstHost: true,
+      externalScheduler: true,
+    });
+    const host = createMockSocket();
+    room.handleOpen(host.socket);
+    send(room, host.socket, { type: 'HELLO', claimCreatorHost: true });
+
+    const imgData = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+    send(room, host.socket, {
+      type: 'HOST_UPLOAD_ART',
+      images: [
+        { id: 'img-auto', title: 'Auto', dataUrl: imgData },
+        { id: 'img-v1', title: 'Vale 1', dataUrl: imgData },
+        { id: 'img-y1', title: 'Yoko 1', dataUrl: imgData },
+      ],
+    });
+    const revAfterUpload = host.lastOf('ROOM_UPDATE')!.room.artRevision!;
+
+    // Reassign img-auto -> lite_metal, img-v1 -> lite_metal, img-y1 -> yoko
+    send(room, host.socket, { type: 'HOST_ASSIGN_ART', artId: 'img-auto', artistId: 'lite_metal' });
+    send(room, host.socket, { type: 'HOST_ASSIGN_ART', artId: 'img-v1', artistId: 'lite_metal' });
+    send(room, host.socket, { type: 'HOST_ASSIGN_ART', artId: 'img-y1', artistId: 'yoko' });
+
+    const afterAssign = host.lastOf('ROOM_UPDATE')!;
+    expect(afterAssign.room.artRevision).toBe(revAfterUpload + 3);
+    expect(afterAssign.room.customArt.map((a) => [a.id, a.artistId])).toEqual([
+      ['img-auto', 'lite_metal'],
+      ['img-v1', 'lite_metal'],
+      ['img-y1', 'yoko'],
+    ]);
+
+    // Reassign img-auto -> krypto
+    send(room, host.socket, { type: 'HOST_ASSIGN_ART', artId: 'img-auto', artistId: 'krypto' });
+    expect(
+      host.lastOf('ROOM_UPDATE')!.room.customArt.find((a) => a.id === 'img-auto')?.artistId
+    ).toBe('krypto');
+
+    // Clear only lite_metal
+    send(room, host.socket, { type: 'HOST_CLEAR_ART', artistId: 'lite_metal' });
+    expect(host.lastOf('ROOM_UPDATE')!.room.customArt.map((a) => a.id)).toEqual([
+      'img-auto',
+      'img-y1',
+    ]);
+
+    // Remove single photo by artId
+    send(room, host.socket, { type: 'HOST_CLEAR_ART', artId: 'img-y1' });
+    expect(host.lastOf('ROOM_UPDATE')!.room.customArt.map((a) => a.id)).toEqual(['img-auto']);
+
+    // Clear all
+    send(room, host.socket, { type: 'HOST_CLEAR_ART' });
+    expect(host.lastOf('ROOM_UPDATE')!.room.customArt).toEqual([]);
+    expect(host.lastOf('ROOM_UPDATE')!.room.customArtCount).toBe(0);
+
+    room.dispose();
+  });
 });
