@@ -846,6 +846,11 @@ export const EN_DICT = {
   'tvShout.doubleTakeover': '2× TAKEOVER!',
   'tvShout.won': '🏆 WON ${amount}!',
   'tvShout.noSale': 'NO SALE',
+  'tvShout.centerPicking': '🎨 {name} picking…',
+  'tvShout.centerAwaitingBid': 'Open for bids!',
+  'tvShout.centerBlindCount': '🔒 {submitted}/{total} locked',
+  'tvShout.centerSettingPrice': 'Seller setting price…',
+  'tvShout.centerDoubleOffer': '2× Pair Offer',
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;

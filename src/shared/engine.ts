@@ -826,7 +826,7 @@ function settleAuction(
   }
 
   const bidsSuffix = hiddenBidsRevealed
-    ? ` [${state.players.map((p) => `${tag(p)}: $${hiddenBidsRevealed[p.id]}`).join(', ')}]`
+    ? ` [${sortPlayersByRevealedBid(state.players, hiddenBidsRevealed, auctioneerId, winnerId).map((p) => `${tag(p)}: $${hiddenBidsRevealed[p.id]}`).join(', ')}]`
     : '';
   const winnerBeat: Omit<GameAnnouncement, 'seq'> = {
     kind: 'BID_WINNER',

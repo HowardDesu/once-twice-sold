@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG_FOR_MODE } from '../constants';
-import { createLobbyState } from '../engine';
+import { applyGameAction, createLobbyState, startNewGame } from '../engine';
 import { deriveTvShoutEvents, extractTvShoutSnapshot } from '../tvShoutEvents';
-import { Card, SanitizedAuctionState, SanitizedGameState } from '../types';
+import { Card, GameState, SanitizedAuctionState, SanitizedGameState } from '../types';
 
 function makeCard(id: string, auctionType: Card['auctionType'] = 'OPEN'): Card {
   return {
@@ -544,6 +544,51 @@ describe('tvShoutEvents', () => {
       expect(
         deriveTvShoutEvents(snapOffer1, extractTvShoutSnapshot(sNoSale), sNoSale)
       ).toMatchObject([{ playerId: 'p1', kind: 'NO_SALE', tone: 'pass' }]);
+    });
+  });
+
+  describe('engine blind bid settlement announcement', () => {
+    it('sorts revealed bids descending in announcement.subtitle', () => {
+      const hiddenCard = makeCard('hidden-sort', 'HIDDEN');
+      const spareCard = makeCard('spare-open', 'OPEN');
+      const startRes = startNewGame({
+        players: [
+          { id: 'p1', name: 'Alice' },
+          { id: 'p2', name: 'Bob' },
+          { id: 'p3', name: 'Carol' },
+          { id: 'p4', name: 'Dave' },
+        ],
+        config: {
+          ...DEFAULT_CONFIG_FOR_MODE.STANDARD,
+          timersEnabled: false,
+          pauseOnAuctionResult: true,
+        },
+      });
+      if (!startRes.ok) throw new Error(startRes.error);
+
+      let state: GameState = startRes.state;
+      state.players[0].hand = [hiddenCard, spareCard];
+
+      const mustApply = (action: Parameters<typeof applyGameAction>[1]): GameState => {
+        const res = applyGameAction(state, action);
+        if (!res.ok) throw new Error(`Expected ok, got error: ${res.error}`);
+        return res.state;
+      };
+
+      state = mustApply({ type: 'PLAY_CARD', playerId: 'p1', cardId: hiddenCard.id });
+      state = mustApply({ type: 'HIDDEN_SUBMIT_BID', playerId: 'p1', amount: 10 });
+      state = mustApply({ type: 'HIDDEN_SUBMIT_BID', playerId: 'p2', amount: 40 });
+      state = mustApply({ type: 'HIDDEN_SUBMIT_BID', playerId: 'p3', amount: 5 });
+      state = mustApply({ type: 'HIDDEN_SUBMIT_BID', playerId: 'p4', amount: 25 });
+
+      const subtitle = state.announcement?.subtitle ?? '';
+      const listMatch = subtitle.match(/\s\[(\[\d+\].+)\]$/);
+      expect(listMatch, `expected bid list [...] in subtitle: ${subtitle}`).not.toBeNull();
+      const bidList = listMatch![1];
+      const amounts = Array.from(bidList.matchAll(/\$(\d+)/g)).map((m) => Number(m[1]));
+
+      expect(amounts).toEqual([40, 25, 10, 5]);
+      expect(bidList).toBe('[2] Bob: $40, [4] Dave: $25, [1] Alice: $10, [3] Carol: $5');
     });
   });
 });

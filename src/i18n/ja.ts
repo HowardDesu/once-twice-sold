@@ -848,4 +848,9 @@ export const JA_DICT: TranslationDict = {
   'tvShout.doubleTakeover': '2× 引き継ぎ！',
   'tvShout.won': '🏆 落札 ${amount}！',
   'tvShout.noSale': '流札',
+  'tvShout.centerPicking': '🎨 {name} が出品中…',
+  'tvShout.centerAwaitingBid': '入札受付中！',
+  'tvShout.centerBlindCount': '🔒 {submitted}/{total} 提出済',
+  'tvShout.centerSettingPrice': '出品者が価格設定中…',
+  'tvShout.centerDoubleOffer': 'ダブル出品の確認中',
 };
