@@ -117,6 +117,7 @@ export interface OpenAuctionState {
   highestBidderId: string | null;
   passedPlayerIds: string[];
   gavelStage?: 0 | 1 | 2;
+  gavelLockedUntil?: number;
 }
 
 export interface OnceAroundAuctionState {

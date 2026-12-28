@@ -2,6 +2,7 @@ import React from 'react';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, localizeSaleNote } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
+import { sortPlayersByRevealedBid } from '../shared/engine';
 import { SanitizedGameState } from '../shared/types';
 import { PlayerCard, PlayerSup } from './PlayerChip';
 
@@ -90,7 +91,12 @@ export const LastSaleCard: React.FC<LastSaleCardProps> = ({ state, viewerPlayerI
       {result.hiddenBidsRevealed && (
         <div className="last-sale-bids" aria-label={t('lastSale.bidsAria')}>
           <span className="last-sale-bids-label">{t('arena.bidsLabel')}</span>
-          {state.players.map((p) => {
+          {sortPlayersByRevealedBid(
+            state.players,
+            result.hiddenBidsRevealed,
+            result.auctioneerId,
+            result.winnerId
+          ).map((p) => {
             const bid = result.hiddenBidsRevealed?.[p.id] ?? 0;
             const won = p.id === result.winnerId;
             return (

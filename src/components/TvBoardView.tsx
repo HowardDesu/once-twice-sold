@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
+import { sortPlayersByRevealedBid } from '../shared/engine';
 import { SPRINGS, fireSaleConfetti } from '../shared/motion';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
 import { buildRoomJoinUrl } from '../shared/roomCode';
@@ -679,7 +680,12 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                       {result.hiddenBidsRevealed && (
                         <div className="last-sale-bids" style={{ marginTop: 8 }}>
                           <span className="last-sale-bids-label">{t('arena.bidsLabel')}</span>
-                          {state.players.map((p) => (
+                          {sortPlayersByRevealedBid(
+                            state.players,
+                            result.hiddenBidsRevealed,
+                            result.auctioneerId,
+                            result.winnerId
+                          ).map((p) => (
                             <PlayerCard
                               key={p.id}
                               joinOrder={p.joinOrder}
@@ -874,6 +880,45 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
                             <span className="muted">{t('tv.sellerLabel')}</span>
                             {renderSup(auction.auctioneerId)}
                           </div>
+                          {(() => {
+                            const stillIn = state.players.filter(
+                              (p) =>
+                                p.id !== auction.highestBidderId &&
+                                !auction.passedPlayerIds.includes(p.id)
+                            );
+                            const passedTotal = auction.highestBidderId
+                              ? state.players.length - 1
+                              : state.players.length;
+                            return (
+                              <>
+                                {stillIn.length > 0 && (
+                                  <div className="status-pills" style={{ marginTop: 8, alignItems: 'center' }}>
+                                    <span className="muted" style={{ fontSize: 12 }}>
+                                      {t('arena.waitingPassList')}
+                                    </span>
+                                    {stillIn.map((p) => (
+                                      <span key={p.id} className="badge badge-accent">
+                                        <PlayerSup joinOrder={p.joinOrder} name={p.name} />
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                                <div className="status-pills" style={{ marginTop: 6, alignItems: 'center' }}>
+                                  <span className="badge">
+                                    {t('arena.passedCount', {
+                                      count: auction.passedPlayerIds.length,
+                                      total: passedTotal,
+                                    })}
+                                  </span>
+                                  {auction.passedPlayerIds.map((pid) => (
+                                    <span key={pid} className="badge">
+                                      {renderSup(pid)} {t('arena.passTag')}
+                                    </span>
+                                  ))}
+                                </div>
+                              </>
+                            );
+                          })()}
                         </>
                       )}
 

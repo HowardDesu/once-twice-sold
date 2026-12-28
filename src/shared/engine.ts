@@ -47,6 +47,37 @@ export interface EngineError {
 
 export type TransitionResult = EngineResult | EngineError;
 
+export const OPEN_GAVEL_COOLDOWN_MS = 3000;
+
+/**
+ * Sorts players descending by revealed Blind Bid amount.
+ * Ties break by winnerId first (if provided), then Seller first, then clockwise left of Seller.
+ */
+export function sortPlayersByRevealedBid<T extends { id: string; seatIndex: number }>(
+  players: readonly T[],
+  bids: Record<string, number>,
+  auctioneerId: string,
+  winnerId?: string | null
+): T[] {
+  const seated = [...players].sort((a, b) => a.seatIndex - b.seatIndex);
+  const sellerIdx = seated.findIndex((p) => p.id === auctioneerId);
+  const priority = new Map<string, number>();
+  for (let i = 0; i < seated.length; i++) {
+    const order =
+      sellerIdx >= 0 ? (i - sellerIdx + seated.length) % seated.length : i;
+    priority.set(seated[i].id, order);
+  }
+  return [...players].sort((a, b) => {
+    const diff = (bids[b.id] ?? 0) - (bids[a.id] ?? 0);
+    if (diff !== 0) return diff;
+    if (winnerId) {
+      if (a.id === winnerId && b.id !== winnerId) return -1;
+      if (b.id === winnerId && a.id !== winnerId) return 1;
+    }
+    return (priority.get(a.id) ?? 0) - (priority.get(b.id) ?? 0);
+  });
+}
+
 function cloneState(state: GameState): GameState {
   return structuredClone(state);
 }
@@ -695,6 +726,8 @@ function startAuctionForType(
       currentBid: 0,
       highestBidderId: null,
       passedPlayerIds: [],
+      gavelStage: 0,
+      gavelLockedUntil: now + OPEN_GAVEL_COOLDOWN_MS,
     };
     appendLog(state, `Open Auction opened by ${tag(auctioneer)}: ${lotLabel}.`, 'PLAY');
   } else if (auctionType === 'ONCE_AROUND') {
@@ -1118,6 +1151,7 @@ export function applyGameAction(
       state.auction.highestBidderId = player.id;
       state.auction.passedPlayerIds = [];
       state.auction.gavelStage = 0;
+      state.auction.gavelLockedUntil = now + OPEN_GAVEL_COOLDOWN_MS;
       startTimer(state, 'OPEN_BID', now);
       appendLog(state, `${tag(player)} bids $${action.amount}.`, 'BID');
       return { ok: true, state };
@@ -1130,9 +1164,20 @@ export function applyGameAction(
       if (player.id !== state.auction.auctioneerId) {
         return { ok: false, error: 'Only the Auctioneer can call the gavel.' };
       }
+      if (
+        state.auction.gavelLockedUntil !== undefined &&
+        now < state.auction.gavelLockedUntil
+      ) {
+        const waitSec = Math.max(1, Math.ceil((state.auction.gavelLockedUntil - now) / 1000));
+        return {
+          ok: false,
+          error: `Wait ${waitSec}s before calling the gavel again.`,
+        };
+      }
       const stage = state.auction.gavelStage ?? 0;
       if (stage === 0) {
         state.auction.gavelStage = 1;
+        state.auction.gavelLockedUntil = now + OPEN_GAVEL_COOLDOWN_MS;
         startTimer(state, 'OPEN_BID', now);
         appendLog(
           state,
@@ -1143,6 +1188,7 @@ export function applyGameAction(
       }
       if (stage === 1) {
         state.auction.gavelStage = 2;
+        state.auction.gavelLockedUntil = now + OPEN_GAVEL_COOLDOWN_MS;
         startTimer(state, 'OPEN_BID', now);
         appendLog(
           state,

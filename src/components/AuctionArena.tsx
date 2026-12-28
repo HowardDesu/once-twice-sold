@@ -3,7 +3,7 @@ import { motion, useAnimationControls } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedAuctionInfo, localizeSaleNote } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
-import { canContinueAuctionResult } from '../shared/engine';
+import { canContinueAuctionResult, sortPlayersByRevealedBid } from '../shared/engine';
 import { SPRINGS, fireSaleConfetti } from '../shared/motion';
 import { ActionPrompt, sortPlayersAlphabetically } from '../shared/prompts';
 import { buildAuctionResultKey } from '../shared/sfxCues';
@@ -90,6 +90,7 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
   const [fixedInput, setFixedInput] = useState<string>('');
   const [hiddenInput, setHiddenInput] = useState<string>('');
   const [peekBlindBid, setPeekBlindBid] = useState(false);
+  const [gavelNowMs, setGavelNowMs] = useState<number>(() => Date.now());
   const [openHeatLevel, setOpenHeatLevel] = useState<0 | 1 | 2 | 3>(0);
   const [bidCallouts, setBidCallouts] = useState<BidCallout[]>([]);
   const easelPulseControls = useAnimationControls();
@@ -101,6 +102,24 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
   const calloutSeqRef = useRef<number>(0);
 
   const auction = state.auction;
+  const gavelLockedUntil =
+    auction?.kind === 'OPEN' ? auction.gavelLockedUntil : undefined;
+
+  useEffect(() => {
+    if (!gavelLockedUntil) return;
+    const tick = () => setGavelNowMs(Date.now());
+    tick();
+    if (gavelLockedUntil <= Date.now()) return;
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      setGavelNowMs(now);
+      if (now >= gavelLockedUntil) {
+        window.clearInterval(id);
+      }
+    }, 200);
+    return () => window.clearInterval(id);
+  }, [gavelLockedUntil]);
+
   const currentBid =
     auction && (auction.kind === 'OPEN' || auction.kind === 'ONCE_AROUND')
       ? auction.currentBid
@@ -417,7 +436,12 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
             {result.hiddenBidsRevealed && (
               <div className="last-sale-bids" aria-label={t('lastSale.bidsAria')}>
                 <span className="last-sale-bids-label">{t('arena.bidsLabel')}</span>
-                {state.players.map((p) => {
+                {sortPlayersByRevealedBid(
+                  state.players,
+                  result.hiddenBidsRevealed,
+                  result.auctioneerId,
+                  result.winnerId
+                ).map((p) => {
                   const bid = result.hiddenBidsRevealed?.[p.id] ?? 0;
                   const won = p.id === result.winnerId;
                   return (
@@ -710,6 +734,21 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
               );
               const canBidOpen = Boolean(activePlayer && !isAuctionBusy && !isLeader);
               const gavelStage = auction.gavelStage ?? 0;
+              const gavelWaitSec =
+                auction.gavelLockedUntil !== undefined
+                  ? Math.max(0, Math.ceil((auction.gavelLockedUntil - gavelNowMs) / 1000))
+                  : 0;
+              const stillInPlayers = state.players.filter(
+                (p) =>
+                  p.id !== auction.highestBidderId &&
+                  !auction.passedPlayerIds.includes(p.id)
+              );
+              const gavelBaseLabel =
+                gavelStage === 0
+                  ? t('arena.callGoingOnce')
+                  : gavelStage === 1
+                    ? t('arena.callGoingTwice')
+                    : t('arena.callSold');
 
               return (
                 <>
@@ -856,10 +895,12 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                       )}
 
                       {isAuctioneer && !isAuctionBusy && (
-                        <div className="flex-row" style={{ marginTop: 2 }}>
+                        <div className="flex-row" style={{ marginTop: 2, gap: 8, alignItems: 'center' }}>
                           <button
                             type="button"
                             className={`btn-sm ${gavelStage >= 2 ? 'btn-danger' : ''}`}
+                            disabled={gavelWaitSec > 0}
+                            title={t('arena.gavelCooldownHint')}
                             onClick={() =>
                               onAction({
                                 type: 'OPEN_CALL_GAVEL',
@@ -867,15 +908,28 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                               })
                             }
                           >
-                            {gavelStage === 0
-                              ? t('arena.callGoingOnce')
-                              : gavelStage === 1
-                                ? t('arena.callGoingTwice')
-                                : t('arena.callSold')}
+                            {gavelBaseLabel}
+                            {gavelWaitSec > 0 ? ` (${gavelWaitSec}s)` : ''}
                           </button>
+                          <span className="muted" style={{ fontSize: 10 }}>
+                            {t('arena.gavelCooldownHint')}
+                          </span>
                         </div>
                       )}
                     </>
+                  )}
+
+                  {stillInPlayers.length > 0 && (
+                    <div className="status-pills" style={{ alignItems: 'center', gap: 5 }}>
+                      <span className="muted" style={{ fontSize: 11 }}>
+                        {t('arena.waitingPassList')}
+                      </span>
+                      {stillInPlayers.map((p) => (
+                        <span key={p.id} className="badge badge-accent">
+                          <PlayerSup joinOrder={p.joinOrder} name={p.name} />
+                        </span>
+                      ))}
+                    </div>
                   )}
 
                   {auction.passedPlayerIds.length > 0 && (
@@ -1031,7 +1085,11 @@ export const AuctionArena: React.FC<AuctionArenaProps> = ({
                 </div>
                 {auction.revealedBids && (
                   <div className="status-pills">
-                    {sortPlayersAlphabetically(state.players).map((p) => {
+                    {sortPlayersByRevealedBid(
+                      state.players,
+                      auction.revealedBids,
+                      auction.auctioneerId
+                    ).map((p) => {
                       const inTie = rebid.tiedPlayerIds.includes(p.id);
                       return (
                         <span key={p.id} className={`badge ${inTie ? 'badge-ink' : ''}`}>

@@ -337,6 +337,8 @@ export const ZH_CN_DICT: TranslationDict = {
   'arena.callGoingTwice': '🔨 喊第二次',
   'arena.callSold': '🔨 成交！',
   'arena.passedList': '已跳过：',
+  'arena.waitingPassList': '等待加价/跳过：',
+  'arena.gavelCooldownHint': '每次落槌间隔 3 秒（有更高出价时重置）',
   'arena.passTag': '（跳过）',
   'arena.turnLabel': '当前：',
   'arena.bidAmountBtn': '出价 ${amount}',
@@ -382,6 +384,7 @@ export const ZH_CN_DICT: TranslationDict = {
   'blindReveal.sold': '成交！${amount}',
   'blindReveal.revealed': '已揭晓！',
   'blindReveal.clockwiseFromSeller': '卖家优先，否则左手顺时针',
+  'blindReveal.highestToLowest': '按出价从高到低排序',
   'blindReveal.overpaid': '比第二高价多出了 ${amount}！',
   'blindReveal.rebidStarts': '重拍从 ${amount} 起！',
 
