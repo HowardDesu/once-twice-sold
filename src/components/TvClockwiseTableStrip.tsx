@@ -1,10 +1,12 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useAnimationControls } from 'motion/react';
 import { useArtists } from '../context/ArtistContext';
-import { getLocalizedAuctionInfo } from '../i18n';
+import { useCountdown } from '../hooks/useCountdown';
+import { getLocalizedAuctionInfo, localizeAnnouncement } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
 import { sortPlayersByRevealedBid } from '../shared/engine';
 import { SPRINGS, prefersReducedMotion } from '../shared/motion';
+import { ActionPrompt } from '../shared/prompts';
 import { BubbleAlign, computeRoundTableSeats } from '../shared/roundTableLayout';
 import {
   TvShoutEvent,
@@ -20,7 +22,7 @@ import {
 } from '../shared/types';
 import { BeeMood, GeminiBeeAvatar } from './GeminiBeeAvatar';
 import { PaintingCard } from './PaintingCard';
-import { PlayerCard, PlayerSup } from './PlayerChip';
+import { PlayerCard, PlayerSup, RichPlayerText } from './PlayerChip';
 
 export interface TvBidCalloutItem {
   id: number;
@@ -29,6 +31,9 @@ export interface TvBidCalloutItem {
 
 export interface TvClockwiseTableStripProps {
   state: SanitizedGameState;
+  prompt?: ActionPrompt;
+  canSkipTimer?: boolean;
+  onSkipTimer?: () => void;
   isShowingSaleResult?: boolean;
   isHost?: boolean;
   onAction?: (action: GameAction) => void;
@@ -157,6 +162,9 @@ function deriveBeeMood(
 
 export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({
   state,
+  prompt,
+  canSkipTimer = false,
+  onSkipTimer,
   isShowingSaleResult,
   isHost = false,
   onAction,
@@ -169,6 +177,16 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({
   const reducedMotion = prefersReducedMotion();
   const rawMarkerId = useId();
   const arrowheadMarkerId = `tv-cw-arrowhead-${rawMarkerId.replace(/:/g, '')}`;
+
+  const isBeat = Boolean(state.activeTimer?.kind === 'BEAT' && state.announcement);
+  const localizedBeat =
+    isBeat && state.announcement ? localizeAnnouncement(state.announcement, locale) : null;
+  const showTimer = Boolean(
+    state.activeTimer &&
+      state.activeTimer.kind !== 'SEASON_SUMMARY' &&
+      !state.activeTimer.manualOnly
+  );
+  const countdown = useCountdown(showTimer ? state.activeTimer : null);
 
   const [activeShouts, setActiveShouts] = useState<Record<string, TvShoutEvent>>({});
   const prevSnapshotRef = useRef<TvShoutSnapshot | null>(null);
@@ -939,20 +957,106 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({
       .join(' ');
   };
 
+  const actionHeadline = prompt ? (localizedBeat ? localizedBeat.title : prompt.headline) : '';
+  const actionAccentColor = prompt
+    ? isBeat && state.announcement?.accentColor
+      ? state.announcement.accentColor
+      : prompt.accentColor
+    : undefined;
+  const actionBadgeClass = isBeat
+    ? 'prompt-status-badge badge badge-accent'
+    : prompt?.viewerBadge === 'HOST ACTION'
+      ? 'prompt-status-badge badge badge-accent'
+      : 'prompt-status-badge badge';
+  const actionStatusContent: React.ReactNode = !prompt
+    ? null
+    : isBeat && state.announcement && localizedBeat
+      ? state.announcement.kind === 'BID_WINNER'
+        ? localizedBeat.isNoSale
+          ? t('badge.noSale')
+          : t('badge.soldHammer')
+        : t('badge.seasonNum', { season: state.announcement.season })
+      : prompt.pendingActors.length === 1
+        ? (
+            <>
+              {t('badge.pending')}{' '}
+              <PlayerSup
+                joinOrder={prompt.pendingActors[0].joinOrder}
+                name={prompt.pendingActors[0].name}
+              />
+            </>
+          )
+        : t('badge.waiting');
+
   return (
     <section
       className="tv-table-strip tv-round-table-section"
       aria-label={t('tvShout.tableOrderTitle')}
     >
-      <div className="tv-table-strip-header">
-        <div className="tv-table-strip-title-row">
-          <span className="tv-table-strip-title">{t('tvShout.tableOrderTitle')}</span>
-          <span className="tv-table-strip-hint">{t('tvShout.clockwiseHint')}</span>
+      {prompt ? (
+        <div
+          className={[
+            'tv-table-action-bar',
+            isBeat ? 'is-beat' : '',
+            countdown?.urgent ? 'is-urgent' : '',
+            countdown?.paused ? 'is-paused' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          style={actionAccentColor ? { borderLeftColor: actionAccentColor } : undefined}
+          aria-live={isBeat ? 'assertive' : 'polite'}
+        >
+          <div className="tv-table-action-row">
+            <div className="tv-table-action-left">
+              <span className="tv-table-action-headline">
+                <RichPlayerText text={actionHeadline} players={state.players} />
+              </span>
+              <span className={actionBadgeClass}>{actionStatusContent}</span>
+            </div>
+            <div className="tv-table-action-right">
+              <span className="tv-table-seat-meta">
+                {seatedPlayers.length}P · {t('tvShout.clockwiseHint')}
+              </span>
+              {countdown && (
+                <span
+                  className={`tv-table-timer-pill ${countdown.urgent ? 'is-urgent' : ''} ${countdown.paused ? 'is-paused' : ''}`}
+                >
+                  {countdown.formatted}
+                  {countdown.paused ? t('app.pausedSuffix') : ''}
+                </span>
+              )}
+              {countdown && canSkipTimer && onSkipTimer && (
+                <button
+                  type="button"
+                  className="btn-sm timer-skip-btn"
+                  onClick={onSkipTimer}
+                  title={t('app.skipTimerTitle')}
+                >
+                  {t('app.skipTimer')}
+                </button>
+              )}
+            </div>
+          </div>
+          {countdown && (
+            <div className="tv-table-timer-track" aria-hidden="true">
+              <div
+                className={`tv-table-timer-fill ${countdown.urgent ? 'is-urgent' : ''} ${countdown.paused ? 'is-paused' : ''}`}
+                style={{ width: `${Math.max(0, Math.min(100, countdown.progress * 100))}%` }}
+              />
+            </div>
+          )}
         </div>
-        <span className="badge badge-ink tv-table-strip-count">
-          {seatedPlayers.length}P
-        </span>
-      </div>
+      ) : (
+        <div className="tv-table-strip-header">
+          <div className="tv-table-strip-title-row">
+            <span className="tv-table-strip-title">{t('tvShout.tableOrderTitle')}</span>
+            <span className="tv-table-strip-hint">{t('tvShout.clockwiseHint')}</span>
+          </div>
+          <span className="badge badge-ink tv-table-strip-count">
+            {seatedPlayers.length}P
+          </span>
+        </div>
+      )}
 
       {/* Desktop / TV Oval Round Table Arena */}
       <div className="tv-round-arena">

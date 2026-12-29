@@ -23,7 +23,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 14px 12px;
+  padding: 8px 12px 10px;
   border: var(--border-thin);
   border-radius: var(--radius-md);
   background: var(--surface);
@@ -173,13 +173,145 @@
   padding: 2px 9px;
 }
 
+/* Integrated TV Action + Timer Banner inside Round Table Card */
+.tv-table-action-bar {
+  display: flex;
+  flex-direction: column;
+  border: var(--border-soft);
+  border-left: 6px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  overflow: hidden;
+}
+
+.tv-table-action-bar.is-beat {
+  background: var(--surface-butter);
+}
+
+.tv-table-action-bar.is-urgent {
+  border-color: var(--accent-alert, #dc2626);
+}
+
+.tv-table-action-bar.is-paused {
+  border-left-color: var(--muted);
+}
+
+.tv-table-action-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  flex-wrap: wrap;
+}
+
+.tv-table-action-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.tv-table-action-headline {
+  font-family: var(--font-display);
+  font-size: clamp(15px, 1.7vw, 20px);
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.tv-table-action-right {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+
+.tv-table-seat-meta {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: var(--border-soft);
+  background: var(--surface);
+  white-space: nowrap;
+}
+
+.tv-table-timer-pill {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  white-space: nowrap;
+}
+
+.tv-table-timer-pill.is-urgent {
+  background: #dc2626;
+  color: #fff;
+  animation: tvTimerUrgentPulse 0.85s ease-in-out infinite;
+}
+
+.tv-table-timer-pill.is-paused {
+  opacity: 0.6;
+}
+
+.tv-table-timer-track {
+  width: 100%;
+  height: 7px;
+  background: var(--divider);
+  overflow: hidden;
+}
+
+.tv-table-timer-fill {
+  height: 100%;
+  background: var(--accent-teal, #0d9488);
+  transition: width 0.12s linear;
+}
+
+.tv-table-timer-fill.is-urgent {
+  background: #dc2626;
+  animation: tvTimerFillUrgentPulse 0.85s ease-in-out infinite;
+}
+
+.tv-table-timer-fill.is-paused {
+  background: var(--muted);
+}
+
+@keyframes tvTimerUrgentPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 0.88;
+  }
+}
+
+@keyframes tvTimerFillUrgentPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.68;
+  }
+}
+
 /* =====================================================================
    Desktop / TV Oval Round Table Arena
    ===================================================================== */
 .tv-round-arena {
   position: relative;
   width: 100%;
-  height: 516px;
+  height: 492px;
   margin-top: 12px;
   overflow: visible;
 }
@@ -1435,7 +1567,7 @@
 
 @media (max-width: 1120px) {
   .tv-round-arena {
-    height: 476px;
+    height: 468px;
   }
 
   .tv-round-table-felt {
@@ -1482,6 +1614,27 @@
 
   .tv-round-center-metric {
     font-size: 18px;
+  }
+}
+
+@media (max-height: 920px) and (min-width: 761px) {
+  .tv-round-table-section {
+    padding: 6px 10px 10px;
+    gap: 4px;
+  }
+
+  .tv-table-action-row {
+    padding: 4px 8px;
+  }
+
+  .tv-round-arena {
+    height: 468px;
+  }
+
+  .tv-round-center-stage {
+    padding: 7px 10px;
+    gap: 10px;
+    max-width: min(56%, 560px);
   }
 }
 
@@ -1576,7 +1729,10 @@
   .gemini-bee-avatar .bee-gavel.is-swinging,
   .gemini-bee-avatar .bee-sparkles,
   .tv-shout-bubble,
-  .tv-shout-bubble.is-highlight {
+  .tv-shout-bubble.is-highlight,
+  .tv-table-timer-pill.is-urgent,
+  .tv-table-timer-fill,
+  .tv-table-timer-fill.is-urgent {
     animation: none !important;
     transition: none !important;
   }

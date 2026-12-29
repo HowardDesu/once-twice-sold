@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { useArtists } from '../context/ArtistContext';
 import { getLocalizedSfxModeLabel, getLocalizedSfxModeTitle } from '../i18n';
 import { useI18n } from '../i18n/I18nContext';
+import { getCumulativeArtistValue } from '../shared/engine';
 import { fireSaleConfetti } from '../shared/motion';
 import { ActionPrompt } from '../shared/prompts';
 import { buildRoomJoinUrl } from '../shared/roomCode';
@@ -14,9 +15,7 @@ import { ViewMode } from '../shared/viewMode';
 import { unlockAudio } from '../hooks/useChime';
 import { TransportMode } from '../hooks/useGameRoom';
 import { getUiThemeMeta, UiThemeId } from '../hooks/useUiTheme';
-import { ActionPromptBanner } from './ActionPromptBanner';
 import { LanguagePicker } from './LanguagePicker';
-import { MarketBoard } from './MarketBoard';
 import { PlayerCard } from './PlayerChip';
 import { ThemePicker } from './ThemePicker';
 import { TvBidCalloutItem, TvClockwiseTableStrip } from './TvClockwiseTableStrip';
@@ -290,9 +289,12 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
           <span aria-hidden="true">{themeMeta.icon} </span>{t('app.title')}
         </span>
         {state.phase !== 'LOBBY' ? (
-          <span className="badge badge-ink tv-season-badge">
-            {t('app.seasonBadgeSpaced', { round: state.round })}
-          </span>
+          <>
+            <span className="badge badge-ink tv-season-badge">
+              {t('app.seasonBadgeSpaced', { round: state.round })}
+            </span>
+            <span className="badge">{t('market.deckCount', { count: state.deckCount })}</span>
+          </>
         ) : (
           <span className={`badge ${connected ? 'badge-ink' : 'badge-alert'}`}>
             {transport === 'OFFLINE'
@@ -549,6 +551,10 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
   // TV LIVE STAGE (Spectator-safe — NEVER shows hands or hidden cash!)
   // =========================================================================
   const limit = state.config.fifthCardLimit;
+  const showSeasonChips =
+    state.round > 1 ||
+    artists.some((ar) => state.marketValues[ar.id].some((v) => v > 0));
+  const canSkipTimer = isHost && Boolean(state.activeTimer && !state.activeTimer.manualOnly);
 
   return (
     <div className="tv-shell">
@@ -559,6 +565,7 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
         {artists.map((a) => {
           const count = state.roundArtistCounts[a.id] ?? 0;
           const isDanger = count >= limit - 1;
+          const cumVal = getCumulativeArtistValue(state.marketValues, a.id, state.round);
           return (
             <div
               key={a.id}
@@ -566,33 +573,56 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
               style={{ borderTop: `6px solid ${a.accentColor}` }}
             >
               <div className="tv-artist-pill-top">
-                <span className="color-pip" style={{ background: a.accentColor }} />
-                <strong>{a.name}</strong>
+                <span className="tv-artist-pill-name">
+                  <span className="color-pip" style={{ background: a.accentColor }} />
+                  <strong>{a.name}</strong>
+                </span>
+                <span className="tv-artist-meta">
+                  #{a.boardOrder + 1} · {a.baseCount * state.config.deckMultiplier}
+                </span>
               </div>
               <div className="tv-artist-pill-count">
-                <span>
-                  {count} / {limit}
+                <span className="tv-artist-count-group">
+                  <span>
+                    {count} / {limit}
+                  </span>
+                  {isDanger && <span className="badge badge-alert">{t('tv.oneLeft')}</span>}
                 </span>
-                {isDanger && <span className="badge badge-alert">{t('tv.oneLeft')}</span>}
+                <span
+                  className={`tv-artist-cum ${cumVal > 0 ? 'has-val' : ''}`}
+                  title={t('market.sum')}
+                >
+                  ${cumVal}
+                </span>
               </div>
+              {showSeasonChips && (
+                <div className="tv-artist-seasons">
+                  {[0, 1, 2, 3]
+                    .filter((rIdx) => rIdx < state.round)
+                    .map((rIdx) => {
+                      const val = state.marketValues[a.id][rIdx] ?? 0;
+                      if (val <= 0) return null;
+                      return (
+                        <span key={rIdx} className="tv-artist-season-chip">
+                          {t('app.seasonShort', { round: rIdx + 1 })} ${val}
+                        </span>
+                      );
+                    })}
+                  {[0, 1, 2, 3].every(
+                    (rIdx) => rIdx >= state.round || (state.marketValues[a.id][rIdx] ?? 0) <= 0
+                  ) && <span className="tv-artist-season-empty">—</span>}
+                </div>
+              )}
             </div>
           );
         })}
       </section>
 
-      <div className="tv-prompt-ribbon">
-        <ActionPromptBanner
-          prompt={prompt}
-          players={state.players}
-          announcement={state.announcement}
-          activeTimer={state.activeTimer}
-          canSkipTimer={isHost && Boolean(state.activeTimer && !state.activeTimer.manualOnly)}
-          onSkipTimer={onSkipTimer}
-        />
-      </div>
-
       <TvClockwiseTableStrip
         state={state}
+        prompt={prompt}
+        canSkipTimer={canSkipTimer}
+        onSkipTimer={onSkipTimer}
         isShowingSaleResult={isShowingSaleResult}
         isHost={isHost}
         onAction={onAction}
@@ -601,54 +631,52 @@ export const TvBoardView: React.FC<TvBoardViewProps> = ({
         easelPulseControls={easelPulseControls}
       />
 
-      <div className="tv-bottom-grid">
-        <MarketBoard state={state} />
-
-        <section className="panel tv-collector-wall" aria-label={t('collectors.aria')}>
-          <div className="panel-header">
-            <span>{t('collectors.title', { count: state.players.length })}</span>
-            {state.config.publicCash && <span className="badge">{t('tv.publicCash')}</span>}
-          </div>
-          <div className="tv-collector-grid">
-            {state.players.map((p) => {
-              const countsByArtist = artists.map((a) => ({
+      <section className="panel tv-collector-wall" aria-label={t('collectors.aria')}>
+        <div className="panel-header">
+          <span>{t('collectors.title', { count: state.players.length })}</span>
+          {state.config.publicCash && <span className="badge">{t('tv.publicCash')}</span>}
+        </div>
+        <div className="tv-collector-grid">
+          {state.players.map((p) => {
+            const countsByArtist = artists
+              .map((a) => ({
                 artist: a,
                 count: p.roundPaintings.filter((c) => c.artist === a.id).length,
-              })).filter((x) => x.count > 0);
-              const isTurn =
-                state.phase === 'AWAITING_CARD_PLAY' && state.currentTurnPlayerId === p.id;
-              return (
-                <div key={p.id} className={`tv-collector-card ${isTurn ? 'is-turn' : ''}`}>
-                  <div className="flex-row" style={{ justifyContent: 'space-between', gap: 6 }}>
-                    <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isTurn} />
-                    <div className="flex-row" style={{ gap: 6 }}>
-                      {(state.config.publicCash || state.phase === 'GAME_OVER') &&
-                        p.cash !== null && (
-                          <span className="badge badge-ink">${p.cash}</span>
-                        )}
-                      <span className="badge">🃏 {p.handCount}</span>
-                    </div>
-                  </div>
-                  <div className="tv-collector-art">
-                    {countsByArtist.length === 0 ? (
-                      <span className="muted" style={{ fontSize: 11 }}>
-                        {t('tv.noPaintingsSeason')}
-                      </span>
-                    ) : (
-                      countsByArtist.map(({ artist, count }) => (
-                        <span key={artist.id} className="tv-art-chip">
-                          <span className="color-pip" style={{ background: artist.accentColor }} />
-                          {artist.shortName} ×{count}
-                        </span>
-                      ))
-                    )}
+              }))
+              .filter((x) => x.count > 0);
+            const isTurn =
+              state.phase === 'AWAITING_CARD_PLAY' && state.currentTurnPlayerId === p.id;
+            return (
+              <div key={p.id} className={`tv-collector-card ${isTurn ? 'is-turn' : ''}`}>
+                <div className="flex-row" style={{ justifyContent: 'space-between', gap: 6 }}>
+                  <PlayerCard joinOrder={p.joinOrder} name={p.name} active={isTurn} />
+                  <div className="flex-row" style={{ gap: 6 }}>
+                    {(state.config.publicCash || state.phase === 'GAME_OVER') &&
+                      p.cash !== null && (
+                        <span className="badge badge-ink">${p.cash}</span>
+                      )}
+                    <span className="badge">🃏 {p.handCount}</span>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        </section>
-      </div>
+                <div className="tv-collector-art">
+                  {countsByArtist.length === 0 ? (
+                    <span className="muted" style={{ fontSize: 11 }}>
+                      {t('tv.noPaintingsSeason')}
+                    </span>
+                  ) : (
+                    countsByArtist.map(({ artist, count }) => (
+                      <span key={artist.id} className="tv-art-chip">
+                        <span className="color-pip" style={{ background: artist.accentColor }} />
+                        {artist.shortName} ×{count}
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 };

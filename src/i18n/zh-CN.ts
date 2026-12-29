@@ -550,6 +550,10 @@ export const ZH_CN_DICT: TranslationDict = {
   'ctrl.hideMarket': '▲ 收起行情板',
   'ctrl.peekMarket': '📊 查看行情板',
   'ctrl.doubleOfferPrefix': '⇄ 联合邀请 · {artist}',
+  'ctrl.tabMarket': '📊 行情表',
+  'ctrl.tabLog': '📜 日志',
+  'ctrl.tabTable': '👥 牌桌',
+  'ctrl.mySeasonPaintings': '第{round}季画作',
 
   // Soundboard Modal
   'soundboard.title': '🔊 音效试听板',

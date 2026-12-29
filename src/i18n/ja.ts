@@ -550,6 +550,10 @@ export const JA_DICT: TranslationDict = {
   'ctrl.hideMarket': '▲ 相場ボードを閉じる',
   'ctrl.peekMarket': '📊 相場ボードを見る',
   'ctrl.doubleOfferPrefix': '⇄ ダブル募集 · {artist}',
+  'ctrl.tabMarket': '📊 市場表',
+  'ctrl.tabLog': '📜 ログ',
+  'ctrl.tabTable': '👥 全員',
+  'ctrl.mySeasonPaintings': 'S{round}の獲得',
 
   // Soundboard Modal
   'soundboard.title': '🔊 効果音サウンドボード',
