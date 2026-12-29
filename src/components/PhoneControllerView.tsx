@@ -13,10 +13,12 @@ import { UiThemeId } from '../hooks/useUiTheme';
 import { ActionPromptBanner } from './ActionPromptBanner';
 import { AuctionArena } from './AuctionArena';
 import { HandPanel } from './HandPanel';
+import { HistoryLogPanel } from './HistoryLogPanel';
 import { HotSeatBar } from './HotSeatBar';
 import { LanguagePicker } from './LanguagePicker';
 import { MarketBoard } from './MarketBoard';
 import { PlayerCard, PlayerSup } from './PlayerChip';
+import { PlayerStatusPanel } from './PlayerStatusPanel';
 import { ThemePicker } from './ThemePicker';
 import { ViewModeSwitcher } from './ViewModeSwitcher';
 
@@ -78,8 +80,21 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
   onAction,
 }) => {
   const { locale, t } = useI18n();
-  const { artistMap } = useArtists();
-  const [marketOpen, setMarketOpen] = useState(false);
+  const { artists, artistMap } = useArtists();
+  const [activeDrawer, setActiveDrawer] = useState<'MARKET' | 'LOG' | 'TABLE' | null>(null);
+
+  const toggleDrawer = (tab: 'MARKET' | 'LOG' | 'TABLE') => {
+    setActiveDrawer((cur) => (cur === tab ? null : tab));
+  };
+
+  const mySeasonCounts = activePlayer
+    ? artists
+        .map((a) => ({
+          artist: a,
+          count: activePlayer.roundPaintings.filter((c) => c.artist === a.id).length,
+        }))
+        .filter((x) => x.count > 0)
+    : [];
 
   const isShowingSaleResult = Boolean(
     state.activeTimer?.kind === 'BEAT' &&
@@ -278,27 +293,97 @@ export const PhoneControllerView: React.FC<PhoneControllerViewProps> = ({
           onAction={onAction}
         />
 
-        <div className="controller-peek-wrap">
-          <motion.button
-            type="button"
-            className="btn-sm controller-peek-toggle"
-            aria-expanded={marketOpen}
-            onClick={() => setMarketOpen((v) => !v)}
-            whileTap={{ scale: 0.96 }}
-            transition={SPRINGS.snappy}
+        {mySeasonCounts.length > 0 && (
+          <div
+            className="controller-my-paintings"
+            aria-label={t('ctrl.mySeasonPaintings', { round: state.round })}
           >
-            {marketOpen ? t('ctrl.hideMarket') : t('ctrl.peekMarket')}
-          </motion.button>
-          <AnimatePresence initial={false}>
-            {marketOpen && (
+            <span className="controller-my-paintings-label">
+              {t('ctrl.mySeasonPaintings', { round: state.round })}
+            </span>
+            <div className="controller-my-paintings-chips">
+              {mySeasonCounts.map(({ artist, count }) => (
+                <span key={artist.id} className="tv-art-chip">
+                  <span className="color-pip" style={{ background: artist.accentColor }} />
+                  {artist.shortName} ×{count}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="controller-drawer-wrap">
+          <div className="controller-drawer-tabs">
+            <motion.button
+              type="button"
+              className={`btn-sm controller-drawer-tab ${activeDrawer === 'MARKET' ? 'is-active' : ''}`}
+              aria-expanded={activeDrawer === 'MARKET'}
+              onClick={() => toggleDrawer('MARKET')}
+              whileTap={{ scale: 0.96 }}
+              transition={SPRINGS.snappy}
+            >
+              {t('ctrl.tabMarket')}
+            </motion.button>
+            <motion.button
+              type="button"
+              className={`btn-sm controller-drawer-tab ${activeDrawer === 'LOG' ? 'is-active' : ''}`}
+              aria-expanded={activeDrawer === 'LOG'}
+              onClick={() => toggleDrawer('LOG')}
+              whileTap={{ scale: 0.96 }}
+              transition={SPRINGS.snappy}
+            >
+              <span>{t('ctrl.tabLog')}</span>
+              {state.log.length > 0 && (
+                <span className="controller-drawer-count">{state.log.length}</span>
+              )}
+            </motion.button>
+            <motion.button
+              type="button"
+              className={`btn-sm controller-drawer-tab ${activeDrawer === 'TABLE' ? 'is-active' : ''}`}
+              aria-expanded={activeDrawer === 'TABLE'}
+              onClick={() => toggleDrawer('TABLE')}
+              whileTap={{ scale: 0.96 }}
+              transition={SPRINGS.snappy}
+            >
+              {t('ctrl.tabTable')}
+            </motion.button>
+          </div>
+          <AnimatePresence mode="wait" initial={false}>
+            {activeDrawer === 'MARKET' && (
               <motion.div
-                key="controller-market"
+                key="controller-drawer-market"
                 variants={BANNER_SLIDE}
                 initial="hidden"
                 animate="visible"
                 exit="exit"
               >
-                <MarketBoard state={state} />
+                <MarketBoard state={state} defaultExpanded />
+              </motion.div>
+            )}
+            {activeDrawer === 'LOG' && (
+              <motion.div
+                key="controller-drawer-log"
+                variants={BANNER_SLIDE}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+              >
+                <HistoryLogPanel log={state.log} players={state.players} />
+              </motion.div>
+            )}
+            {activeDrawer === 'TABLE' && (
+              <motion.div
+                key="controller-drawer-table"
+                variants={BANNER_SLIDE}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+              >
+                <PlayerStatusPanel
+                  state={state}
+                  activeSeatId={activeSeatId ?? viewerPlayerId}
+                  cashHidden={cashHidden}
+                />
               </motion.div>
             )}
           </AnimatePresence>

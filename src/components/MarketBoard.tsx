@@ -8,14 +8,15 @@ import { SanitizedGameState } from '../shared/types';
 
 interface MarketBoardProps {
   state: SanitizedGameState;
+  defaultExpanded?: boolean;
 }
 
-export const MarketBoard: React.FC<MarketBoardProps> = ({ state }) => {
+export const MarketBoard: React.FC<MarketBoardProps> = ({ state, defaultExpanded }) => {
   const { t } = useI18n();
   const { artists } = useArtists();
   const limit = state.config.fifthCardLimit;
-  const [collapsed, setCollapsed] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.innerWidth < 768
+  const [collapsed, setCollapsed] = useState<boolean>(() =>
+    defaultExpanded ? false : typeof window !== 'undefined' && window.innerWidth < 768
   );
 
   return (

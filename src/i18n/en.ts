@@ -548,6 +548,10 @@ export const EN_DICT = {
   'ctrl.hideMarket': '▲ Hide Market Board',
   'ctrl.peekMarket': '📊 Peek Market Board',
   'ctrl.doubleOfferPrefix': '⇄ Double Offer · {artist}',
+  'ctrl.tabMarket': '📊 Market',
+  'ctrl.tabLog': '📜 Log',
+  'ctrl.tabTable': '👥 Table',
+  'ctrl.mySeasonPaintings': 'My S{round} Art',
 
   // Soundboard Modal
   'soundboard.title': '🔊 SFX SOUNDBOARD',
