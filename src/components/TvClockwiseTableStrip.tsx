@@ -29,6 +29,8 @@ export interface TvBidCalloutItem {
   text: string;
 }
 
+const MAX_CENTER_REVEAL_BIDS = 3;
+
 export interface TvClockwiseTableStripProps {
   state: SanitizedGameState;
   prompt?: ActionPrompt;
@@ -441,25 +443,38 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({
               </span>
             </div>
 
-            {result.hiddenBidsRevealed && (
-              <div className="tv-center-bids" aria-label={t('lastSale.bidsAria')}>
-                <span className="last-sale-bids-label">{t('arena.bidsLabel')}</span>
-                {sortPlayersByRevealedBid(
-                  state.players,
-                  result.hiddenBidsRevealed,
-                  result.auctioneerId,
-                  result.winnerId
-                ).map((p) => (
-                  <PlayerCard
-                    key={p.id}
-                    joinOrder={p.joinOrder}
-                    name={p.name}
-                    active={p.id === result.winnerId}
-                    suffix={`: $${result.hiddenBidsRevealed?.[p.id] ?? 0}`}
-                  />
-                ))}
-              </div>
-            )}
+            {result.hiddenBidsRevealed && (() => {
+              const sortedBidders = sortPlayersByRevealedBid(
+                state.players,
+                result.hiddenBidsRevealed,
+                result.auctioneerId,
+                result.winnerId
+              );
+              const topBidders = sortedBidders.slice(0, MAX_CENTER_REVEAL_BIDS);
+              const extraCount = Math.max(0, sortedBidders.length - topBidders.length);
+              return (
+                <div className="tv-center-bids" aria-label={t('lastSale.bidsAria')}>
+                  <span className="last-sale-bids-label">{t('arena.bidsLabel')}</span>
+                  {topBidders.map((p, idx) => (
+                    <span
+                      key={p.id}
+                      className={`tv-center-bid-chip ${p.id === result.winnerId ? 'is-winner' : ''}`}
+                    >
+                      <span className="tv-center-bid-rank">#{idx + 1}</span>
+                      <PlayerCard
+                        joinOrder={p.joinOrder}
+                        name={p.name}
+                        bare
+                        suffix={`: $${result.hiddenBidsRevealed?.[p.id] ?? 0}`}
+                      />
+                    </span>
+                  ))}
+                  {extraCount > 0 && (
+                    <span className="tv-center-bid-more">+{extraCount}</span>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="tv-center-footer">
               <div className="tv-center-next">
@@ -683,22 +698,66 @@ export const TvClockwiseTableStrip: React.FC<TvClockwiseTableStripProps> = ({
               </>
             )}
 
-            {auction.kind === 'HIDDEN' && auction.rebid && (
-              <>
-                <div className="tv-center-label">{t('tv.highestRebidLabel')}</div>
-                <div className="tv-center-price">${auction.rebid.currentBid}</div>
-                <div className="tv-center-meta">
-                  <span className="tv-center-meta-item">
-                    <span className="muted">{t('tv.tiedLabel')}</span>{' '}
-                    {auction.rebid.tiedPlayerIds.map((pid) => (
-                      <span key={pid} style={{ marginRight: 6 }}>
-                        {renderSup(pid)}
-                      </span>
-                    ))}
-                  </span>
-                </div>
-              </>
-            )}
+            {auction.kind === 'HIDDEN' && auction.rebid && (() => {
+              const rebid = auction.rebid;
+              const liveBids: Record<string, number> = {};
+              for (const pid of rebid.tiedPlayerIds) {
+                liveBids[pid] = rebid.rebidBids?.[pid] ?? rebid.baseBid;
+              }
+              if (
+                rebid.highestBidderId &&
+                Object.prototype.hasOwnProperty.call(liveBids, rebid.highestBidderId)
+              ) {
+                liveBids[rebid.highestBidderId] = Math.max(
+                  liveBids[rebid.highestBidderId],
+                  rebid.currentBid
+                );
+              }
+              const sortedTied = sortPlayersByRevealedBid(
+                state.players,
+                liveBids,
+                auction.auctioneerId,
+                rebid.highestBidderId
+              );
+              const topTied = sortedTied.slice(0, MAX_CENTER_REVEAL_BIDS);
+              const extraCount = Math.max(0, sortedTied.length - topTied.length);
+              return (
+                <>
+                  <div className="tv-center-label">{t('tv.highestRebidLabel')}</div>
+                  <div className="tv-center-price">${rebid.currentBid}</div>
+                  <div className="tv-center-bids" aria-label={t('tv.tiedLabel')}>
+                    <span className="last-sale-bids-label">{t('tv.tiedLabel')}</span>
+                    {topTied.map((p, idx) => {
+                      const isLeader = p.id === rebid.highestBidderId;
+                      const isPassed = rebid.passedPlayerIds.includes(p.id);
+                      return (
+                        <span
+                          key={p.id}
+                          className={[
+                            'tv-center-bid-chip',
+                            isLeader ? 'is-winner' : '',
+                            isPassed ? 'is-passed' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
+                        >
+                          <span className="tv-center-bid-rank">#{idx + 1}</span>
+                          <PlayerCard
+                            joinOrder={p.joinOrder}
+                            name={p.name}
+                            bare
+                            suffix={`: $${liveBids[p.id] ?? rebid.baseBid}`}
+                          />
+                        </span>
+                      );
+                    })}
+                    {extraCount > 0 && (
+                      <span className="tv-center-bid-more">+{extraCount}</span>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
 
             {auction.kind === 'FIXED_PRICE' && (
               <>
