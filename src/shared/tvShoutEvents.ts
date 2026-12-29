@@ -299,7 +299,7 @@ export function deriveTvShoutEvents(
                 amount: revealed[p.id] ?? 0,
                 tone: tiedSet.has(p.id) ? 'win' : 'bid',
                 highlight: tiedSet.has(p.id),
-                ttlMs: 3200,
+                ttlMs: 4200,
               });
             }
           }
@@ -402,7 +402,7 @@ export function deriveTvShoutEvents(
           amount: res.hiddenBidsRevealed[p.id] ?? 0,
           tone: isWinner ? 'win' : 'bid',
           highlight: isWinner,
-          ttlMs: 3200,
+          ttlMs: 4200,
         });
       }
     } else if (res.auctionType === 'FIXED_PRICE' && !res.paidToBank && res.price > 0) {

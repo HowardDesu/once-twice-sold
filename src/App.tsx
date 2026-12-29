@@ -225,24 +225,21 @@ export const App: React.FC = () => {
             onAction={dispatchGameAction}
           />
           {room.state.phase !== 'LOBBY' && (
-            <>
-              <RoundSummaryModal
-                state={room.state}
-                isHost={room.isHost}
-                canAdvance={room.isHost}
-                prefer3D={prefer3D}
-                onAdvance={() =>
-                  dispatchGameAction({
-                    type: 'ADVANCE_ROUND',
-                    playerId: room.activeSeatId ?? room.playerId ?? '',
-                  })
-                }
-                onTogglePause={room.togglePauseTimer}
-                onRematch={room.rematchGame}
-                onResetToLobby={room.resetToLobby}
-              />
-              <BlindRevealModal state={room.state} viewerPlayerId={null} />
-            </>
+            <RoundSummaryModal
+              state={room.state}
+              isHost={room.isHost}
+              canAdvance={room.isHost}
+              prefer3D={prefer3D}
+              onAdvance={() =>
+                dispatchGameAction({
+                  type: 'ADVANCE_ROUND',
+                  playerId: room.activeSeatId ?? room.playerId ?? '',
+                })
+              }
+              onTogglePause={room.togglePauseTimer}
+              onRematch={room.rematchGame}
+              onResetToLobby={room.resetToLobby}
+            />
           )}
         </>
       ) : room.state.phase === 'LOBBY' ? (
