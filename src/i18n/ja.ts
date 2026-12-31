@@ -76,8 +76,8 @@ export const JA_DICT: TranslationDict = {
   'view.ariaLabel': '表示モード',
   'view.full': '全体',
   'view.fullTitle': '通常モード — 全員がボード全体と操作ボタンを表示',
-  'view.pad': '手元',
-  'view.padTitle': 'コントローラーモード — TVと連携する手札・入札専用画面',
+  'view.pad': 'リモコン',
+  'view.padTitle': 'リモコンモード — TVと連携する手札・入札専用画面',
   'view.tv': 'TV',
   'view.tvTitle': 'TV大画面モード — 手札や所持金を見せない観戦ステージ',
 
@@ -503,9 +503,9 @@ export const JA_DICT: TranslationDict = {
   'recap.play': '遊ぶ：{url}',
 
   // TV Spectator View
-  'tv.scanControllerBadge': '📱 スマホをスキャンして参加',
+  'tv.scanControllerBadge': '📱 スキャンしてリモコン参加',
   'tv.grabYourPhone': 'スマホでスキャン！',
-  'tv.joinHint': '参加すると自動でスマホコントローラー画面が開きます。手札と所持金は各自のスマホだけに表示されます！',
+  'tv.joinHint': '参加すると自動でリモコン画面が開きます。手札と所持金は各自の端末だけに表示されます！',
   'tv.collectorsInRoom': '参加コレクター',
   'tv.seatedCount': '{count} / {max} 着席',
   'tv.waitingScanIn': 'プレイヤーのスキャン待ち…',
@@ -712,7 +712,7 @@ export const JA_DICT: TranslationDict = {
   'lobby.roomOfflineSandbox': 'オフラインサンドボックス',
   'lobby.moveUpAria': '{name} を前へ移動',
   'lobby.moveDownAria': '{name} を後ろへ移動',
-  'tv.scanAria': 'スマホコントローラーとして参加するQRコード',
+  'tv.scanAria': 'リモコンとして参加するQRコード',
   'tv.qrAlt': '参加用QRコード：{url}',
   'tv.speedNormal': '標準',
   'tv.speedFast': '高速',
