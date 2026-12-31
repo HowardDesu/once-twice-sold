@@ -74,8 +74,8 @@ export const EN_DICT = {
   'view.ariaLabel': 'Display mode',
   'view.full': 'Full',
   'view.fullTitle': 'Standard view — everyone sees the full board and controls',
-  'view.pad': 'Pad',
-  'view.padTitle': 'Phone Controller mode — clean hand & bidding controls paired with a TV',
+  'view.pad': 'Remote',
+  'view.padTitle': 'Remote mode — clean hand & bidding controls paired with a TV',
   'view.tv': 'TV',
   'view.tvTitle': 'TV Big Screen mode — spectator stage showing no private hands or cash',
 
@@ -501,9 +501,9 @@ export const EN_DICT = {
   'recap.play': 'Play: {url}',
 
   // TV Spectator View
-  'tv.scanControllerBadge': '📱 SCAN TO JOIN AS CONTROLLER',
+  'tv.scanControllerBadge': '📱 SCAN TO JOIN AS REMOTE',
   'tv.grabYourPhone': 'Grab your phone!',
-  'tv.joinHint': 'Friends automatically open in Phone Controller mode. Your secret hand & cash stay private on your phone!',
+  'tv.joinHint': 'Friends automatically open in Remote mode. Your secret hand & cash stay private on your device!',
   'tv.collectorsInRoom': 'COLLECTORS IN ROOM',
   'tv.seatedCount': '{count} / {max} SEATED',
   'tv.waitingScanIn': 'Waiting for players to scan in…',
@@ -710,7 +710,7 @@ export const EN_DICT = {
   'lobby.roomOfflineSandbox': 'Offline Sandbox',
   'lobby.moveUpAria': 'Move {name} up',
   'lobby.moveDownAria': 'Move {name} down',
-  'tv.scanAria': 'Scan to join as phone controller',
+  'tv.scanAria': 'Scan to join as remote',
   'tv.qrAlt': 'QR code to join at {url}',
   'tv.speedNormal': 'Normal',
   'tv.speedFast': 'Fast',

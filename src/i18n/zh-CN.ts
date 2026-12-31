@@ -76,8 +76,8 @@ export const ZH_CN_DICT: TranslationDict = {
   'view.ariaLabel': '显示模式',
   'view.full': '完整',
   'view.fullTitle': '标准完整视图 — 每位玩家都能看到完整面板与操作',
-  'view.pad': '手柄',
-  'view.padTitle': '手机手柄模式 — 配合电视大屏使用的精简手牌与出价界面',
+  'view.pad': '遥控',
+  'view.padTitle': '遥控模式 — 配合电视大屏使用的精简手牌与出价界面',
   'view.tv': '大屏',
   'view.tvTitle': '电视大屏模式 — 公共观战舞台，隐藏所有私密手牌与现金',
 
@@ -503,9 +503,9 @@ export const ZH_CN_DICT: TranslationDict = {
   'recap.play': '在线体验：{url}',
 
   // TV Spectator View
-  'tv.scanControllerBadge': '📱 扫码作为手机手柄加入',
+  'tv.scanControllerBadge': '📱 扫码作为遥控器加入',
   'tv.grabYourPhone': '拿起手机扫码！',
-  'tv.joinHint': '好友扫码后自动进入手机手柄模式，私密手牌与现金仅在个人手机显示！',
+  'tv.joinHint': '好友扫码后自动进入遥控模式，私密手牌与现金仅在个人设备显示！',
   'tv.collectorsInRoom': '房间内的收藏家',
   'tv.seatedCount': '{count} / {max} 已入座',
   'tv.waitingScanIn': '等待玩家扫码加入…',
@@ -712,7 +712,7 @@ export const ZH_CN_DICT: TranslationDict = {
   'lobby.roomOfflineSandbox': '离线沙盒',
   'lobby.moveUpAria': '将 {name} 前移',
   'lobby.moveDownAria': '将 {name} 后移',
-  'tv.scanAria': '扫码作为手机手柄加入',
+  'tv.scanAria': '扫码作为遥控器加入',
   'tv.qrAlt': '加入房间二维码：{url}',
   'tv.speedNormal': '标准',
   'tv.speedFast': '快速',
